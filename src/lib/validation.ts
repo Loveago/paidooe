@@ -56,9 +56,7 @@ export const registerSchema = z
       }),
     whatsappNumber: z
       .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => (v && v.trim() ? normalizeSignupPhone(v) : ""))
+      .transform((v) => (v.trim() ? normalizeSignupPhone(v) : ""))
       .refine((v) => v === "" || /^0\d{9}$/.test(v), {
         message: "Enter a valid 10-digit WhatsApp number or leave blank",
       }),
