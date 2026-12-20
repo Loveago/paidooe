@@ -16,6 +16,7 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
   const { toast } = useToast();
   const [showKey, setShowKey] = React.useState(false);
   const [testPhone, setTestPhone] = React.useState("");
+  const [testSenderTarget, setTestSenderTarget] = React.useState<"main" | "subagent">("main");
   const [sendingTest, setSendingTest] = React.useState(false);
 
   const isEnabled = settings.arkesel_enabled === "true";
@@ -25,6 +26,10 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
       toast("Enter a phone number to send a test SMS.", "error");
       return;
     }
+    const targetSenderId =
+      testSenderTarget === "subagent"
+        ? settings.arkesel_sub_agent_sender_id?.trim() || settings.arkesel_sender_id?.trim() || undefined
+        : settings.arkesel_sender_id?.trim() || undefined;
     setSendingTest(true);
     try {
       const res = await fetch("/api/admin/sms/test", {
@@ -33,7 +38,7 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
         body: JSON.stringify({
           toPhone: testPhone.trim(),
           apiKey: settings.arkesel_api_key?.trim() || undefined,
-          senderId: settings.arkesel_sender_id?.trim() || undefined,
+          senderId: targetSenderId,
         }),
       });
       const json = await res.json();
@@ -81,7 +86,7 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
@@ -126,7 +131,29 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
               className="text-sm"
             />
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Must be an approved Sender ID on your Arkesel account.
+              Used for regular users. Must be approved on Arkesel.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+              Sub-Agent Sender ID (max 11 chars)
+            </label>
+            <Input
+              type="text"
+              maxLength={11}
+              value={settings.arkesel_sub_agent_sender_id ?? ""}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  arkesel_sub_agent_sender_id: e.target.value.slice(0, 11),
+                }))
+              }
+              placeholder="e.g. ToppifyAgt"
+              className="text-sm"
+            />
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Used for all sub-agents (referred users). Falls back to main Sender ID if blank.
             </p>
           </div>
         </div>
@@ -141,6 +168,15 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
               className="font-mono text-sm bg-white dark:bg-[#11141D]"
             />
           </div>
+          <select
+            value={testSenderTarget}
+            onChange={(e) => setTestSenderTarget(e.target.value as "main" | "subagent")}
+            aria-label="Test Sender ID"
+            className="h-9 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] px-2.5 text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] shrink-0"
+          >
+            <option value="main">Main Sender ID</option>
+            <option value="subagent">Sub-Agent Sender ID</option>
+          </select>
           <Button
             type="button"
             variant="outline"

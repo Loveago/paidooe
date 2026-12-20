@@ -25,24 +25,45 @@ export interface ArkeselConfig {
   enabled: boolean;
   apiKey: string;
   senderId: string;
+  subAgentSenderId: string;
 }
 
 /** Reads Arkesel configuration from Admin SystemSettings with env fallbacks. */
 export async function getArkeselConfig(): Promise<ArkeselConfig> {
-  const [enabledRaw, dbKey, dbSender, siteName] = await Promise.all([
+  const [enabledRaw, dbKey, dbSender, dbSubAgentSender, siteName] = await Promise.all([
     getSetting("arkesel_enabled", "false"),
     getSetting("arkesel_api_key"),
     getSetting("arkesel_sender_id"),
+    getSetting("arkesel_sub_agent_sender_id"),
     getSetting("site_name", "Toppify"),
   ]);
 
   const apiKey = dbKey || process.env.ARKESEL_API_KEY?.trim() || "";
   const rawSender = dbSender || process.env.ARKESEL_SENDER_ID?.trim() || siteName || "Toppify";
+  const rawSubAgentSender =
+    dbSubAgentSender || process.env.ARKESEL_SUB_AGENT_SENDER_ID?.trim() || "";
   // Arkesel Sender ID max length is 11 characters
   const senderId = rawSender.slice(0, 11);
+  const subAgentSenderId = rawSubAgentSender.slice(0, 11);
   const enabled = enabledRaw === "true" && Boolean(apiKey);
 
-  return { enabled, apiKey, senderId };
+  return { enabled, apiKey, senderId, subAgentSenderId };
+}
+
+/** Picks the sub-agent Sender ID when the user is a sub-agent (referredById is set). */
+export async function resolveArkeselSenderIdForUser(
+  userId?: string,
+  config?: ArkeselConfig
+): Promise<string> {
+  const cfg = config || (await getArkeselConfig());
+  if (!userId || !cfg.subAgentSenderId) {
+    return cfg.senderId;
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { referredById: true },
+  });
+  return user?.referredById ? cfg.subAgentSenderId : cfg.senderId;
 }
 
 export async function isArkeselSmsVerificationActive(): Promise<boolean> {
@@ -60,12 +81,17 @@ export function toArkeselPhone(rawPhone: string): string {
 }
 
 export async function sendArkeselSms(
-  input: { to: string; message: string },
+  input: { to: string; message: string; userId?: string },
   overrides?: { apiKey?: string; senderId?: string }
 ): Promise<{ success: boolean; error?: string; messageId?: string }> {
   const cfg = await getArkeselConfig();
   const apiKey = overrides?.apiKey?.trim() || cfg.apiKey;
-  const sender = (overrides?.senderId?.trim() || cfg.senderId || "Toppify").slice(0, 11);
+  const resolvedSender = overrides?.senderId?.trim()
+    ? overrides.senderId.trim()
+    : input.userId
+      ? await resolveArkeselSenderIdForUser(input.userId, cfg)
+      : cfg.senderId;
+  const sender = (resolvedSender || "Toppify").slice(0, 11);
 
   if (!apiKey) {
     return { success: false, error: "Arkesel API key is not configured." };
@@ -150,7 +176,7 @@ export async function createAndSendPhoneOtp(input: {
       ? `Your ${brandName} verification code is ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. Do not share this code.`
       : `Your ${brandName} password reset code is ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, ignore this message.`;
 
-  const smsRes = await sendArkeselSms({ to: normalizedPhone, message });
+  const smsRes = await sendArkeselSms({ to: normalizedPhone, message, userId: input.userId });
   if (!smsRes.success) {
     await prisma.phoneOtp.update({
       where: { id: record.id },
