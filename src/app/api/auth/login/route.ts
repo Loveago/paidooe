@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { loginSchema, verifyOtpSchema } from "@/lib/validation";
+import { loginSchema, verifyOtpSchema, normalizeSignupPhone } from "@/lib/validation";
 import { createSession, getClientIp } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
@@ -71,17 +71,29 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Standard credential submission: { email, password }
+    // Standard credential submission: { email (email, username, or phone), password }
     const input = loginSchema.parse(body);
+    const identifier = input.email.trim();
+    const lowerIdentifier = identifier.toLowerCase();
+    const normalizedPhone = normalizeSignupPhone(identifier);
 
-    const user = await prisma.user.findUnique({
-      where: { email: input.email.toLowerCase() },
-    });
+    let user = null;
+    if (lowerIdentifier.includes("@")) {
+      user = await prisma.user.findUnique({ where: { email: lowerIdentifier } });
+    } else if (/^0\d{9}$/.test(normalizedPhone)) {
+      user = await prisma.user.findFirst({ where: { phone: normalizedPhone } });
+    } else {
+      user = await prisma.user.findFirst({
+        where: {
+          OR: [{ username: lowerIdentifier }, { email: lowerIdentifier }],
+        },
+      });
+    }
 
-    if (!user) return apiError(401, "Invalid email or password");
+    if (!user) return apiError(401, "Invalid credentials");
 
     const valid = await bcrypt.compare(input.password, user.passwordHash);
-    if (!valid) return apiError(401, "Invalid email or password");
+    if (!valid) return apiError(401, "Invalid credentials");
 
     if (user.status === "FROZEN") {
       return apiError(403, "Your account is frozen. Please contact administrator.");
@@ -100,27 +112,40 @@ export async function POST(request: NextRequest) {
       return apiError(403, "This account has been disabled. Contact support.");
     }
 
-    if (!user.phoneVerified && user.phone && (await isArkeselSmsVerificationActive())) {
+    const loginPhoneOtpEnabled = (await getSetting("login_phone_otp_enabled", "false")) === "true";
+    const loginOtpEnabled = (await getSetting("login_otp_enabled", "false")) === "true";
+    const secretaryNoOtp = (await getSetting("secretary_login_without_otp", "false")) === "true";
+    const isAdmin = user.role === "ADMIN";
+    const isSecretaryExempt = user.role === "SECRETARY" && secretaryNoOtp;
+
+    if (
+      loginPhoneOtpEnabled &&
+      !isAdmin &&
+      !isSecretaryExempt &&
+      user.phone &&
+      (await isArkeselSmsVerificationActive())
+    ) {
       await createAndSendPhoneOtp({
         userId: user.id,
         phone: user.phone,
         purpose: "SIGNUP",
       });
-      return NextResponse.json(
-        {
-          error: "Please verify your phone number to activate your account.",
-          requiresPhoneVerification: true,
-          userId: user.id,
-          phone: user.phone,
-        },
-        { status: 403 }
-      );
-    }
 
-    const loginOtpEnabled = (await getSetting("login_otp_enabled", "false")) === "true";
-    const secretaryNoOtp = (await getSetting("secretary_login_without_otp", "false")) === "true";
-    const isAdmin = user.role === "ADMIN";
-    const isSecretaryExempt = user.role === "SECRETARY" && secretaryNoOtp;
+      await recordAudit({
+        userId: user.id,
+        actorLabel: user.email,
+        action: "auth.login_phone_otp_dispatched",
+        target: `user:${user.id}`,
+        ip,
+        userAgent: request.headers.get("user-agent"),
+      });
+
+      return NextResponse.json({
+        requirePhoneOtp: true,
+        userId: user.id,
+        phone: user.phone,
+      });
+    }
 
     if (loginOtpEnabled && !isAdmin && !isSecretaryExempt) {
       const { code, ticket } = await generateLoginOtp(user.id, user.email);

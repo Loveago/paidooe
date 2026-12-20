@@ -63,13 +63,7 @@ export const registerSchema = z
     password: z
       .string()
       .min(8, "Password must be at least 8 characters")
-      .max(72, "Password is too long")
-      .refine((v) => /[A-Z]/.test(v), {
-        message: "Password must contain at least one uppercase letter",
-      })
-      .refine((v) => /[a-z]/.test(v), {
-        message: "Password must contain at least one lowercase letter",
-      }),
+      .max(72, "Password is too long"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
     signupCode: z.string().trim().max(60).optional().or(z.literal("")),
     ref: z.string().trim().max(60).optional().or(z.literal("")),
@@ -113,7 +107,7 @@ export const registerSchema = z
   });
 
 export const loginSchema = z.object({
-  email: z.string().email("Enter a valid email"),
+  email: z.string().trim().min(1, "Enter your email, username, or phone number"),
   password: z.string().min(1, "Password is required"),
 });
 

@@ -88,8 +88,8 @@ export default function ForgotPasswordPage() {
       setSmsError("Enter the 6-digit code sent to your phone.");
       return;
     }
-    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword)) {
-      setSmsError("Password must be at least 8 characters with uppercase and lowercase letters.");
+    if (newPassword.length < 8) {
+      setSmsError("Password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -291,7 +291,7 @@ export default function ForgotPasswordPage() {
                 type={showPw ? "text" : "password"}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min 8 chars, upper & lowercase"
+                placeholder="Minimum 8 characters"
                 className={`${inputCls} pr-10`}
               />
               <button

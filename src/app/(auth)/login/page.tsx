@@ -25,9 +25,11 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   // OTP State
-  const [step, setStep] = useState<"credentials" | "otp">("credentials");
+  const [step, setStep] = useState<"credentials" | "otp" | "phone-otp">("credentials");
   const [otpTicket, setOtpTicket] = useState<string>("");
   const [otpEmail, setOtpEmail] = useState<string>("");
+  const [phoneOtpUserId, setPhoneOtpUserId] = useState<string>("");
+  const [phoneOtpNumber, setPhoneOtpNumber] = useState<string>("");
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState<string>("");
   const [verifyingOtp, setVerifyingOtp] = useState<boolean>(false);
@@ -58,6 +60,15 @@ export default function LoginPage() {
         return;
       }
 
+      if (json.requirePhoneOtp) {
+        setStep("phone-otp");
+        setPhoneOtpUserId(json.userId);
+        setPhoneOtpNumber(json.phone);
+        setOtpCode("");
+        toast("Verification code sent to your phone via SMS", "info");
+        return;
+      }
+
       if (json.requireOtp) {
         setStep("otp");
         setOtpTicket(json.otpTicket);
@@ -82,10 +93,15 @@ export default function LoginPage() {
     }
     setVerifyingOtp(true);
     try {
-      const res = await fetch("/api/auth/verify-otp", {
+      const endpoint = step === "phone-otp" ? "/api/auth/verify-phone-otp" : "/api/auth/verify-otp";
+      const payload =
+        step === "phone-otp"
+          ? { userId: phoneOtpUserId, phone: phoneOtpNumber, code: otpCode }
+          : { otpTicket, code: otpCode };
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ otpTicket, code: otpCode }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -106,6 +122,8 @@ export default function LoginPage() {
       subtitle={
         step === "credentials"
           ? "Access your Toppify reseller console and wallet"
+          : step === "phone-otp"
+          ? `Check SMS on ${phoneOtpNumber} for your 6-digit code`
           : `Check ${otpEmail} for your 6-digit passcode`
       }
     >
@@ -118,22 +136,22 @@ export default function LoginPage() {
 
         {step === "credentials" ? (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Email Input */}
+            {/* Identifier Input (Email / Username / Phone) */}
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
                 className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
               >
-                Email address
+                Email, Username, or Phone
               </label>
               <div className="relative">
                 <Mail className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="email"
                   {...register("email")}
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="you@example.com, kwame_99, or 0575097872"
                   className="w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-3 text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors"
                 />
               </div>

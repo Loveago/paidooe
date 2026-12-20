@@ -157,6 +157,33 @@ export function ArkeselSettingsCard({ settings, setSettings }: ArkeselSettingsCa
           </Button>
         </div>
 
+        <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#1A1F2C] p-3.5 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+              Require SMS OTP on Login (Optional)
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Off by default. When turned on, non-admin users must enter an SMS code sent to their phone every time they sign in.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
+            <input
+              type="checkbox"
+              checked={settings.login_phone_otp_enabled === "true"}
+              onChange={(e) =>
+                setSettings((s) => ({
+                  ...s,
+                  login_phone_otp_enabled: e.target.checked ? "true" : "false",
+                }))
+              }
+              className="h-4 w-4 rounded border-slate-300 accent-[#0D9488]"
+            />
+            <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+              {settings.login_phone_otp_enabled === "true" ? "On" : "Off"}
+            </span>
+          </label>
+        </div>
+
         <p className="text-[11px] text-slate-500 dark:text-slate-400">
           Remember to click <strong>Save Settings</strong> on this page after changing your Arkesel settings.
         </p>

@@ -653,7 +653,7 @@ function RegisterForm() {
                 {...register("password")}
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="Min 8 chars, upper & lowercase"
+                placeholder="Minimum 8 characters"
                 className={`${inputCls} pr-10`}
               />
               <button
@@ -665,15 +665,9 @@ function RegisterForm() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[10px]">
+            <div className="flex items-center gap-2 pt-0.5 text-[10px]">
               <span className={pwChecks.length ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
-                {pwChecks.length ? "✓" : "•"} 8+ chars
-              </span>
-              <span className={pwChecks.upper ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
-                {pwChecks.upper ? "✓" : "•"} Uppercase
-              </span>
-              <span className={pwChecks.lower ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
-                {pwChecks.lower ? "✓" : "•"} Lowercase
+                {pwChecks.length ? "✓" : "•"} Minimum 8 characters
               </span>
             </div>
             {errors.password && (

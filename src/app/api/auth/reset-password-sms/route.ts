@@ -16,9 +16,7 @@ const resetSmsSchema = z
     password: z
       .string()
       .min(8, "Password must be at least 8 characters")
-      .max(72, "Password is too long")
-      .refine((v) => /[A-Z]/.test(v), "Password must contain at least one uppercase letter")
-      .refine((v) => /[a-z]/.test(v), "Password must contain at least one lowercase letter"),
+      .max(72, "Password is too long"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
   .refine((d) => d.password === d.confirmPassword, {
