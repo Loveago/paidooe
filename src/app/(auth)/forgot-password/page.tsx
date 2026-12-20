@@ -28,6 +28,7 @@ export default function ForgotPasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [smsError, setSmsError] = useState<string | null>(null);
   const [smsBusy, setSmsBusy] = useState(false);
 
@@ -312,12 +313,20 @@ export default function ForgotPasswordPage() {
               <Lock className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="confirmPassword"
-                type={showPw ? "text" : "password"}
+                type={showConfirmPw ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter new password"
-                className={inputCls}
+                className={`${inputCls} pr-10`}
               />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPw((v) => !v)}
+                aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] cursor-pointer"
+              >
+                {showConfirmPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
