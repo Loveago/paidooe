@@ -12,13 +12,12 @@ export type UserStatus = "ACTIVE" | "DISABLED" | "FROZEN" | "PENDING_PAYMENT";
 /** Roles that can access the Storefront and API features */
 const STOREFRONT_API_ROLES: UserRole[] = ["ADMIN", "MANAGER", "RESELLER", "AGENT"];
 
-export function canAccessStorefront(role: UserRole | string): boolean {
-  return STOREFRONT_API_ROLES.includes(role as UserRole);
+export function canAccessStorefront(_role?: UserRole | string): boolean {
+  return true;
 }
 
-export function canAccessDeveloperApi(role: UserRole | string, referredById?: string | null): boolean {
-  if (referredById) return false;
-  return STOREFRONT_API_ROLES.includes(role as UserRole);
+export function canAccessDeveloperApi(_role?: UserRole | string, _referredById?: string | null): boolean {
+  return true;
 }
 
 export type NetworkProvider = "MTN" | "TELECEL" | "AIRTELTIGO" | "AIRTELTIGO_BIGTIME";

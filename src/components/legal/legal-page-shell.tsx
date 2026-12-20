@@ -291,20 +291,20 @@ export function LegalPageShell({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href="mailto:spyeboah@gmail.com"
+                href="mailto:alsweleinstein@gmail.com"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] transition-colors"
               >
                 <Mail className="h-3.5 w-3.5" />
-                <span>spyeboah@gmail.com</span>
+                <span>alsweleinstein@gmail.com</span>
               </a>
               <a
-                href="https://wa.me/233241349656"
+                href="https://wa.me/233575097872"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#E2E8F0] dark:border-[#252B3B] dark:bg-[#1A1F2C] dark:text-[#F8FAFC] dark:hover:bg-[#252B3B] transition-colors"
               >
                 <Phone className="h-3.5 w-3.5 text-[#0D9488] dark:text-[#14B8A6]" />
-                <span className="font-mono">0241349656</span>
+                <span className="font-mono">0575097872</span>
               </a>
             </div>
           </div>

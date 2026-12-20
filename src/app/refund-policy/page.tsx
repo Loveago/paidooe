@@ -210,8 +210,8 @@ export default function RefundPolicyPage() {
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/5 dark:bg-slate-950/40 space-y-1">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Support Email</span>
                 <p className="font-bold text-slate-900 dark:text-white text-sm break-all">
-                  <a href="mailto:spyeboah@gmail.com" className="hover:text-emerald-600 dark:hover:text-emerald-400">
-                    spyeboah@gmail.com
+                  <a href="mailto:alsweleinstein@gmail.com" className="hover:text-emerald-600 dark:hover:text-emerald-400">
+                    alsweleinstein@gmail.com
                   </a>
                 </p>
               </div>
@@ -219,11 +219,11 @@ export default function RefundPolicyPage() {
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/5 dark:bg-slate-950/40 space-y-1">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">WhatsApp / Phone</span>
                 <p className="font-bold text-slate-900 dark:text-white text-sm">
-                  <a href="https://wa.me/233241349656" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 dark:hover:text-emerald-400">
-                    0241349656
+                  <a href="https://wa.me/233575097872" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 dark:hover:text-emerald-400">
+                    0575097872
                   </a>
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">+233 24 134 9656</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">+233 57 509 7872</p>
               </div>
 
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-white/5 dark:bg-slate-950/40 space-y-1">

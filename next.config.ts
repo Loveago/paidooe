@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["exceljs"],
   experimental: {
+    agentUpgrade: "security",
     serverActions: {
       bodySizeLimit: "200mb",
     },

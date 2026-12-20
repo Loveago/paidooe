@@ -1,13 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Wallet,
   Send,
   ClipboardList,
-  FileWarning,
   CheckCircle2,
   MessageCircle,
   X,
@@ -18,6 +16,13 @@ import {
   ArrowRight,
   Check,
   Zap,
+  LayoutDashboard,
+  Store,
+  Share2,
+  RotateCcw,
+  ShoppingBag,
+  Navigation,
+  SkipForward,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,104 +37,143 @@ interface TourStep {
   description: string;
   tip: string;
   targetHref: string;
-  targetLabel: string;
+  pageLabel: string;
 }
 
 const TOUR_STEPS: TourStep[] = [
   {
+    id: "dashboard",
+    badge: "Step 1 of 8 • Overview",
+    title: "Your Toppify Dashboard",
+    icon: LayoutDashboard,
+    iconColor: "text-indigo-600 dark:text-indigo-400",
+    iconBg: "bg-indigo-500/10 dark:bg-indigo-500/20",
+    description:
+      "Here is your main command center. Track your available balance, total dispatches, success rate, and sales trends at a glance.",
+    tip: "As you click Next, this guide will take you directly to each live page so you can explore it.",
+    targetHref: "/dashboard",
+    pageLabel: "/dashboard",
+  },
+  {
     id: "wallet",
-    badge: "Step 1 of 6 • Getting Started",
+    badge: "Step 2 of 8 • Top Up",
     title: "Fund Your Wallet & Top Up",
     icon: Wallet,
-    iconColor: "text-emerald-500",
-    iconBg: "bg-emerald-500/10 dark:bg-emerald-500/20",
+    iconColor: "text-teal-600 dark:text-teal-400",
+    iconBg: "bg-teal-500/10 dark:bg-teal-500/20",
     description:
-      "Your available balance is displayed at the top of every screen. Before sending orders, click '+ Top up' to deposit funds instantly via Mobile Money (MoMo) or Card on the Billing page.",
-    tip: "Your balance updates instantly in real time once your payment is confirmed.",
+      "This is where you deposit funds via Mobile Money (MoMo) or Card before placing orders. Your balance updates in real time once confirmed.",
+    tip: "Main wallet balance is reserved for purchasing data bundles and cannot be withdrawn.",
     targetHref: "/dashboard/billing",
-    targetLabel: "Go to Billing & Top Up",
+    pageLabel: "/dashboard/billing",
+  },
+  {
+    id: "buy-now",
+    badge: "Step 3 of 8 • Quick Buy",
+    title: "Buy Data Bundles Instantly",
+    icon: ShoppingBag,
+    iconColor: "text-indigo-600 dark:text-indigo-400",
+    iconBg: "bg-indigo-500/10 dark:bg-indigo-500/20",
+    description:
+      "Use Buy Now for fast single data bundle orders. Pick a carrier (MTN, Telecel, or AT), choose your package, enter the recipient number, and send.",
+    tip: "Great for quick individual top-ups directly from your main balance.",
+    targetHref: "/dashboard/buy-now",
+    pageLabel: "/dashboard/buy-now",
   },
   {
     id: "send",
-    badge: "Step 2 of 6 • Core Dispatch",
-    title: "Place & Dispatch Data Orders",
+    badge: "Step 4 of 8 • Bulk Order",
+    title: "Place Bulk Data Orders",
     icon: Send,
-    iconColor: "text-blue-500",
-    iconBg: "bg-blue-500/10 dark:bg-blue-500/20",
+    iconColor: "text-violet-600 dark:text-violet-400",
+    iconBg: "bg-violet-500/10 dark:bg-violet-500/20",
     description:
-      "This is your dispatch hub. Select your network (MTN, Telecel, AT), paste numbers with GB (e.g. 0244123456 5gb), or upload Excel/CSV files. We automatically check and clean phone numbers for you!",
-    tip: "You can send single orders or paste hundreds of numbers at once.",
+      "Paste multiple phone numbers with GB (e.g. 0244123456 5gb) or upload an Excel/CSV sheet. We automatically validate and clean every number for you.",
+    tip: "Perfect for resellers dispatching dozens or hundreds of orders in one click.",
     targetHref: "/dashboard/send",
-    targetLabel: "Go to Bulk Orders",
+    pageLabel: "/dashboard/send",
   },
   {
     id: "orders",
-    badge: "Step 3 of 6 • Live Tracking",
+    badge: "Step 5 of 8 • Order History",
     title: "Track Orders in Real-Time",
     icon: ClipboardList,
-    iconColor: "text-violet-500",
-    iconBg: "bg-violet-500/10 dark:bg-violet-500/20",
-    description:
-      "Monitor all your dispatched orders in live view. Check pending, processing, and completed batches, search by phone number, filter by date, download official receipts, and retry failed dispatches.",
-    tip: "The status indicators update automatically without needing to reload the page.",
-    targetHref: "/dashboard/orders",
-    targetLabel: "View Orders",
-  },
-  {
-    id: "not-received",
-    badge: "Step 4 of 6 • Protection",
-    title: "Order Reports & Delivery Inquiries",
-    icon: FileWarning,
-    iconColor: "text-amber-500",
-    iconBg: "bg-amber-500/10 dark:bg-amber-500/20",
-    description:
-      "If a customer didn't receive their bundle within 24 hours of completion, easily submit a report here. Our support team investigates and responds with proof of delivery or a refund.",
-    tip: "You can monitor admin responses and resolution status directly inside the report.",
-    targetHref: "/dashboard/not-received",
-    targetLabel: "View Order Reports",
-  },
-  {
-    id: "mtn-api",
-    badge: "Step 5 of 6 • Verification & Tools",
-    title: "Verify Numbers & Developer API",
-    icon: CheckCircle2,
-    iconColor: "text-indigo-500",
+    iconColor: "text-indigo-600 dark:text-indigo-400",
     iconBg: "bg-indigo-500/10 dark:bg-indigo-500/20",
     description:
-      "Use our MTN Verification tool to check subscriber eligibility and prevent failed transfers. If you have your own website or app, generate API keys and integrate automatic dispatching.",
-    tip: "Full documentation and ready-to-use curl and JavaScript examples are included.",
-    targetHref: "/dashboard/api",
-    targetLabel: "Explore Developer API",
+      "Monitor pending, processing, and completed orders live. Filter by date or carrier, search any phone number, download receipts, and retry failed dispatches.",
+    tip: "Statuses refresh automatically without needing to reload the page.",
+    targetHref: "/dashboard/orders",
+    pageLabel: "/dashboard/orders",
+  },
+  {
+    id: "storefront",
+    badge: "Step 6 of 8 • Storefront",
+    title: "Your Branded Storefront",
+    icon: Store,
+    iconColor: "text-teal-600 dark:text-teal-400",
+    iconBg: "bg-teal-500/10 dark:bg-teal-500/20",
+    description:
+      "Launch and share your own storefront link so customers buy bundles under your brand. All storefront profits go into your withdrawable Storefront Wallet.",
+    tip: "Set your custom selling prices and withdraw storefront earnings straight to MoMo.",
+    targetHref: "/dashboard/storefront",
+    pageLabel: "/dashboard/storefront",
+  },
+  {
+    id: "affiliate",
+    badge: "Step 7 of 8 • 3-Level Network",
+    title: "Affiliate Network & Wallet",
+    icon: Share2,
+    iconColor: "text-indigo-600 dark:text-indigo-400",
+    iconBg: "bg-indigo-500/10 dark:bg-indigo-500/20",
+    description:
+      "Refer sub-agents and earn cascading commissions up to 3 levels deep. From your separate Affiliate Wallet, withdraw to MoMo or transfer to your Storefront or Main Wallet.",
+    tip: "Only Affiliate and Storefront balances are withdrawable.",
+    targetHref: "/dashboard/affiliate",
+    pageLabel: "/dashboard/affiliate",
   },
   {
     id: "support",
-    badge: "Step 6 of 6 • 24/7 Assistance",
-    title: "Instant Live Support & Help",
+    badge: "Step 8 of 8 • Reports & Help",
+    title: "Order Reports & 24/7 Support",
     icon: MessageCircle,
-    iconColor: "text-rose-500",
-    iconBg: "bg-rose-500/10 dark:bg-rose-500/20",
+    iconColor: "text-emerald-600 dark:text-emerald-400",
+    iconBg: "bg-emerald-500/10 dark:bg-emerald-500/20",
     description:
-      "Have questions or need assistance? Click the chat widget in the bottom right corner anytime to speak directly with our team. You can also reach us via WhatsApp, Telegram, or phone in the footer.",
-    tip: "Our support agents are available around the clock to help keep your business running.",
-    targetHref: "/dashboard/buy-now",
-    targetLabel: "Got It!",
+      "If a customer didn't receive a bundle, submit a delivery inquiry here. Need quick help anytime? Use the chat widget in the bottom-right corner.",
+    tip: "Click the Tour button in the top navigation bar anytime to replay this interactive walkthrough.",
+    targetHref: "/dashboard/not-received",
+    pageLabel: "/dashboard/not-received",
   },
 ];
 
-const STORAGE_KEY = "toppify_user_walkthrough_completed_v1";
+const STORAGE_KEY = "toppify_user_walkthrough_completed_v2";
 
 export function UserWalkthrough({ userName }: { userName?: string }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = React.useState(false);
   const [mode, setMode] = React.useState<"welcome" | "tour" | "completed">("welcome");
   const [currentStep, setCurrentStep] = React.useState(0);
+
+  // Navigate the user to the step's live page whenever the step changes during tour mode
+  const goToStep = React.useCallback(
+    (index: number) => {
+      const clamped = Math.max(0, Math.min(index, TOUR_STEPS.length - 1));
+      setCurrentStep(clamped);
+      const target = TOUR_STEPS[clamped].targetHref;
+      if (pathname !== target) {
+        router.push(target);
+      }
+    },
+    [pathname, router]
+  );
 
   // Check if first-time visitor on mount
   React.useEffect(() => {
     try {
       const completed = localStorage.getItem(STORAGE_KEY);
       if (!completed) {
-        // Small delay so page finishes initial layout before showing friendly welcome
         const timer = setTimeout(() => {
           setMode("welcome");
           setIsOpen(true);
@@ -137,21 +181,54 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
         return () => clearTimeout(timer);
       }
     } catch {
-      // localStorage disabled or not available
+      // localStorage disabled or unavailable
     }
   }, []);
 
   // Listen for custom trigger event (e.g. from header "Tour" button)
   React.useEffect(() => {
     const handleOpen = () => {
-      setCurrentStep(0);
       setMode("tour");
       setIsOpen(true);
+      goToStep(0);
     };
 
     window.addEventListener("open-user-walkthrough", handleOpen);
     return () => window.removeEventListener("open-user-walkthrough", handleOpen);
+  }, [goToStep]);
+
+  const handleClose = React.useCallback(() => {
+    setIsOpen(false);
+    try {
+      localStorage.setItem(STORAGE_KEY, "true");
+    } catch {}
   }, []);
+
+  const handleStartTour = () => {
+    setMode("tour");
+    goToStep(0);
+  };
+
+  const handleNext = React.useCallback(() => {
+    if (currentStep < TOUR_STEPS.length - 1) {
+      goToStep(currentStep + 1);
+    } else {
+      setMode("completed");
+    }
+  }, [currentStep, goToStep]);
+
+  const handlePrev = React.useCallback(() => {
+    if (currentStep > 0) {
+      goToStep(currentStep - 1);
+    }
+  }, [currentStep, goToStep]);
+
+  const handleFinish = (targetHref?: string) => {
+    handleClose();
+    if (targetHref && pathname !== targetHref) {
+      router.push(targetHref);
+    }
+  };
 
   // Keyboard navigation
   React.useEffect(() => {
@@ -171,40 +248,7 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, mode, currentStep]);
-
-  const handleClose = () => {
-    setIsOpen(false);
-    try {
-      localStorage.setItem(STORAGE_KEY, "true");
-    } catch {}
-  };
-
-  const handleStartTour = () => {
-    setCurrentStep(0);
-    setMode("tour");
-  };
-
-  const handleNext = () => {
-    if (currentStep < TOUR_STEPS.length - 1) {
-      setCurrentStep((prev) => prev + 1);
-    } else {
-      setMode("completed");
-    }
-  };
-
-  const handlePrev = () => {
-    if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
-    }
-  };
-
-  const handleFinish = (targetHref?: string) => {
-    handleClose();
-    if (targetHref) {
-      router.push(targetHref);
-    }
-  };
+  }, [isOpen, mode, handleClose, handleNext, handlePrev]);
 
   if (!isOpen) return null;
 
@@ -212,37 +256,155 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
   const StepIcon = step?.icon;
   const progressPercent = ((currentStep + 1) / TOUR_STEPS.length) * 100;
 
+  // ── MODE 2: FLOATING INTERACTIVE TOUR (non-blocking so user sees the live page!) ──
+  if (mode === "tour" && step) {
+    return (
+      <div
+        className="fixed bottom-20 right-3 left-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 sm:w-[400px] max-h-[75vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-4 duration-200"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="tour-heading"
+      >
+        <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md shadow-2xl shadow-indigo-950/15 dark:border-[#252B3B] dark:bg-[#11141D]/95 dark:text-[#F8FAFC]">
+          {/* Progress Bar */}
+          <div className="relative h-1.5 w-full bg-[#F1F5F9] dark:bg-[#1A1F2C]">
+            <div
+              className="h-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488] dark:from-[#6366F1] dark:to-[#14B8A6] transition-all duration-300 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-3 sm:space-y-4">
+            {/* Top row: Step badge + live page pill + Skip */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#4F46E5] dark:text-[#6366F1] truncate">
+                  {step.badge}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#1A1F2C] dark:hover:text-[#F8FAFC] cursor-pointer transition-colors"
+              >
+                <SkipForward className="h-3 w-3" />
+                <span>Skip Tour</span>
+              </button>
+            </div>
+
+            {/* Live Page Indicator */}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569] dark:border-[#252B3B] dark:bg-[#1A1F2C] dark:text-[#94A3B8]">
+              <Navigation className="h-3 w-3 text-[#0D9488] dark:text-[#14B8A6]" />
+              <span>Now showing:</span>
+              <code className="font-mono font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                {step.pageLabel}
+              </code>
+            </div>
+
+            {/* Icon + Title + Description */}
+            <div className="flex items-start gap-3.5">
+              <div
+                className={cn(
+                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+                  step.iconBg,
+                  step.iconColor
+                )}
+              >
+                <StepIcon className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="tour-heading" className="font-display text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                  {step.title}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#475569] dark:text-[#94A3B8]">
+                  {step.description}
+                </p>
+              </div>
+            </div>
+
+            {/* Tip */}
+            <div className="rounded-xl border border-[#4F46E5]/15 bg-[#4F46E5]/5 px-3 py-2 text-[11px] text-[#0F172A] dark:border-[#6366F1]/20 dark:bg-[#6366F1]/10 dark:text-[#E2E8F0]">
+              {step.tip}
+            </div>
+
+            {/* Footer Controls */}
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={currentStep === 0}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer",
+                  currentStep === 0
+                    ? "opacity-30 cursor-not-allowed text-slate-400"
+                    : "text-[#475569] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:bg-[#1A1F2C]"
+                )}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+
+              {/* Step dots */}
+              <div className="flex items-center gap-1">
+                {TOUR_STEPS.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => goToStep(idx)}
+                    aria-label={`Go to step ${idx + 1}: ${s.title}`}
+                    className={cn(
+                      "h-1.5 rounded-full transition-all cursor-pointer",
+                      idx === currentStep
+                        ? "w-5 bg-[#4F46E5] dark:bg-[#6366F1]"
+                        : "w-1.5 bg-[#E2E8F0] hover:bg-slate-300 dark:bg-[#252B3B] dark:hover:bg-slate-600"
+                    )}
+                  />
+                ))}
+              </div>
+
+              <Button
+                onClick={handleNext}
+                className="h-8 gap-1 bg-gradient-to-r from-[#4F46E5] to-[#0D9488] hover:brightness-110 px-3.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                <span>{currentStep === TOUR_STEPS.length - 1 ? "Finish" : "Next"}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── MODE 1 (WELCOME) & MODE 3 (COMPLETED) — Centered Dialog ──
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-      {/* Dimmed backdrop with subtle blur */}
       <div
         className="absolute inset-0 bg-slate-950/65 backdrop-blur-xs transition-opacity"
         onClick={handleClose}
         aria-hidden="true"
       />
 
-      {/* Main interactive tour card */}
       <div
-        className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-[#E5E2DC] bg-white shadow-xl transition-all duration-300 dark:border-[#262A34] dark:bg-[#14161B] dark:text-[#F4F4F6]"
+        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl transition-all duration-300 dark:border-[#252B3B] dark:bg-[#11141D] dark:text-[#F8FAFC]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="tour-heading"
       >
-        {/* Top Accent Bar */}
-        <div className="h-1 w-full bg-[#1D4ED8] dark:bg-[#3B82F6]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488]" />
 
         {/* ── MODE 1: WELCOME SCREEN ── */}
         {mode === "welcome" && (
           <div className="p-6 sm:p-8 space-y-6">
             <div className="flex items-start justify-between gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#0D9488] text-white">
                 <Sparkles className="h-5 w-5" />
               </div>
               <button
                 type="button"
                 onClick={handleClose}
-                aria-label="Close welcome guide"
-                className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#1A1F2C] dark:hover:text-[#F8FAFC]"
+                aria-label="Skip welcome guide"
+                className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#1A1F2C] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -256,49 +418,48 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
                 {userName ? `Welcome, ${userName}` : "Welcome to Toppify"}
               </h2>
               <p className="mt-2 text-sm text-[#475569] dark:text-[#94A3B8] leading-relaxed">
-                Toppify makes it fast and reliable to dispatch bulk data bundles, top up your wallet, and track carrier deliveries in real time.
+                Take a quick interactive tour — we&apos;ll walk you right to where you top up, buy bundles, send bulk orders, manage your storefront, and earn with the 3-level affiliate network.
               </p>
             </div>
 
-            {/* Feature quick highlights */}
             <div className="grid grid-cols-2 gap-3 py-1 text-xs">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-white/5 dark:bg-white/5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 dark:border-[#252B3B] dark:bg-[#1A1F2C]">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
                   <Wallet className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Instant Top Up</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">MoMo & Card</div>
+                  <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">Instant Top Up</div>
+                  <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">MoMo & Card</div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-white/5 dark:bg-white/5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 dark:border-[#252B3B] dark:bg-[#1A1F2C]">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                   <Send className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Fast Orders</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">MTN, Telecel, AT</div>
+                  <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">Buy & Bulk Send</div>
+                  <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">MTN, Telecel, AT</div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-white/5 dark:bg-white/5">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 dark:border-[#252B3B] dark:bg-[#1A1F2C]">
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400">
-                  <ClipboardList className="h-4 w-4" />
+                  <Store className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Live Tracking</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Real-time status</div>
+                  <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">Storefront</div>
+                  <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">Sell under your brand</div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-white/5 dark:bg-white/5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <FileWarning className="h-4 w-4" />
+              <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 dark:border-[#252B3B] dark:bg-[#1A1F2C]">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <Share2 className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Buyer Protection</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Order Reports flow</div>
+                  <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">3-Level Affiliate</div>
+                  <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">Separate wallet</div>
                 </div>
               </div>
             </div>
@@ -306,9 +467,9 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
               <Button
                 onClick={handleStartTour}
-                className="w-full sm:flex-1 h-10 gap-2 bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold cursor-pointer"
+                className="w-full sm:flex-1 h-10 gap-2 bg-gradient-to-r from-[#4F46E5] to-[#0D9488] hover:brightness-110 text-white font-semibold cursor-pointer"
               >
-                <span>Take a 60-Sec Tour</span>
+                <span>Start Interactive Tour</span>
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button
@@ -317,102 +478,6 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
                 className="w-full sm:w-auto h-10 text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] cursor-pointer"
               >
                 Skip for now
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* ── MODE 2: INTERACTIVE TOUR STEPS ── */}
-        {mode === "tour" && step && (
-          <div className="p-6 sm:p-8 space-y-6">
-            {/* Header with progress & close */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                {step.badge}
-              </span>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Skip tour"
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Progress bar */}
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9] dark:bg-[#1A1F2C]">
-              <div
-                className="h-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488] dark:from-[#6366F1] dark:to-[#14B8A6] transition-all duration-300 ease-out"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-
-            {/* Step Icon & Headline */}
-            <div className="flex items-start gap-4">
-              <div
-                className={cn(
-                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs",
-                  step.iconBg,
-                  step.iconColor
-                )}
-              >
-                <StepIcon className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 id="tour-heading" className="text-xl font-bold text-slate-900 dark:text-white">
-                  {step.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  {step.description}
-                </p>
-              </div>
-            </div>
-
-            {/* Pro tip callout */}
-            <div className="rounded-2xl border border-brand-500/20 bg-brand-500/5 p-3.5 text-xs text-brand-900 dark:border-brand-400/20 dark:bg-brand-400/10 dark:text-brand-200">
-              <span className="font-semibold">{step.tip}</span>
-            </div>
-
-            {/* Navigation Buttons */}
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={handlePrev}
-                disabled={currentStep === 0}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold transition cursor-pointer",
-                  currentStep === 0
-                    ? "opacity-30 cursor-not-allowed text-slate-400"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5"
-                )}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Back</span>
-              </button>
-
-              <div className="flex items-center gap-1.5">
-                {TOUR_STEPS.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    onClick={() => setCurrentStep(idx)}
-                    aria-label={`Go to step ${idx + 1}`}
-                    className={cn(
-                      "h-2 rounded-full transition-all cursor-pointer",
-                      idx === currentStep
-                        ? "w-6 bg-brand-600 dark:bg-brand-400"
-                        : "w-2 bg-slate-200 hover:bg-slate-300 dark:bg-white/20 dark:hover:bg-white/30"
-                    )}
-                  />
-                ))}
-              </div>
-
-              <Button
-                onClick={handleNext}
-                className="h-9 gap-1.5 bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] px-4 text-xs font-semibold text-white cursor-pointer"
-              >
-                <span>{currentStep === TOUR_STEPS.length - 1 ? "Finish" : "Next"}</span>
-                <ChevronRight className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
@@ -433,51 +498,60 @@ export function UserWalkthrough({ userName }: { userName?: string }) {
                 You&apos;re All Set to Go
               </h2>
               <p className="mt-2 text-sm text-[#475569] dark:text-[#94A3B8]">
-                You can revisit this quick guide anytime by clicking the <span className="font-semibold text-[#4F46E5] dark:text-[#6366F1]">Tour</span> button in the top navigation bar.
+                You can replay this interactive tour anytime by clicking the{" "}
+                <span className="font-semibold text-[#4F46E5] dark:text-[#6366F1]">Tour</span> button in the top navigation bar.
               </p>
             </div>
 
-            {/* Quick action cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-left">
               <button
                 type="button"
                 onClick={() => handleFinish("/dashboard/billing")}
-                className="group relative flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-brand-500 hover:shadow-md dark:border-white/10 dark:bg-white/5 dark:hover:border-brand-400 cursor-pointer"
+                className="group relative flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 shadow-sm transition-all hover:border-[#4F46E5] hover:shadow-md dark:border-[#252B3B] dark:bg-[#1A1F2C] dark:hover:border-[#6366F1] cursor-pointer"
               >
                 <div className="flex items-center justify-between w-full">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
                     <Wallet className="h-5 w-5" />
                   </div>
-                  <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-brand-600 dark:group-hover:text-brand-400" />
+                  <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1]" />
                 </div>
                 <div className="mt-4">
-                  <div className="text-sm font-bold text-slate-900 dark:text-white">Top Up Wallet</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Fund your account via MoMo or Card</div>
+                  <div className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">Top Up Wallet</div>
+                  <div className="text-xs text-[#475569] dark:text-[#94A3B8]">Fund your account via MoMo or Card</div>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleFinish("/dashboard/buy-now")}
-                className="group relative flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-brand-500 hover:shadow-md dark:border-white/10 dark:bg-white/5 dark:hover:border-brand-400 cursor-pointer"
+                className="group relative flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 shadow-sm transition-all hover:border-[#4F46E5] hover:shadow-md dark:border-[#252B3B] dark:bg-[#1A1F2C] dark:hover:border-[#6366F1] cursor-pointer"
               >
                 <div className="flex items-center justify-between w-full">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                     <Send className="h-5 w-5" />
                   </div>
-                  <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-brand-600 dark:group-hover:text-brand-400" />
+                  <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1]" />
                 </div>
                 <div className="mt-4">
-                  <div className="text-sm font-bold text-slate-900 dark:text-white">Buy Bundles</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Select packages and dispatch</div>
+                  <div className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">Buy Bundles</div>
+                  <div className="text-xs text-[#475569] dark:text-[#94A3B8]">Select packages and dispatch</div>
                 </div>
               </button>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleStartTour}
+                className="flex-1 h-11 font-bold gap-2 cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Replay Tour
+              </Button>
               <Button
                 onClick={() => handleFinish()}
-                className="w-full h-11 bg-slate-900 font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 cursor-pointer"
+                className="flex-1 h-11 bg-gradient-to-r from-[#4F46E5] to-[#0D9488] font-bold text-white hover:brightness-110 cursor-pointer"
               >
                 Get Started
               </Button>
@@ -499,15 +573,15 @@ export function TourLauncherButton({ className }: { className?: string }) {
     <button
       type="button"
       onClick={triggerTour}
-      title="Take a quick tour of the platform"
-      aria-label="Take a quick tour of the platform"
+      title="Take an interactive tour of Toppify"
+      aria-label="Take an interactive tour of Toppify"
       className={cn(
-        "group flex h-7 items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50/80 px-2.5 text-[11px] font-bold text-amber-900 transition-all hover:bg-amber-100 hover:shadow-xs active:scale-95 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20 cursor-pointer",
+        "group flex h-8 sm:h-7 items-center gap-1.5 rounded-full border border-indigo-300/80 bg-indigo-50/80 px-2 sm:px-2.5 text-[11px] font-bold text-indigo-800 transition-all hover:bg-indigo-100 hover:shadow-xs active:scale-95 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 cursor-pointer shrink-0",
         className
       )}
     >
-      <HelpCircle className="h-3.5 w-3.5 text-amber-600 transition-transform group-hover:rotate-12 dark:text-amber-400" />
-      <span>Tour</span>
+      <HelpCircle className="h-3.5 w-3.5 text-indigo-600 transition-transform group-hover:rotate-12 dark:text-indigo-400 shrink-0" />
+      <span className="hidden sm:inline">Tour</span>
     </button>
   );
 }

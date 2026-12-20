@@ -33,6 +33,7 @@ import { useTheme } from "next-themes";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { AnnouncementBar } from "@/components/announcement-bar";
 import { PopupAnnouncementModal, type PopupAnnouncementData } from "@/components/popup-announcement-modal";
+import { UserWalkthrough, TourLauncherButton } from "@/components/onboarding/user-walkthrough";
 import { SystemChatWidget } from "@/components/chat/system-chat-widget";
 import { cn } from "@/lib/utils";
 import { formatGHS } from "@/lib/types";
@@ -93,14 +94,9 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
   }, []);
 
   const isAdmin = user.role === "ADMIN" || user.role === "MANAGER";
-  const isSubAgent = Boolean(user.referredById);
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (item.adminOnly && !isAdmin) return false;
-    // Sub-agents do not have access to Developer API
-    if (isSubAgent && item.href === "/dashboard/api") {
-      return false;
-    }
     return true;
   });
 
@@ -191,6 +187,9 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
               <span className="hidden sm:inline">Top Up</span>
             </Link>
           </div>
+
+          {/* Interactive Tour Launcher */}
+          <TourLauncherButton />
 
           {/* Notification Center */}
           <NotificationCenter user={user} admin={isAdmin} announcement={announcement} />
@@ -455,7 +454,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
                   rel="noopener noreferrer"
                   className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors"
                 >
-                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toppify</span>
+                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Crazy Tech Enterprise</span>
                 </a>
                 <span>·</span>
                 <div className="flex items-center gap-2">
@@ -511,6 +510,9 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
 
       {/* Floating System Support Chat Bubble */}
       <SystemChatWidget user={user} />
+
+      {/* Interactive Page-by-Page Walkthrough Tour */}
+      <UserWalkthrough userName={user.name} />
     </div>
   );
 }

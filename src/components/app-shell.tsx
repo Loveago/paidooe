@@ -198,11 +198,7 @@ export function AppShell({
     const notReceived = userNav.find((i) => i.href === "/dashboard/not-received");
     const billing = userNav.find((i) => i.href === "/dashboard/billing");
     const mtn = userNav.find((i) => i.href === "/dashboard/mtn-verification");
-    const isSubAgent = Boolean(user.referredById);
-    // API item: only for RESELLER, AGENT, ADMIN, MANAGER — not plain USER or sub-agents
-    const api = (!isSubAgent && canAccessDeveloperApi(user.role, user.referredById))
-      ? userNav.find((i) => i.href === "/dashboard/api")
-      : undefined;
+    const api = userNav.find((i) => i.href === "/dashboard/api");
     const others = userNav.filter(
       (i) =>
         ![
@@ -463,7 +459,7 @@ export function AppShell({
               >
                 <span>Powered by</span>
                 <span className="font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2">
-                  Toppify
+                  Crazy Tech Enterprise
                 </span>
               </a>
             </div>
@@ -520,7 +516,7 @@ export function AppShell({
               >
                 <span>Powered by</span>
                 <span className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2">
-                  Toppify
+                  Crazy Tech Enterprise
                 </span>
               </a>
             </div>
@@ -618,7 +614,7 @@ export function AppShell({
                 >
                   <span>Powered by</span>
                   <span className="font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline underline-offset-2">
-                    Toppify
+                    Crazy Tech Enterprise
                   </span>
                 </a>
               </div>

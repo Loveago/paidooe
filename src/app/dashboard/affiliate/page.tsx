@@ -775,7 +775,7 @@ export default function AffiliateDashboardPage() {
                 </div>
 
                 {withdrawalMethod === "STOREFRONT_WALLET" && !overview?.hasStorefront && (
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <span>You have not set up a Storefront yet. Create one first to receive transfers.</span>
                     <a
                       href="/dashboard/storefront"
@@ -813,7 +813,7 @@ export default function AffiliateDashboardPage() {
                       />
                     </div>
                     {/* Quick Pill Shortcuts */}
-                    <div className="flex gap-2 pt-1">
+                    <div className="flex flex-wrap gap-2 pt-1">
                       {[10, 20, 50, 100].map((quick) => (
                         <button
                           key={quick}
@@ -843,7 +843,7 @@ export default function AffiliateDashboardPage() {
                         <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                           Mobile Money Carrier
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {[
                             { id: "MTN", label: "MTN MoMo", color: "border-amber-400 bg-amber-400/10 text-amber-900 dark:text-amber-200" },
                             { id: "TELECEL", label: "Telecel Cash", color: "border-rose-400 bg-rose-400/10 text-rose-900 dark:text-rose-200" },
