@@ -237,7 +237,7 @@ export function StoreChrome(props: StoreChromeProps) {
               <span className="inline-flex items-center gap-1">
                 <span>Powered by</span>
                 <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                  Toply
+                  Toppily
                 </span>
               </span>
             </div>

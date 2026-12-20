@@ -449,7 +449,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px]">
                 <span>
-                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toply</span>
+                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toppily</span>
                 </span>
                 <span>·</span>
                 <div className="flex items-center gap-2">
