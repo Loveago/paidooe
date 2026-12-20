@@ -77,7 +77,7 @@ export function AuthShell({
             <span className="text-[#475569] dark:text-[#94A3B8]">
               Powered by{" "}
               <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                Toppily
+                Toppify
               </span>
             </span>
             <div className="flex flex-wrap items-center justify-center gap-3">

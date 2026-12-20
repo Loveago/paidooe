@@ -325,7 +325,7 @@ export function LegalPageShell({
             </span>
             <span>·</span>
             <span>
-              Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toppily</span>
+              Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toppify</span>
             </span>
           </div>
 

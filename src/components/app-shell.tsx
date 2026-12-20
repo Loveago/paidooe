@@ -454,7 +454,7 @@ export function AppShell({
               <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
                 <span>Powered by</span>
                 <span className="font-semibold text-slate-600 dark:text-slate-300">
-                  Toppily
+                  Toppify
                 </span>
               </span>
             </div>
@@ -506,7 +506,7 @@ export function AppShell({
               <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
                 <span>Powered by</span>
                 <span className="font-bold text-slate-700 dark:text-slate-200">
-                  Toppily
+                  Toppify
                 </span>
               </span>
             </div>
@@ -599,7 +599,7 @@ export function AppShell({
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                   <span>Powered by</span>
                   <span className="font-semibold text-slate-600 dark:text-slate-300">
-                    Toppily
+                    Toppify
                   </span>
                 </span>
               </div>
