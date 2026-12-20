@@ -6,10 +6,11 @@ import { requestAffiliateWithdrawal } from "@/lib/affiliate";
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
-    if (user.referredById) {
-      return apiError(403, "Sub-agents do not have an affiliate account.");
-    }
     const body = await request.json();
+    const allowedMethods = ["MOMO", "MAIN_WALLET", "STOREFRONT_WALLET"];
+    if (!body?.payoutMethod || !allowedMethods.includes(body.payoutMethod)) {
+      return apiError(400, "Invalid payout method. Choose MOMO, MAIN_WALLET, or STOREFRONT_WALLET.");
+    }
 
     const withdrawal = await requestAffiliateWithdrawal(user.id, body);
 

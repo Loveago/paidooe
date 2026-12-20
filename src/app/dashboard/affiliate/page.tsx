@@ -26,6 +26,7 @@ import {
   Smartphone,
   Clock,
   AlertCircle,
+  Store,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,7 @@ interface Withdrawal {
   amount: number;
   fee: number;
   netAmount: number;
-  payoutMethod: "MOMO" | "MAIN_WALLET";
+  payoutMethod: "MOMO" | "MAIN_WALLET" | "STOREFRONT_WALLET";
   network: string | null;
   momoNumber: string | null;
   accountName: string | null;
@@ -78,6 +79,10 @@ interface OverviewData {
   affiliateCode: string;
   affiliateBalance: number;
   mainBalance: number;
+  storefrontBalance?: number;
+  hasStorefront?: boolean;
+  storefrontSlug?: string | null;
+  tierBreakdown?: { tier1: number; tier2: number; tier3: number };
   directSubAgentsCount: number;
   totalNetworkAgentsCount?: number;
   totalCommissionsEarned: number;
@@ -127,7 +132,7 @@ export default function AffiliateDashboardPage() {
   const [savingCode, setSavingCode] = useState(false);
 
   // Withdrawal form state
-  const [withdrawalMethod, setWithdrawalMethod] = useState<"MAIN_WALLET" | "MOMO">("MAIN_WALLET");
+  const [withdrawalMethod, setWithdrawalMethod] = useState<"MAIN_WALLET" | "STOREFRONT_WALLET" | "MOMO">("MAIN_WALLET");
   const [withdrawAmount, setWithdrawAmount] = useState<string>("");
   const [momoNetwork, setMomoNetwork] = useState<string>("MTN");
   const [momoNumber, setMomoNumber] = useState<string>("");
@@ -340,6 +345,8 @@ export default function AffiliateDashboardPage() {
       toast(
         withdrawalMethod === "MAIN_WALLET"
           ? "GHS " + amountNum.toFixed(2) + " successfully transferred to your main wallet balance!"
+          : withdrawalMethod === "STOREFRONT_WALLET"
+          ? "GHS " + amountNum.toFixed(2) + " successfully transferred to your storefront wallet!"
           : "Withdrawal request submitted for payout review.",
         "success"
       );
@@ -547,7 +554,9 @@ export default function AffiliateDashboardPage() {
             <div className="text-2xl font-black text-purple-600 dark:text-purple-400 font-mono">
               GHS {(overview?.totalCommissionsEarned ?? 0).toFixed(2)}
             </div>
-            <p className="text-xs text-slate-500 mt-1">Across all order sales</p>
+            <p className="text-xs text-slate-500 mt-1">
+              T1: {(overview?.tierBreakdown?.tier1 ?? 0).toFixed(2)} · T2: {(overview?.tierBreakdown?.tier2 ?? 0).toFixed(2)} · T3: {(overview?.tierBreakdown?.tier3 ?? 0).toFixed(2)}
+            </p>
           </CardContent>
         </Card>
 
@@ -653,13 +662,19 @@ export default function AffiliateDashboardPage() {
 
                 <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-2.5 text-xs">
                   <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
-                    <span>Main Operating Balance:</span>
+                    <span>Storefront Wallet (Withdrawable):</span>
+                    <span className="font-mono font-bold text-teal-600 dark:text-teal-400">
+                      {overview?.hasStorefront ? `GHS ${(overview?.storefrontBalance ?? 0).toFixed(2)}` : "Not set up"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
+                    <span>Main Balance (Non-withdrawable):</span>
                     <span className="font-mono font-bold text-slate-900 dark:text-white">
                       GHS {(overview?.mainBalance ?? 0).toFixed(2)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
-                    <span>Total Withdrawn:</span>
+                    <span>Total Withdrawn / Transferred:</span>
                     <span className="font-mono font-bold text-slate-900 dark:text-white">
                       GHS {(overview?.totalWithdrawn ?? 0).toFixed(2)}
                     </span>
@@ -674,14 +689,16 @@ export default function AffiliateDashboardPage() {
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-indigo-500/20 bg-blue-50/50 dark:bg-blue-950/20 p-4 text-xs text-blue-900 dark:text-blue-200 space-y-1">
-                  <span className="font-bold flex items-center gap-1.5 text-indigo-700 dark:text-blue-300">
-                    <ShieldCheck className="h-4 w-4" /> Two Payout Channels
+                <div className="rounded-2xl border border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 text-xs text-indigo-950 dark:text-indigo-200 space-y-1">
+                  <span className="font-bold flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300">
+                    <ShieldCheck className="h-4 w-4" /> Three Affiliate Wallet Actions
                   </span>
-                  <p className="text-[11px] leading-relaxed text-blue-800 dark:text-blue-300">
-                    1. <strong>Transfer to Main Wallet</strong>: Instant with zero delay. Adds credit to purchase data bundles.
+                  <p className="text-[11px] leading-relaxed text-indigo-900 dark:text-indigo-300">
+                    1. <strong>Transfer to Main Wallet</strong>: Instant credit for purchasing data bundles (main balance cannot be withdrawn).
                     <br />
-                    2. <strong>Mobile Money (MoMo)</strong>: Direct payout to your MTN, Telecel, or AirtelTigo account.
+                    2. <strong>Transfer to Storefront Wallet</strong>: Instant credit to your withdrawable storefront balance.
+                    <br />
+                    3. <strong>Mobile Money (MoMo)</strong>: Direct payout to MTN, Telecel, or AirtelTigo. Only Affiliate &amp; Storefront balances are withdrawable.
                   </p>
                 </div>
               </Card>
@@ -701,22 +718,40 @@ export default function AffiliateDashboardPage() {
                 </div>
 
                 {/* Method Selector */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
                     type="button"
                     onClick={() => setWithdrawalMethod("MAIN_WALLET")}
                     className={`rounded-2xl border p-4 text-left transition-all ${
                       withdrawalMethod === "MAIN_WALLET"
-                        ? "border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-500/20"
+                        ? "border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20"
                         : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
                     }`}
                   >
-                    <ArrowRightLeft className="h-5 w-5 text-emerald-500 mb-2" />
+                    <ArrowRightLeft className="h-5 w-5 text-indigo-500 mb-2" />
                     <div className="font-bold text-sm text-slate-900 dark:text-white">
-                      Transfer to Main Wallet
+                      To Main Wallet
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
-                      Instant top-up to buy data bundles
+                      Instant credit for bundle orders
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setWithdrawalMethod("STOREFRONT_WALLET")}
+                    className={`rounded-2xl border p-4 text-left transition-all ${
+                      withdrawalMethod === "STOREFRONT_WALLET"
+                        ? "border-teal-500 bg-teal-50/40 dark:bg-teal-950/20 ring-2 ring-teal-500/20"
+                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                    }`}
+                  >
+                    <Store className="h-5 w-5 text-teal-500 mb-2" />
+                    <div className="font-bold text-sm text-slate-900 dark:text-white">
+                      To Storefront Wallet
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Instant move to storefront balance
                     </div>
                   </button>
 
@@ -734,10 +769,22 @@ export default function AffiliateDashboardPage() {
                       Mobile Money (MoMo)
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
-                      Payout to MTN / Telecel / AirtelTigo
+                      Withdraw to MTN / Telecel / AT
                     </div>
                   </button>
                 </div>
+
+                {withdrawalMethod === "STOREFRONT_WALLET" && !overview?.hasStorefront && (
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+                    <span>You have not set up a Storefront yet. Create one first to receive transfers.</span>
+                    <a
+                      href="/dashboard/storefront"
+                      className="shrink-0 font-bold underline text-amber-900 dark:text-amber-100"
+                    >
+                      Set up Storefront
+                    </a>
+                  </div>
+                )}
 
                 <form onSubmit={handleWithdrawalSubmit} className="space-y-4">
                   {/* Amount Input */}
@@ -850,13 +897,19 @@ export default function AffiliateDashboardPage() {
 
                   <Button
                     type="submit"
-                    disabled={submittingWithdrawal || affiliateBal < 5}
-                    className="w-full h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm tracking-wide shadow-lg shadow-emerald-500/20"
+                    disabled={
+                      submittingWithdrawal ||
+                      affiliateBal < 5 ||
+                      (withdrawalMethod === "STOREFRONT_WALLET" && !overview?.hasStorefront)
+                    }
+                    className="w-full h-12 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#0D9488] hover:brightness-110 text-white font-black text-sm tracking-wide shadow-lg shadow-indigo-500/20"
                   >
                     {submittingWithdrawal ? (
                       <Spinner className="h-5 w-5 mr-2" />
                     ) : withdrawalMethod === "MAIN_WALLET" ? (
                       "Transfer to Main Wallet Instantly"
+                    ) : withdrawalMethod === "STOREFRONT_WALLET" ? (
+                      "Transfer to Storefront Wallet Instantly"
                     ) : (
                       "Submit MoMo Payout Request"
                     )}
@@ -902,15 +955,23 @@ export default function AffiliateDashboardPage() {
                               className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                                 w.payoutMethod === "MAIN_WALLET"
                                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                  : w.payoutMethod === "STOREFRONT_WALLET"
+                                  ? "bg-teal-500/10 text-teal-600 dark:text-teal-400"
                                   : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
                               }`}
                             >
-                              {w.payoutMethod === "MAIN_WALLET" ? "Main Wallet" : "Mobile Money"}
+                              {w.payoutMethod === "MAIN_WALLET"
+                                ? "Main Wallet"
+                                : w.payoutMethod === "STOREFRONT_WALLET"
+                                ? "Storefront Wallet"
+                                : "Mobile Money"}
                             </span>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 text-xs">
                             {w.payoutMethod === "MAIN_WALLET" ? (
                               <span>Operating Balance</span>
+                            ) : w.payoutMethod === "STOREFRONT_WALLET" ? (
+                              <span>Storefront Balance</span>
                             ) : (
                               <span>
                                 {w.network} • {w.momoNumber} ({w.accountName})

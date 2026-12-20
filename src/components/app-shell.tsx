@@ -213,8 +213,7 @@ export function AppShell({
           "/dashboard/billing",
           "/dashboard/mtn-verification",
           "/dashboard/api",
-        ].includes(i.href) &&
-        !(isSubAgent && i.href === "/dashboard/affiliate")
+        ].includes(i.href)
     );
 
     userItems = [

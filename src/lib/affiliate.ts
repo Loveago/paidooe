@@ -313,10 +313,37 @@ export async function getAgentAffiliateOverview(userId: string) {
     where: { userId, status: "PENDING" },
   });
 
+  const [storefront, storefrontWallet, tierGroups] = await Promise.all([
+    prisma.storefront.findUnique({
+      where: { userId },
+      select: { id: true, slug: true, name: true },
+    }),
+    prisma.storefrontWallet.findUnique({
+      where: { userId },
+      select: { balance: true },
+    }),
+    prisma.affiliateCommission.groupBy({
+      by: ["tierLevel"],
+      where: { beneficiaryId: userId, status: "PAID" },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  const tierBreakdown = { tier1: 0, tier2: 0, tier3: 0 };
+  for (const g of tierGroups) {
+    if (g.tierLevel === 1) tierBreakdown.tier1 = g._sum.amount ?? 0;
+    else if (g.tierLevel === 2) tierBreakdown.tier2 = g._sum.amount ?? 0;
+    else if (g.tierLevel === 3) tierBreakdown.tier3 = g._sum.amount ?? 0;
+  }
+
   return {
     affiliateCode,
     affiliateBalance: user.affiliateBalance ?? 0,
     mainBalance: user.balance ?? 0,
+    storefrontBalance: (storefrontWallet?.balance ?? 0) / 100,
+    hasStorefront: Boolean(storefront),
+    storefrontSlug: storefront?.slug ?? null,
+    tierBreakdown,
     directSubAgentsCount: tier1Agents.length,
     totalNetworkAgentsCount: allDownline.length,
     totalCommissionsEarned: commissionAgg._sum.amount ?? 0,
@@ -367,7 +394,7 @@ export async function getAgentAffiliateOverview(userId: string) {
 
 export interface RequestWithdrawalInput {
   amount: number;
-  payoutMethod: "MOMO" | "MAIN_WALLET";
+  payoutMethod: "MOMO" | "MAIN_WALLET" | "STOREFRONT_WALLET";
   network?: string;
   momoNumber?: string;
   accountName?: string;
@@ -441,6 +468,64 @@ export async function requestAffiliateWithdrawal(
           reference: `affiliate_trf:${withdrawal.id}`,
           note: `Transfer from Affiliate Wallet (Ref #${withdrawal.reference})`,
         },
+      });
+
+      return withdrawal;
+    } else if (input.payoutMethod === "STOREFRONT_WALLET") {
+      // Instant transfer to Storefront Wallet (withdrawable storefront balance in pesewas)
+      const storefront = await tx.storefront.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+
+      if (!storefront) {
+        throw new Error(
+          "You need to set up your Storefront before transferring funds to your Storefront Wallet."
+        );
+      }
+
+      let sfWallet = await tx.storefrontWallet.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!sfWallet) {
+        sfWallet = await tx.storefrontWallet.create({
+          data: { userId, balance: 0, pendingBalance: 0 },
+          select: { id: true },
+        });
+      }
+
+      // Decrement affiliate balance
+      await tx.user.update({
+        where: { id: userId },
+        data: { affiliateBalance: { decrement: amount } },
+      });
+
+      const reference = `STF-TRF-${Date.now().toString(36).toUpperCase()}`;
+
+      // Create approved AffiliateWithdrawal record
+      const withdrawal = await tx.affiliateWithdrawal.create({
+        data: {
+          userId,
+          amount,
+          fee: 0,
+          netAmount: amount,
+          payoutMethod: "STOREFRONT_WALLET",
+          status: "APPROVED",
+          reference,
+          note: "Instant transfer to Storefront Wallet",
+          processedBy: "system",
+          processedAt: new Date(),
+        },
+      });
+
+      // Credit Storefront Wallet via immutable ledger entry (amount in pesewas)
+      const { applyLedgerEntry } = await import("@/lib/storefront");
+      await applyLedgerEntry(tx, sfWallet.id, {
+        type: "ADJUSTMENT",
+        amount: Math.round(amount * 100),
+        reference,
+        description: `Transfer from Affiliate Wallet (Ref #${reference})`,
       });
 
       return withdrawal;

@@ -386,6 +386,47 @@ async function runE2ETests() {
     assert.strictEqual(postRejectRoot?.affiliateBalance, 5.0, "Rejected amount must be fully refunded back to affiliate balance");
     console.log("   ✓ Rejection test passed: GHS 5.00 immediately refunded back to affiliate wallet\n");
 
+    // Test 5E: Storefront Wallet Transfer (blocked without storefront, succeeds with storefront)
+    console.log("   5E: Testing Transfer to Storefront Wallet...");
+    let noStorefrontFailed = false;
+    try {
+      await requestAffiliateWithdrawal(rootAgent.id, {
+        amount: 5.0,
+        payoutMethod: "STOREFRONT_WALLET",
+      });
+    } catch {
+      noStorefrontFailed = true;
+    }
+    assert.ok(noStorefrontFailed, "Transfer to Storefront Wallet must fail if user has no storefront");
+
+    await prisma.storefront.create({
+      data: {
+        userId: rootAgent.id,
+        slug: `test-sf-${timestamp}`,
+        name: `Test Storefront ${timestamp}`,
+      },
+    });
+    await prisma.storefrontWallet.create({
+      data: {
+        userId: rootAgent.id,
+        balance: 0,
+        pendingBalance: 0,
+      },
+    });
+
+    const sfTransferResult = await requestAffiliateWithdrawal(rootAgent.id, {
+      amount: 5.0,
+      payoutMethod: "STOREFRONT_WALLET",
+    });
+    assert.strictEqual(sfTransferResult.status, "APPROVED");
+    assert.strictEqual(sfTransferResult.payoutMethod, "STOREFRONT_WALLET");
+
+    const postSfRoot = await prisma.user.findUnique({ where: { id: rootAgent.id } });
+    const postSfWallet = await prisma.storefrontWallet.findUnique({ where: { userId: rootAgent.id } });
+    assert.strictEqual(postSfRoot?.affiliateBalance, 0.0, "Affiliate balance must drop to 0.00 after storefront transfer");
+    assert.strictEqual(postSfWallet?.balance, 500, "Storefront wallet balance must be 500 pesewas (GHS 5.00)");
+    console.log("   ✓ Storefront Wallet transfer succeeded: GHS 5.00 (500 pesewas) credited with ledger entry\n");
+
     // -------------------------------------------------------------------------
     // Step 6: Test Overview API Aggregates
     // -------------------------------------------------------------------------
@@ -393,9 +434,11 @@ async function runE2ETests() {
     const rootOverview = await getAgentAffiliateOverview(rootAgent.id);
     assert.strictEqual(rootOverview.directSubAgentsCount, 1, "Root has 1 direct sub-agent (Sub-Agent A)");
     assert.strictEqual(rootOverview.totalNetworkAgentsCount, 3, "Root has 3 total network agents across 3 levels (A, B, C)");
-    assert.strictEqual(rootOverview.affiliateBalance, 5.0, "Current affiliate balance must be 5.00");
+    assert.strictEqual(rootOverview.affiliateBalance, 0.0, "Current affiliate balance must be 0.00");
+    assert.strictEqual(rootOverview.storefrontBalance, 5.0, "Storefront balance must be 5.00");
+    assert.strictEqual(rootOverview.hasStorefront, true, "hasStorefront must be true");
     assert.strictEqual(rootOverview.mainBalance, 110.0, "Main balance must be 110.00");
-    assert.strictEqual(rootOverview.withdrawals.length, 3, "Root must have 3 withdrawal records");
+    assert.strictEqual(rootOverview.withdrawals.length, 4, "Root must have 4 withdrawal/transfer records");
 
     const agentAOverview = await getAgentAffiliateOverview(subAgentA.id);
     assert.strictEqual(agentAOverview.directSubAgentsCount, 1, "Agent A has 1 direct sub-agent (Sub-Agent B)");
@@ -419,6 +462,8 @@ async function runE2ETests() {
       await prisma.order.deleteMany({ where: { id: { in: testOrders } } });
     }
     if (testUsers.length > 0) {
+      await prisma.storefrontWallet.deleteMany({ where: { userId: { in: testUsers } } });
+      await prisma.storefront.deleteMany({ where: { userId: { in: testUsers } } });
       await prisma.affiliateWithdrawal.deleteMany({ where: { userId: { in: testUsers } } });
       await prisma.affiliatePackagePrice.deleteMany({ where: { agentId: { in: testUsers } } });
       await prisma.walletTransaction.deleteMany({ where: { userId: { in: testUsers } } });
