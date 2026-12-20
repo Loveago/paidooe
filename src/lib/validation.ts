@@ -115,10 +115,16 @@ export const forgotPasswordSchema = z.object({
   email: z.string().email("Enter a valid email"),
 });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().min(1),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-});
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().optional(),
+  })
+  .refine((d) => d.confirmPassword === undefined || d.password === d.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+  });
 
 export const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(80),
