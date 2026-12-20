@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
+import { AuthThemeToggle } from "@/components/auth/auth-theme-toggle";
 import { ShieldCheck, Activity, Zap, Lock } from "lucide-react";
 
 const CARRIER_HEALTH = [
@@ -42,12 +43,15 @@ export function AuthShell({
         {/* Left Panel: Toppify Brand + Centered Auth Form Card */}
         <div className="flex flex-col justify-between p-5 sm:p-8 lg:p-12">
           {/* Top Brand Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <BrandLogo size="sm" href="/store" showTagline={true} />
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] dark:border-[#252B3B] bg-[#FFFFFF] dark:bg-[#11141D] px-2.5 py-1 text-[10px] font-medium text-[#475569] dark:text-[#94A3B8]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0D9488] dark:bg-[#14B8A6]" />
-              Gateway Online
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <AuthThemeToggle />
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] dark:border-[#252B3B] bg-[#FFFFFF] dark:bg-[#11141D] px-2.5 py-1 text-[10px] font-medium text-[#475569] dark:text-[#94A3B8]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0D9488] dark:bg-[#14B8A6]" />
+                Gateway Online
+              </span>
+            </div>
           </div>
 
           {/* Centered Form Card */}
@@ -70,17 +74,12 @@ export function AuthShell({
 
           {/* Footer Bar */}
           <footer className="pt-4 border-t border-[#E2E8F0] dark:border-[#252B3B] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#475569] dark:text-[#94A3B8]">
-            <a
-              href="https://wa.me/233507904981"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors"
-            >
+            <span className="text-[#475569] dark:text-[#94A3B8]">
               Powered by{" "}
               <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                Crazy Tech Enterprise
+                Toply
               </span>
-            </a>
+            </span>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/terms"

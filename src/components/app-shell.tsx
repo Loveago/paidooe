@@ -451,17 +451,12 @@ export function AppShell({
             {supportPhone && <p className="truncate">📞 {supportPhone}</p>}
             {supportTelegram && <p className="truncate">✈️ {supportTelegram}</p>}
             <div className="pt-2 border-t border-[#E2E8F0]/60 dark:border-[#252B3B]/60">
-              <a
-                href="https://wa.me/233507904981"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors group"
-              >
+              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
                 <span>Powered by</span>
-                <span className="font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2">
-                  Crazy Tech Enterprise
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  Toply
                 </span>
-              </a>
+              </span>
             </div>
           </div>
         </aside>
@@ -508,17 +503,12 @@ export function AppShell({
                   Privacy
                 </Link>
               </div>
-              <a
-                href="https://wa.me/233507904981"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-slate-500 hover:text-[#4F46E5] dark:text-slate-400 dark:hover:text-[#6366F1] font-medium transition-colors group"
-              >
+              <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
                 <span>Powered by</span>
-                <span className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline decoration-slate-300 dark:decoration-slate-600 underline-offset-2">
-                  Crazy Tech Enterprise
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  Toply
                 </span>
-              </a>
+              </span>
             </div>
           </footer>
         </main>
@@ -606,17 +596,12 @@ export function AppShell({
                 Sign Out
               </button>
               <div className="text-center">
-                <a
-                  href="https://wa.me/233507904981"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors group"
-                >
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                   <span>Powered by</span>
-                  <span className="font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#4F46E5] dark:group-hover:text-[#6366F1] underline underline-offset-2">
-                    Crazy Tech Enterprise
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">
+                    Toply
                   </span>
-                </a>
+                </span>
               </div>
             </div>
           </div>

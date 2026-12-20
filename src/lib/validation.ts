@@ -1,17 +1,118 @@
 import { z } from "zod";
 import { ORDER_STATUSES, NETWORKS, ROLES } from "./types";
 
+/** Normalizes pasted Ghana numbers like "+233 57 509 78 72" -> "0575097872". */
+export function normalizeSignupPhone(raw: string): string {
+  const cleaned = raw.replace(/[\s\-()]/g, "");
+  if (cleaned.startsWith("+233")) {
+    const rest = cleaned.slice(4);
+    return rest.startsWith("0") ? rest : `0${rest}`;
+  }
+  if (cleaned.startsWith("233") && cleaned.length >= 12) {
+    const rest = cleaned.slice(3);
+    return rest.startsWith("0") ? rest : `0${rest}`;
+  }
+  return cleaned;
+}
+
 // ---------- Auth ----------
-export const registerSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(80),
-  email: z.string().email("Enter a valid email"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(72, "Password is too long"),
-  signupCode: z.string().trim().max(60).optional().or(z.literal("")),
-  ref: z.string().trim().max(60).optional().or(z.literal("")),
-});
+export const registerSchema = z
+  .object({
+    firstName: z
+      .string()
+      .trim()
+      .refine((v) => (v.match(/[A-Za-z]/g) || []).length >= 3, {
+        message: "First name must contain at least 3 letters",
+      })
+      .max(40, "First name is too long"),
+    lastName: z
+      .string()
+      .trim()
+      .refine((v) => (v.match(/[A-Za-z]/g) || []).length >= 3, {
+        message: "Last name must contain at least 3 letters",
+      })
+      .max(40, "Last name is too long"),
+    username: z
+      .string()
+      .transform((v) => v.toLowerCase())
+      .refine((v) => !/\s/.test(v), {
+        message: "Username cannot contain spaces",
+      })
+      .refine((v) => v.length >= 4 && v.length <= 15, {
+        message: "Username must be between 4 and 15 characters",
+      })
+      .refine((v) => /^[a-z0-9_]+$/.test(v), {
+        message: "Username must be lowercase letters, numbers, or underscore only",
+      })
+      .refine((v) => (v.match(/\d/g) || []).length <= 4, {
+        message: "Username can contain a maximum of 4 digits",
+      }),
+    email: z.string().trim().email("Enter a valid email"),
+    phone: z
+      .string()
+      .transform((v) => normalizeSignupPhone(v))
+      .refine((v) => /^0\d{9}$/.test(v), {
+        message: "Enter a valid 10-digit telephone number (e.g. 0575097872)",
+      }),
+    whatsappNumber: z
+      .string()
+      .optional()
+      .or(z.literal(""))
+      .transform((v) => (v && v.trim() ? normalizeSignupPhone(v) : ""))
+      .refine((v) => v === "" || /^0\d{9}$/.test(v), {
+        message: "Enter a valid 10-digit WhatsApp number or leave blank",
+      }),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters")
+      .max(72, "Password is too long")
+      .refine((v) => /[A-Z]/.test(v), {
+        message: "Password must contain at least one uppercase letter",
+      })
+      .refine((v) => /[a-z]/.test(v), {
+        message: "Password must contain at least one lowercase letter",
+      }),
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+    signupCode: z.string().trim().max(60).optional().or(z.literal("")),
+    ref: z.string().trim().max(60).optional().or(z.literal("")),
+  })
+  .superRefine((data, ctx) => {
+    const fn = data.firstName.trim().toLowerCase();
+    const ln = data.lastName.trim().toLowerCase();
+    const un = data.username.trim().toLowerCase();
+
+    if (un && fn && un === fn) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["firstName"],
+        message: "First name cannot be the same as your username",
+      });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["username"],
+        message: "Username cannot be your first name",
+      });
+    }
+    if (un && ln && un === ln) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lastName"],
+        message: "Last name cannot be the same as your username",
+      });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["username"],
+        message: "Username cannot be your last name",
+      });
+    }
+    if (data.password !== data.confirmPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirmPassword"],
+        message: "Passwords do not match",
+      });
+    }
+  });
 
 export const loginSchema = z.object({
   email: z.string().email("Enter a valid email"),

@@ -5,13 +5,20 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
-import { registerSchema, type RegisterInput } from "@/lib/validation";
+import {
+  registerSchema,
+  normalizeSignupPhone,
+  type RegisterInput,
+} from "@/lib/validation";
 import { AuthShell, AuthFooterLink } from "@/components/auth/auth-shell";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import {
   User,
+  AtSign,
   Mail,
+  Phone,
+  MessageCircle,
   Lock,
   Ticket,
   ArrowRight,
@@ -32,6 +39,9 @@ interface SignupFeeInfo {
   paystackConfigured: boolean;
 }
 
+const inputCls =
+  "w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-3 text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors";
+
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -39,6 +49,7 @@ function RegisterForm() {
 
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [signupCodeMode, setSignupCodeMode] = useState<"DISABLED" | "OPTIONAL" | "REQUIRED">("OPTIONAL");
   const [codeStatus, setCodeStatus] = useState<{ checked: boolean; valid: boolean; message?: string } | null>(null);
   const [validatingCode, setValidatingCode] = useState(false);
@@ -46,7 +57,6 @@ function RegisterForm() {
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [redirectingPayment, setRedirectingPayment] = useState<{ url: string; amount: number } | null>(null);
 
-  // Check for affiliate referral link parameters
   const rawRef =
     searchParams.get("ref") ||
     searchParams.get("code") ||
@@ -64,16 +74,21 @@ function RegisterForm() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
+    mode: "onChange",
     defaultValues: {
-      name: "",
+      firstName: "",
+      lastName: "",
+      username: "",
       email: "",
+      phone: "",
+      whatsappNumber: "",
       password: "",
+      confirmPassword: "",
       signupCode: refParam,
       ref: refParam,
     },
   });
 
-  // Autofill signupCode and ref when an affiliate / invite code is in URL
   useEffect(() => {
     if (refParam) {
       setValue("ref", refParam);
@@ -82,8 +97,17 @@ function RegisterForm() {
   }, [refParam, setValue]);
 
   const enteredCode = watch("signupCode");
+  const watchedPassword = watch("password") || "";
+  const watchedConfirm = watch("confirmPassword") || "";
+  const watchedUsername = watch("username") || "";
 
-  // Load registration settings
+  const pwChecks = {
+    length: watchedPassword.length >= 8,
+    upper: /[A-Z]/.test(watchedPassword),
+    lower: /[a-z]/.test(watchedPassword),
+    match: watchedConfirm.length > 0 && watchedPassword === watchedConfirm,
+  };
+
   useEffect(() => {
     fetch("/api/auth/registration-settings")
       .then((r) => r.json())
@@ -102,7 +126,6 @@ function RegisterForm() {
       });
   }, []);
 
-  // Handle URL errors (e.g. redirected from Paystack callback on cancel/failure)
   useEffect(() => {
     const error = searchParams.get("error");
     const reason = searchParams.get("reason");
@@ -120,7 +143,6 @@ function RegisterForm() {
     }
   }, [searchParams]);
 
-  // Validate signup / affiliate code with debounce
   useEffect(() => {
     const codeToValidate = enteredCode?.trim();
     if (!codeToValidate) {
@@ -137,8 +159,8 @@ function RegisterForm() {
           checked: true,
           valid: !!data.valid,
           message: data.valid
-            ? data.message || "Valid signup code"
-            : data.message || "Invalid or expired signup code",
+            ? data.message || "Valid referral code"
+            : data.message || "Invalid or expired referral code",
         });
       } catch {
         setCodeStatus(null);
@@ -164,7 +186,6 @@ function RegisterForm() {
         return;
       }
 
-      // Check if account monetization fee payment is required
       if (json.requiresPayment && json.authorizationUrl) {
         setRedirectingPayment({
           url: json.authorizationUrl,
@@ -186,13 +207,13 @@ function RegisterForm() {
   };
 
   const hasFee = signupFee?.enabled && signupFee.amount > 0;
+  const usernameDigitCount = (watchedUsername.match(/\d/g) || []).length;
 
   return (
     <AuthShell
       title="Create your account"
       subtitle="Start dispatching data bundles on Toppify"
     >
-      {/* Payment Redirecting Modal / Prompt */}
       {redirectingPayment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-xl bg-[#FFFFFF] dark:bg-[#11141D] p-6 shadow-xl border border-[#E2E8F0] dark:border-[#252B3B] text-center space-y-4">
@@ -236,17 +257,15 @@ function RegisterForm() {
           </p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
           <input type="hidden" {...register("ref")} />
 
-          {/* Server Error Alert */}
           {serverError && (
             <div className="rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-400">
               {serverError}
             </div>
           )}
 
-          {/* Affiliate Referral Indicator */}
           {refParam && (
             <div className="flex items-center justify-between rounded-lg border border-[#4F46E5]/25 dark:border-[#6366F1]/30 bg-[#4F46E5]/8 dark:bg-[#6366F1]/10 px-3 py-2 text-xs">
               <span className="font-medium text-[#0F172A] dark:text-[#F8FAFC]">
@@ -258,7 +277,6 @@ function RegisterForm() {
             </div>
           )}
 
-          {/* Activation Fee Banner */}
           {hasFee && (
             <div className="rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F1F5F9] dark:bg-[#1A1F2C] p-3 text-xs space-y-1">
               <div className="flex items-center justify-between">
@@ -276,36 +294,84 @@ function RegisterForm() {
             </div>
           )}
 
-          {/* Full Name Input */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="name"
-              className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
-            >
-              Full name
-            </label>
+          {/* 1) First Name & 2) Last Name */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="firstName" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                First name
+              </label>
+              <div className="relative">
+                <User className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="firstName"
+                  {...register("firstName")}
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="e.g. Kwame"
+                  className={inputCls}
+                />
+              </div>
+              {errors.firstName && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">{errors.firstName.message}</p>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="lastName" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                Last name
+              </label>
+              <div className="relative">
+                <User className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="lastName"
+                  {...register("lastName")}
+                  type="text"
+                  autoComplete="family-name"
+                  placeholder="e.g. Mensah"
+                  className={inputCls}
+                />
+              </div>
+              {errors.lastName && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">{errors.lastName.message}</p>
+              )}
+            </div>
+          </div>
+
+          {/* 3) Username (auto-lowercase, no spaces, 4-15 chars, max 4 digits) */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label htmlFor="username" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                Username
+              </label>
+              <span className="text-[10px] text-[#475569] dark:text-[#94A3B8] font-mono">
+                {watchedUsername.length}/15 · {usernameDigitCount}/4 digits
+              </span>
+            </div>
             <div className="relative">
-              <User className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+              <AtSign className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                id="name"
-                {...register("name")}
+                id="username"
+                {...register("username", {
+                  onChange: (e) => {
+                    const normalized = e.target.value.toLowerCase().replace(/\s+/g, "");
+                    setValue("username", normalized, { shouldValidate: true });
+                  },
+                })}
                 type="text"
-                autoComplete="name"
-                placeholder="e.g. Kwame Mensah"
-                className="w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-3 text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors"
+                autoComplete="username"
+                placeholder="e.g. kwame_99"
+                maxLength={15}
+                className={`${inputCls} lowercase font-mono`}
               />
             </div>
-            {errors.name && (
-              <p className="text-xs text-red-600 dark:text-red-400">{errors.name.message}</p>
+            {errors.username && (
+              <p className="text-[11px] text-red-600 dark:text-red-400">{errors.username.message}</p>
             )}
           </div>
 
-          {/* Email Address Input */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="email"
-              className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
-            >
+          {/* 4) Email */}
+          <div className="space-y-1">
+            <label htmlFor="email" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
               Email address
             </label>
             <div className="relative">
@@ -316,61 +382,79 @@ function RegisterForm() {
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
-                className="w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-3 text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors"
+                className={inputCls}
               />
             </div>
             {errors.email && (
-              <p className="text-xs text-red-600 dark:text-red-400">{errors.email.message}</p>
+              <p className="text-[11px] text-red-600 dark:text-red-400">{errors.email.message}</p>
             )}
           </div>
 
-          {/* Password Input */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
-            >
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                id="password"
-                {...register("password")}
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="••••••••••••"
-                className="w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-10 text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+          {/* 5) Telephone & 6) WhatsApp Number */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="phone" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                Telephone
+              </label>
+              <div className="relative">
+                <Phone className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="phone"
+                  {...register("phone", {
+                    onChange: (e) => {
+                      const normalized = normalizeSignupPhone(e.target.value);
+                      setValue("phone", normalized, { shouldValidate: true });
+                    },
+                  })}
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="0575097872"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
+              {errors.phone && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">{errors.phone.message}</p>
+              )}
             </div>
-            {errors.password && (
-              <p className="text-xs text-red-600 dark:text-red-400">{errors.password.message}</p>
-            )}
+
+            <div className="space-y-1">
+              <label htmlFor="whatsappNumber" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                WhatsApp <span className="text-[#475569] dark:text-[#94A3B8] font-normal">(Optional)</span>
+              </label>
+              <div className="relative">
+                <MessageCircle className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="whatsappNumber"
+                  {...register("whatsappNumber", {
+                    onChange: (e) => {
+                      const raw = e.target.value;
+                      const normalized = raw.trim() ? normalizeSignupPhone(raw) : "";
+                      setValue("whatsappNumber", normalized, { shouldValidate: true });
+                    },
+                  })}
+                  type="tel"
+                  placeholder="0575097872"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
+              {errors.whatsappNumber && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">{errors.whatsappNumber.message}</p>
+              )}
+            </div>
           </div>
 
-          {/* Signup / Affiliate Invite Code Input */}
+          {/* 7) Referral code (Optional) */}
           {signupCodeMode !== "DISABLED" && (
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label
-                  htmlFor="signupCode"
-                  className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
-                >
+                <label htmlFor="signupCode" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
                   {signupCodeMode === "REQUIRED" ? (
                     <span>
-                      Signup / Invite code <span className="text-red-600 dark:text-red-400">*</span>
+                      Referral code <span className="text-red-600 dark:text-red-400">*</span>
                     </span>
                   ) : (
                     <span>
-                      Signup / Invite code{" "}
+                      Referral code{" "}
                       <span className="text-[#475569] dark:text-[#94A3B8] font-normal">(Optional)</span>
                     </span>
                   )}
@@ -384,12 +468,12 @@ function RegisterForm() {
                   {...register("signupCode")}
                   type="text"
                   placeholder="e.g. AGENT-123"
-                  className="w-full h-10 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] pl-9 pr-3 uppercase tracking-wider font-mono text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/60 dark:placeholder:text-[#94A3B8]/60 outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15 dark:focus:ring-[#6366F1]/20 transition-colors"
+                  className={`${inputCls} uppercase tracking-wider font-mono text-xs`}
                 />
               </div>
               {codeStatus?.checked && (
                 <p
-                  className={`flex items-center gap-1.5 text-xs font-medium ${
+                  className={`flex items-center gap-1.5 text-[11px] font-medium ${
                     codeStatus.valid
                       ? "text-green-700 dark:text-green-400"
                       : "text-red-600 dark:text-red-400"
@@ -404,16 +488,84 @@ function RegisterForm() {
                 </p>
               )}
               {errors.signupCode && (
-                <p className="text-xs text-red-600 dark:text-red-400">{errors.signupCode.message}</p>
+                <p className="text-[11px] text-red-600 dark:text-red-400">{errors.signupCode.message}</p>
               )}
             </div>
           )}
 
-          {/* Create Account Button */}
+          {/* 8) Password */}
+          <div className="space-y-1">
+            <label htmlFor="password" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+              Password
+            </label>
+            <div className="relative">
+              <Lock className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="password"
+                {...register("password")}
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Min 8 chars, upper & lowercase"
+                className={`${inputCls} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[10px]">
+              <span className={pwChecks.length ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
+                {pwChecks.length ? "✓" : "•"} 8+ chars
+              </span>
+              <span className={pwChecks.upper ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
+                {pwChecks.upper ? "✓" : "•"} Uppercase
+              </span>
+              <span className={pwChecks.lower ? "text-teal-600 dark:text-teal-400 font-semibold" : "text-[#475569] dark:text-[#94A3B8]"}>
+                {pwChecks.lower ? "✓" : "•"} Lowercase
+              </span>
+            </div>
+            {errors.password && (
+              <p className="text-[11px] text-red-600 dark:text-red-400">{errors.password.message}</p>
+            )}
+          </div>
+
+          {/* 9) Confirm Password */}
+          <div className="space-y-1">
+            <label htmlFor="confirmPassword" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+              Confirm password
+            </label>
+            <div className="relative">
+              <Lock className="h-4 w-4 text-[#475569] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="confirmPassword"
+                {...register("confirmPassword")}
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                className={`${inputCls} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] cursor-pointer"
+              >
+                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {errors.confirmPassword && (
+              <p className="text-[11px] text-red-600 dark:text-red-400">{errors.confirmPassword.message}</p>
+            )}
+          </div>
+
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full h-10 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full h-10 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer mt-1"
           >
             {isSubmitting ? (
               <>
@@ -433,7 +585,6 @@ function RegisterForm() {
             )}
           </button>
 
-          {/* Terms & Conditions Notice */}
           <p className="text-center text-[11px] text-[#475569] dark:text-[#94A3B8] leading-relaxed pt-1">
             By registering, you agree to our{" "}
             <Link

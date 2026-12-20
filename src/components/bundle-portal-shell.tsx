@@ -448,14 +448,9 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
                 </Link>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                <a
-                  href="https://wa.me/233507904981"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors"
-                >
-                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Crazy Tech Enterprise</span>
-                </a>
+                <span>
+                  Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toply</span>
+                </span>
                 <span>·</span>
                 <div className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#0D9488] dark:bg-[#14B8A6]" />

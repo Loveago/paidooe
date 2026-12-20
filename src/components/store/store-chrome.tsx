@@ -234,17 +234,12 @@ export function StoreChrome(props: StoreChromeProps) {
                 {name} © {new Date().getFullYear()} · All Rights Reserved
               </p>
               <span>·</span>
-              <a
-                href="https://wa.me/233507904981"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors group"
-              >
+              <span className="inline-flex items-center gap-1">
                 <span>Powered by</span>
-                <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] group-hover:underline">
-                  Crazy Tech Enterprise
+                <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                  Toply
                 </span>
-              </a>
+              </span>
             </div>
             <div className="flex items-center gap-3">
               <Link

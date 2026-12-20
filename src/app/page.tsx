@@ -231,17 +231,12 @@ export default async function HomePage() {
       {/* Footer */}
       <footer className="border-t border-[#E2E8F0] dark:border-[#252B3B] bg-[#FFFFFF] dark:bg-[#11141D]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#475569] dark:text-[#94A3B8]">
-          <a
-            href="https://wa.me/233507904981"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors"
-          >
+          <span className="text-[#475569] dark:text-[#94A3B8]">
             Powered by{" "}
             <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-              Crazy Tech Enterprise
+              Toply
             </span>
-          </a>
+          </span>
 
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link

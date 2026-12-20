@@ -2178,7 +2178,7 @@ export default function AdminSettingsPage() {
                 <Input
                   value={settings.footer_text ?? ""}
                   onChange={(e) => setSettings((s) => ({ ...s, footer_text: e.target.value }))}
-                  placeholder="Powered by Crazy Tech Enterprise"
+                  placeholder="Powered by Toply"
                 />
               </div>
             </div>

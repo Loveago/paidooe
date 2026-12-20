@@ -80,6 +80,15 @@ export async function POST(request: NextRequest) {
       return apiError(409, "An account with this email already exists");
     }
 
+    const existingUsername = await prisma.user.findUnique({
+      where: { username: input.username },
+      select: { id: true, status: true },
+    });
+    if (existingUsername && existingUsername.id !== existing?.id) {
+      return apiError(409, "This username is already taken. Please choose another.");
+    }
+
+    const fullName = `${input.firstName} ${input.lastName}`.trim();
     const passwordHash = await bcrypt.hash(input.password, 10);
     const defaultProfileId = await getDefaultProfileId();
 
@@ -112,7 +121,12 @@ export async function POST(request: NextRequest) {
           userRecord = await tx.user.update({
             where: { id: existing.id },
             data: {
-              name: input.name,
+              name: fullName,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              username: input.username,
+              phone: input.phone,
+              whatsappNumber: input.whatsappNumber || null,
               passwordHash,
               pricingProfileId: defaultProfileId,
               role: assignedRole,
@@ -122,8 +136,13 @@ export async function POST(request: NextRequest) {
         } else {
           userRecord = await tx.user.create({
             data: {
-              name: input.name,
+              name: fullName,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              username: input.username,
               email: input.email.toLowerCase(),
+              phone: input.phone,
+              whatsappNumber: input.whatsappNumber || null,
               passwordHash,
               role: assignedRole,
               status: "PENDING_PAYMENT",
@@ -208,8 +227,13 @@ export async function POST(request: NextRequest) {
     const { user, usedCode } = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
-          name: input.name,
+          name: fullName,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          username: input.username,
           email: input.email.toLowerCase(),
+          phone: input.phone,
+          whatsappNumber: input.whatsappNumber || null,
           passwordHash,
           role: assignedRole,
           status: "ACTIVE",

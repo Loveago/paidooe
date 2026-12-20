@@ -324,14 +324,9 @@ export function LegalPageShell({
               Toppify © 2026
             </span>
             <span>·</span>
-            <a
-              href="https://wa.me/233507904981"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors"
-            >
-              Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Crazy Tech Enterprise</span>
-            </a>
+            <span>
+              Powered by <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Toply</span>
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs">
