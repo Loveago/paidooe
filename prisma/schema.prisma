@@ -20,6 +20,7 @@ model User {
   balance          Float           @default(0)
   phone            String?
   whatsappNumber   String?
+  phoneVerified    Boolean         @default(true)
   pricingProfileId String?
   pricingProfile   PricingProfile? @relation(fields: [pricingProfileId], references: [id])
   tokenVersion     Int             @default(0)
@@ -399,6 +400,21 @@ model PasswordResetToken {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model PhoneOtp {
+  id         String    @id @default(cuid())
+  userId     String
+  phone      String
+  codeHash   String
+  purpose    String    // "SIGNUP" | "PASSWORD_RESET"
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, purpose])
+  @@index([phone, purpose])
 }
 
 model WalletTransaction {

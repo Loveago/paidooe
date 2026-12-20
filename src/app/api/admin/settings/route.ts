@@ -44,6 +44,11 @@ export async function PATCH(request: NextRequest) {
         ? "********"
         : `${auditSafeInput.brevo_api_key.slice(0, 4)}...${auditSafeInput.brevo_api_key.slice(-4)}`;
     }
+    if (typeof auditSafeInput.arkesel_api_key === "string" && auditSafeInput.arkesel_api_key) {
+      auditSafeInput.arkesel_api_key = auditSafeInput.arkesel_api_key.length <= 8
+        ? "********"
+        : `${auditSafeInput.arkesel_api_key.slice(0, 4)}...${auditSafeInput.arkesel_api_key.slice(-4)}`;
+    }
     if (typeof auditSafeInput.bigwindata_api_key === "string" && auditSafeInput.bigwindata_api_key) {
       auditSafeInput.bigwindata_api_key = auditSafeInput.bigwindata_api_key.length <= 8
         ? "********"

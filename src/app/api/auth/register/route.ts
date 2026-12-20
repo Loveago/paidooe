@@ -11,6 +11,7 @@ import { getDefaultProfileId } from "@/lib/orders";
 import { getSignupCodeMode, applySignupCodeInTx, validateSignupCode } from "@/lib/signup-codes";
 import { isPaystackConfigured, initializeTransaction } from "@/lib/paystack";
 import { ensureUserAffiliateCode } from "@/lib/affiliate";
+import { isArkeselSmsVerificationActive, createAndSendPhoneOtp } from "@/lib/arkesel";
 
 export async function POST(request: NextRequest) {
   try {
@@ -224,6 +225,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Perform registration and signup code usage inside a transaction
+    const smsRequired = await isArkeselSmsVerificationActive();
     const { user, usedCode } = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
@@ -234,6 +236,7 @@ export async function POST(request: NextRequest) {
           email: input.email.toLowerCase(),
           phone: input.phone,
           whatsappNumber: input.whatsappNumber || null,
+          phoneVerified: !smsRequired,
           passwordHash,
           role: assignedRole,
           status: "ACTIVE",
@@ -256,6 +259,24 @@ export async function POST(request: NextRequest) {
 
       return { user: newUser, usedCode: codeResult };
     });
+
+    if (smsRequired) {
+      const smsRes = await createAndSendPhoneOtp({
+        userId: user.id,
+        phone: input.phone,
+        purpose: "SIGNUP",
+      });
+      if (!smsRes.success) {
+        return apiError(502, smsRes.error || "Failed to send verification SMS. Please contact support.");
+      }
+
+      return NextResponse.json({
+        requiresPhoneVerification: true,
+        userId: user.id,
+        phone: input.phone,
+        message: "We sent a 6-digit verification code to your phone number.",
+      });
+    }
 
     await createSession({
       id: user.id,

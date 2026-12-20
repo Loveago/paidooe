@@ -9,6 +9,8 @@ import { handleRouteError } from "@/lib/api-helpers";
 import { getSetting } from "@/lib/orders";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { cleanDomain } from "@/lib/storefront-utils";
+import { createAndSendPhoneOtp, isArkeselSmsVerificationActive } from "@/lib/arkesel";
+import { normalizeSignupPhone } from "@/lib/validation";
 
 const MAIN_DOMAIN = cleanDomain(process.env.MAIN_DOMAIN, "toppify.com");
 
@@ -34,6 +36,52 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+
+    // SMS Password Recovery path
+    if (body?.method === "sms") {
+      if (!(await isArkeselSmsVerificationActive())) {
+        return NextResponse.json(
+          { error: "SMS password recovery is not currently enabled. Please use Email instead." },
+          { status: 400 }
+        );
+      }
+
+      const rawPhone = String(body?.phone || "");
+      const phone = normalizeSignupPhone(rawPhone);
+      if (!/^0\d{9}$/.test(phone)) {
+        return NextResponse.json(
+          { error: "Enter a valid 10-digit telephone number (e.g. 0575097872)." },
+          { status: 400 }
+        );
+      }
+
+      const smsUser = await prisma.user.findFirst({
+        where: { phone },
+        select: { id: true, email: true, status: true },
+      });
+
+      if (smsUser && smsUser.status === "ACTIVE") {
+        await createAndSendPhoneOtp({
+          userId: smsUser.id,
+          phone,
+          purpose: "PASSWORD_RESET",
+        });
+        await recordAudit({
+          userId: smsUser.id,
+          actorLabel: smsUser.email,
+          action: "auth.forgot_password_sms",
+          target: `user:${smsUser.id}`,
+          ip,
+        });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        method: "sms",
+        phone,
+      });
+    }
+
     const input = forgotPasswordSchema.parse(body);
 
     const user = await prisma.user.findUnique({

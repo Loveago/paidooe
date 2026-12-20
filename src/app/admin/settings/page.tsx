@@ -6,6 +6,7 @@ import { PageHeader, Spinner } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/toast";
+import { ArkeselSettingsCard } from "@/components/admin/arkesel-settings-card";
 import {
   Globe,
   Layers,
@@ -1741,6 +1742,8 @@ export default function AdminSettingsPage() {
             </div>
 
             {/* Login OTP Toggle */}
+            <ArkeselSettingsCard settings={settings} setSettings={setSettings} />
+
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>

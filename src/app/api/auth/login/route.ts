@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { getSetting } from "@/lib/orders";
 import { generateLoginOtp, verifyLoginOtp } from "@/lib/otp";
+import { isArkeselSmsVerificationActive, createAndSendPhoneOtp } from "@/lib/arkesel";
 import { sendLoginOtpEmail } from "@/lib/email";
 
 export async function POST(request: NextRequest) {
@@ -97,6 +98,23 @@ export async function POST(request: NextRequest) {
     }
     if (user.status !== "ACTIVE") {
       return apiError(403, "This account has been disabled. Contact support.");
+    }
+
+    if (!user.phoneVerified && user.phone && (await isArkeselSmsVerificationActive())) {
+      await createAndSendPhoneOtp({
+        userId: user.id,
+        phone: user.phone,
+        purpose: "SIGNUP",
+      });
+      return NextResponse.json(
+        {
+          error: "Please verify your phone number to activate your account.",
+          requiresPhoneVerification: true,
+          userId: user.id,
+          phone: user.phone,
+        },
+        { status: 403 }
+      );
     }
 
     const loginOtpEnabled = (await getSetting("login_otp_enabled", "false")) === "true";

@@ -56,6 +56,17 @@ function RegisterForm() {
   const [signupFee, setSignupFee] = useState<SignupFeeInfo | null>(null);
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [redirectingPayment, setRedirectingPayment] = useState<{ url: string; amount: number } | null>(null);
+  const [smsVerification, setSmsVerification] = useState<{ userId: string; phone: string } | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const rawRef =
     searchParams.get("ref") ||
@@ -186,6 +197,13 @@ function RegisterForm() {
         return;
       }
 
+      if (json.requiresPhoneVerification && json.userId && json.phone) {
+        setSmsVerification({ userId: json.userId, phone: json.phone });
+        setResendCooldown(60);
+        toast("Verification code sent to your phone via SMS!", "info");
+        return;
+      }
+
       if (json.requiresPayment && json.authorizationUrl) {
         setRedirectingPayment({
           url: json.authorizationUrl,
@@ -206,14 +224,144 @@ function RegisterForm() {
     }
   };
 
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!smsVerification) return;
+    const clean = otpCode.replace(/\D/g, "");
+    if (clean.length !== 6) {
+      setServerError("Enter the 6-digit verification code sent to your phone.");
+      return;
+    }
+    setServerError(null);
+    setVerifyingOtp(true);
+    try {
+      const res = await fetch("/api/auth/verify-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: smsVerification.userId,
+          phone: smsVerification.phone,
+          code: clean,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setServerError(json.error || "Invalid verification code.");
+        return;
+      }
+      toast("Phone number verified! Welcome to Toppify!", "success");
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setServerError("Connection error while verifying code. Please try again.");
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!smsVerification || resendCooldown > 0) return;
+    setServerError(null);
+    setResendingOtp(true);
+    try {
+      const res = await fetch("/api/auth/resend-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: smsVerification.userId,
+          phone: smsVerification.phone,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setServerError(json.error || "Failed to resend verification code.");
+        return;
+      }
+      setResendCooldown(60);
+      toast("A new SMS verification code has been sent!", "success");
+    } catch {
+      setServerError("Connection error while resending code.");
+    } finally {
+      setResendingOtp(false);
+    }
+  };
+
   const hasFee = signupFee?.enabled && signupFee.amount > 0;
   const usernameDigitCount = (watchedUsername.match(/\d/g) || []).length;
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Start dispatching data bundles on Toppify"
+      title={smsVerification ? "Verify your phone number" : "Create your account"}
+      subtitle={
+        smsVerification
+          ? `Enter the 6-digit SMS code sent to ${smsVerification.phone}`
+          : "Start dispatching data bundles on Toppify"
+      }
     >
+      {smsVerification ? (
+        <form onSubmit={handleVerifyOtp} className="space-y-4">
+          {serverError && (
+            <div className="rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-400">
+              {serverError}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-[#0D9488]/25 bg-[#0D9488]/10 px-3.5 py-3 text-xs text-[#0F172A] dark:text-[#F8FAFC] leading-relaxed">
+            A 6-digit verification code was sent via SMS to{" "}
+            <strong className="font-mono">{smsVerification.phone}</strong>. It expires in 10 minutes.
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="otpCode" className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+              Verification Code
+            </label>
+            <input
+              id="otpCode"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              className="w-full h-12 rounded-lg bg-[#F8FAFC] dark:bg-[#090B10] border border-[#E2E8F0] dark:border-[#252B3B] px-3 text-center text-xl font-mono font-bold tracking-[0.4em] text-[#0F172A] dark:text-[#F8FAFC] outline-none focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:ring-2 focus:ring-[#4F46E5]/15"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={verifyingOtp || otpCode.length !== 6}
+            className="w-full h-10 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {verifyingOtp ? (
+              <>
+                <Spinner className="h-4 w-4 text-white" />
+                <span>Verifying...</span>
+              </>
+            ) : (
+              <>
+                <span>Verify &amp; Continue</span>
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
+
+          <div className="flex items-center justify-center pt-1">
+            <button
+              type="button"
+              onClick={handleResendOtp}
+              disabled={resendingOtp || resendCooldown > 0}
+              className="text-xs font-semibold text-[#4F46E5] dark:text-[#6366F1] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+            >
+              {resendingOtp
+                ? "Sending..."
+                : resendCooldown > 0
+                ? `Resend SMS in ${resendCooldown}s`
+                : "Resend verification code"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
       {redirectingPayment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-xl bg-[#FFFFFF] dark:bg-[#11141D] p-6 shadow-xl border border-[#E2E8F0] dark:border-[#252B3B] text-center space-y-4">
@@ -613,6 +761,8 @@ function RegisterForm() {
             .
           </p>
         </form>
+      )}
+        </>
       )}
 
       <AuthFooterLink
