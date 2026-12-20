@@ -1,0 +1,261 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+
+  --color-accent-400: #2dd4bf;
+  --color-accent-500: #14b8a6;
+  --color-accent-600: #0d9488;
+
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --animate-marquee: marquee 26s linear infinite;
+}
+
+:root {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-hairline: #E2E8F0;
+  --ink-primary: #0F172A;
+  --ink-secondary: #475569;
+  --brand-primary: #4F46E5;
+  --brand-accent: #0D9488;
+}
+
+.dark {
+  --bg-canvas: #090B10;
+  --bg-surface: #11141D;
+  --bg-subtle: #1A1F2C;
+  --border-hairline: #252B3B;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #94A3B8;
+  --brand-primary: #6366F1;
+  --brand-accent: #14B8A6;
+}
+
+@keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes banner-slide-fade {
+  0% {
+    transform: translate3d(100vw, 0, 0);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.banner-container {
+  contain: paint layout;
+  isolation: isolate;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.animate-banner-slide {
+  display: inline-block;
+  white-space: nowrap;
+  animation: banner-slide-fade 22s linear infinite;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  will-change: transform;
+}
+
+.animate-banner-slide:hover,
+.animate-banner-slide:active {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-banner-slide {
+    animation: none;
+  }
+}
+
+html.dark, .dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: #E2E8F0;
+  }
+  :where(.dark, .dark *) * {
+    border-color: #252B3B;
+  }
+  body {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    font-family: var(--font-sans);
+  }
+  :where(.dark, .dark *) body {
+    background-color: #090B10;
+    color: #F8FAFC;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+  input, textarea, select {
+    color: #0F172A;
+    caret-color: #4F46E5;
+  }
+  :is(.dark, .dark *) input,
+  :is(.dark, .dark *) textarea,
+  :is(.dark, .dark *) select,
+  html.dark input,
+  html.dark textarea,
+  html.dark select {
+    color: #F8FAFC;
+    caret-color: #6366F1;
+  }
+  ::placeholder {
+    color: #64748B;
+  }
+  :is(.dark, .dark *) ::placeholder,
+  html.dark ::placeholder {
+    color: #64748B;
+  }
+
+  /* Autofill styling so browser defaults don't hide typed/filled text in dark mode */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill,
+  select:-webkit-autofill:hover,
+  select:-webkit-autofill:focus {
+    -webkit-text-fill-color: #0F172A !important;
+    caret-color: #0F172A !important;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+  :is(.dark, .dark *) input:-webkit-autofill,
+  :is(.dark, .dark *) input:-webkit-autofill:hover,
+  :is(.dark, .dark *) input:-webkit-autofill:focus,
+  :is(.dark, .dark *) textarea:-webkit-autofill,
+  :is(.dark, .dark *) textarea:-webkit-autofill:hover,
+  :is(.dark, .dark *) textarea:-webkit-autofill:focus,
+  :is(.dark, .dark *) select:-webkit-autofill,
+  :is(.dark, .dark *) select:-webkit-autofill:hover,
+  :is(.dark, .dark *) select:-webkit-autofill:focus,
+  html.dark input:-webkit-autofill,
+  html.dark input:-webkit-autofill:hover,
+  html.dark input:-webkit-autofill:focus,
+  html.dark textarea:-webkit-autofill,
+  html.dark textarea:-webkit-autofill:hover,
+  html.dark textarea:-webkit-autofill:focus,
+  html.dark select:-webkit-autofill,
+  html.dark select:-webkit-autofill:hover,
+  html.dark select:-webkit-autofill:focus {
+    -webkit-text-fill-color: #F8FAFC !important;
+    caret-color: #6366F1 !important;
+    -webkit-box-shadow: 0 0 0px 1000px #11141D inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+  ::selection {
+    background-color: #e0e7ff;
+    color: #312e81;
+  }
+  :where(.dark, .dark *) ::selection {
+    background-color: rgba(99, 102, 241, 0.4);
+    color: #eef2ff;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Telecom Network Carousel & Carrier Nodes
+ * ------------------------------------------------------------------------- */
+@keyframes wheel-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wheel-rotate-rev {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+.wheel-spin {
+  animation: wheel-rotate 28s linear infinite;
+  transform-origin: center center;
+  will-change: transform;
+}
+.wheel-counter {
+  animation: wheel-rotate-rev 28s linear infinite;
+  transform-origin: center center;
+  will-change: transform;
+}
+.wheel-wrap:hover .wheel-spin,
+.wheel-wrap:hover .wheel-counter,
+.wheel-wrap:focus-within .wheel-spin,
+.wheel-wrap:focus-within .wheel-counter {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wheel-spin,
+  .wheel-counter {
+    animation: none;
+  }
+}
