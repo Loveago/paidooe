@@ -214,6 +214,9 @@ export class TopUpGhClient {
         err.status = res.status;
         err.rawResponse = data;
         err.rateLimitRetriesAttempted = attempt;
+        if (res.status === 429) {
+          err.rateLimitDelayMs = parseRateLimitDelayMs(res.headers);
+        }
         throw err;
       }
 
@@ -257,7 +260,10 @@ export class TopUpGhClient {
   }
 
   /** POST /beneficiaries/check (bulk MTN numbers, up to 500 per request) */
-  async checkBeneficiariesBulk(numbers: string[]): Promise<NumberVerificationResult> {
+  async checkBeneficiariesBulk(
+    numbers: string[],
+    opts?: { maxRateLimitRetries?: number }
+  ): Promise<NumberVerificationResult> {
     const unique = Array.from(new Set(numbers.map((n) => normalizeGhanaPhoneNumber(n)).filter(Boolean)));
     if (unique.length === 0) {
       return { validNumbers: [], invalidNumbers: [] };
@@ -287,6 +293,7 @@ export class TopUpGhClient {
         results: TopUpGhBeneficiaryResult[];
       }>("POST", "/beneficiaries/check", {
         body: { numbers: chunk },
+        maxRateLimitRetries: opts?.maxRateLimitRetries,
       });
       rawChunks.push(res);
 

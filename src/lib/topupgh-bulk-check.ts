@@ -306,9 +306,12 @@ export async function processNextTopUpGhBulkCheckBatch(
   }
 
   try {
-    // Call POST /beneficiaries/check with up to 500 numbers
+    // Call POST /beneficiaries/check with up to 500 numbers.
+    // Disable inner retries so the bulk worker owns rate-limit pacing in one place
+    // (avoids double backoff on HTTP 429).
     const result = await client.checkBeneficiariesBulk(
-      toCheck.map((i) => i.normalizedNumber)
+      toCheck.map((i) => i.normalizedNumber),
+      { maxRateLimitRetries: 0 }
     );
 
     const acceptedSet = new Set(result.validNumbers.map((n) => normalizeGhanaPhoneNumber(n)));
@@ -393,7 +396,13 @@ export async function processNextTopUpGhBulkCheckBatch(
     });
 
     const isRateLimit = status === 429;
-    const backoffMs = isRateLimit ? 60_000 : 15_000;
+    const headerWait =
+      typeof err?.rateLimitDelayMs === "number" && Number.isFinite(err.rateLimitDelayMs)
+        ? err.rateLimitDelayMs
+        : undefined;
+    const backoffMs = isRateLimit
+      ? Math.min(65_000, Math.max(10_000, headerWait ?? 15_000))
+      : 15_000;
 
     await prisma.topUpGhBulkCheckJob.update({
       where: { id: job.id },
