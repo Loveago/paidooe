@@ -3,7 +3,7 @@ import { getTopUpGhClient } from "./provider-apis/router";
 import { normalizeGhanaPhoneNumber, isValidGhanaPhoneNumber } from "./phone-utils";
 
 export const TOPUPGH_BULK_BATCH_SIZE = 500;
-export const TOPUPGH_DEFAULT_REQUESTS_PER_MINUTE = 10;
+export const TOPUPGH_DEFAULT_REQUESTS_PER_MINUTE = 5;
 export const TOPUPGH_UPLOAD_CHUNK_SIZE = 25_000;
 export const TOPUPGH_VERIFIED_TAG = "GH Connect verified by GH Connect";
 export const TOPUPGH_SOURCE = "TOPUPGH_API";

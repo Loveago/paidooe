@@ -86,7 +86,7 @@ export default function TopUpGhBulkCheckPage() {
 
   // Create form state
   const [jobName, setJobName] = React.useState("");
-  const [requestsPerMinute, setRequestsPerMinute] = React.useState(10);
+  const [requestsPerMinute, setRequestsPerMinute] = React.useState(5);
   const [skipAlreadyAccepted, setSkipAlreadyAccepted] = React.useState(true);
   const [rawText, setRawText] = React.useState("");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
@@ -473,9 +473,9 @@ export default function TopUpGhBulkCheckPage() {
               onChange={(e) => setRequestsPerMinute(Number(e.target.value))}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
             >
-              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((r) => (
+              {[5, 4, 3, 2, 1, 6, 7, 8, 9, 10].map((r) => (
                 <option key={r} value={r}>
-                  {r} req/min ({(r * 500).toLocaleString()} numbers/min){r === 10 ? " — Max" : ""}
+                  {r} req/min ({(r * 500).toLocaleString()} numbers/min){r === 5 ? " — Default" : ""}
                 </option>
               ))}
             </select>

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Background worker for TopUpGH Bulk MTN Number Verification Queue.
 # Runs as a single PM2 process (`toppify-bulk-worker`) on the VPS so queued jobs
-# continue checking 500 numbers every 6s (5,000/min) even when the browser is closed.
+# continue checking 500 numbers every 12s (2,500/min = 5 req/min) even when the browser is closed.
 
 set -u
 
 APP_DIR="${APP_DIR:-/var/www/toppify}"
 PORT="${PORT:-3000}"
-INTERVAL_SECONDS="${TOPUPGH_WORKER_INTERVAL:-6}"
+INTERVAL_SECONDS="${TOPUPGH_WORKER_INTERVAL:-12}"
 URL="http://127.0.0.1:${PORT}/api/admin/mtn-verification/bulk-check/tick"
 
 while true; do
