@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { handleRouteError } from "@/lib/api-helpers";
 import {
   isMtnVerificationEnabled,
+  isMtnAllowUnverifiedSmallGbEnabled,
+  getMtnAllowUnverifiedMaxGb,
   normalizeGhanaPhoneNumber,
   isValidGhanaPhoneNumber,
   recordUnverifiedMtnNumbersBatch,
@@ -20,7 +22,21 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { phoneNumbers } = checkSchema.parse(body);
 
-    const verificationEnabled = await isMtnVerificationEnabled();
+    const [verificationEnabled, allowUnverifiedSmallGb, allowUnverifiedMaxGb] = await Promise.all([
+      isMtnVerificationEnabled(),
+      isMtnAllowUnverifiedSmallGbEnabled(),
+      getMtnAllowUnverifiedMaxGb(),
+    ]);
+
+    // When verification enforcement is OFF, allow all numbers through with zero popup
+    if (!verificationEnabled) {
+      return NextResponse.json({
+        verificationEnabled: false,
+        allowUnverifiedSmallGb,
+        allowUnverifiedMaxGb,
+        unverifiedNumbers: [],
+      });
+    }
 
     // Normalize and filter valid Ghanaian phone numbers (including ported numbers)
     const mtnNumbersMap = new Map<string, string>(); // normalized -> original
@@ -106,6 +122,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       verificationEnabled,
+      allowUnverifiedSmallGb,
+      allowUnverifiedMaxGb,
       unverifiedNumbers,
     });
   } catch (err) {

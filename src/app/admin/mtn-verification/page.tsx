@@ -64,6 +64,51 @@ export default function AdminMtnVerificationPage() {
   });
 
   const [loadingStats, setLoadingStats] = React.useState(true);
+  const [allowUnverifiedSmallGb, setAllowUnverifiedSmallGb] = React.useState(false);
+  const [allowUnverifiedMaxGb, setAllowUnverifiedMaxGb] = React.useState(5);
+  const [savingSmallGbRule, setSavingSmallGbRule] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch("/api/admin/mtn-verification/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d.allowUnverifiedSmallGb === "boolean") {
+          setAllowUnverifiedSmallGb(d.allowUnverifiedSmallGb);
+        }
+        if (typeof d.allowUnverifiedMaxGb === "number" && d.allowUnverifiedMaxGb >= 1) {
+          setAllowUnverifiedMaxGb(d.allowUnverifiedMaxGb);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveSmallGbRule = async (nextEnabled: boolean, nextMaxGb: number) => {
+    setSavingSmallGbRule(true);
+    try {
+      const safeMax = Math.min(100, Math.max(1, Math.floor(nextMaxGb || 5)));
+      const res = await fetch("/api/admin/mtn-verification/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowUnverifiedSmallGb: nextEnabled,
+          allowUnverifiedMaxGb: safeMax,
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        toast(d?.error || "Failed to save rule", "error");
+        return;
+      }
+      const d = await res.json();
+      setAllowUnverifiedSmallGb(Boolean(d.allowUnverifiedSmallGb));
+      setAllowUnverifiedMaxGb(Number(d.allowUnverifiedMaxGb) || 5);
+      toast("Unverified small-bundle rule updated", "success");
+    } catch {
+      toast("Network error saving rule", "error");
+    } finally {
+      setSavingSmallGbRule(false);
+    }
+  };
 
   // Tab 1: Requests state
   const [requests, setRequests] = React.useState<any[]>([]);
@@ -547,6 +592,70 @@ export default function AdminMtnVerificationPage() {
             Configure in Settings →
           </Button>
         </Link>
+      </div>
+
+      {/* Configurable Rule: Allow Unverified Small Bundles (1GB - Max GB) */}
+      <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+              Allow Unverified MTN Orders (1GB – {allowUnverifiedMaxGb}GB)
+            </h3>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                allowUnverifiedSmallGb
+                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+              }`}
+            >
+              {allowUnverifiedSmallGb ? "ON" : "OFF"}
+            </span>
+          </div>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            When Number Verification is ON and this rule is enabled, unverified numbers buying 1GB–{allowUnverifiedMaxGb}GB see a confirmation popup and can proceed anyway (data delivers once verified). Any order above {allowUnverifiedMaxGb}GB is strictly blocked.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <label className="flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
+            <span>Max GB:</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={allowUnverifiedMaxGb}
+              onChange={(e) => setAllowUnverifiedMaxGb(Math.max(1, Number(e.target.value) || 5))}
+              className="w-16 h-8 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-2 text-center font-mono text-xs text-[#0F172A] dark:text-[#F8FAFC]"
+            />
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={savingSmallGbRule}
+            onClick={() => saveSmallGbRule(allowUnverifiedSmallGb, allowUnverifiedMaxGb)}
+            className="h-8 text-xs cursor-pointer"
+          >
+            Save GB
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={savingSmallGbRule}
+            onClick={() => saveSmallGbRule(!allowUnverifiedSmallGb, allowUnverifiedMaxGb)}
+            className={`h-8 text-xs font-semibold cursor-pointer ${
+              allowUnverifiedSmallGb
+                ? "bg-rose-600 hover:bg-rose-700 text-white"
+                : "bg-[#4F46E5] hover:bg-[#4338CA] text-white"
+            }`}
+          >
+            {savingSmallGbRule
+              ? "Saving..."
+              : allowUnverifiedSmallGb
+                ? "Turn OFF"
+                : "Turn ON"}
+          </Button>
+        </div>
       </div>
 
       {/* Statistics Cards */}

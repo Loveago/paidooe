@@ -21,6 +21,8 @@ export * from "./mtn-staging";
 
 export const SETTING_MTN_VERIFICATION_ENABLED = "mtn_number_verification_enabled";
 export const SETTING_MTN_VERIFICATION_INSTRUCTIONS = "mtn_verification_instructions";
+export const SETTING_MTN_ALLOW_UNVERIFIED_SMALL_GB = "mtn_allow_unverified_small_gb";
+export const SETTING_MTN_ALLOW_UNVERIFIED_MAX_GB = "mtn_allow_unverified_max_gb";
 
 // ---------------------------------------------------------------------------
 // Settings Helpers
@@ -46,6 +48,27 @@ export async function isMtnVerificationEnabled(): Promise<boolean> {
 
 export async function setMtnVerificationEnabled(enabled: boolean): Promise<void> {
   await setSystemSetting(SETTING_MTN_VERIFICATION_ENABLED, enabled ? "true" : "false");
+}
+
+export async function isMtnAllowUnverifiedSmallGbEnabled(): Promise<boolean> {
+  const val = await getSystemSetting(SETTING_MTN_ALLOW_UNVERIFIED_SMALL_GB, "false");
+  return val === "true";
+}
+
+export async function setMtnAllowUnverifiedSmallGbEnabled(enabled: boolean): Promise<void> {
+  await setSystemSetting(SETTING_MTN_ALLOW_UNVERIFIED_SMALL_GB, enabled ? "true" : "false");
+}
+
+export async function getMtnAllowUnverifiedMaxGb(): Promise<number> {
+  const val = await getSystemSetting(SETTING_MTN_ALLOW_UNVERIFIED_MAX_GB, "5");
+  const parsed = Number(val);
+  if (!Number.isFinite(parsed) || parsed < 1) return 5;
+  return Math.min(100, Math.floor(parsed));
+}
+
+export async function setMtnAllowUnverifiedMaxGb(maxGb: number): Promise<void> {
+  const safe = Math.min(100, Math.max(1, Math.floor(maxGb || 5)));
+  await setSystemSetting(SETTING_MTN_ALLOW_UNVERIFIED_MAX_GB, String(safe));
 }
 
 export async function getMtnVerificationInstructions(): Promise<string> {

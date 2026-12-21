@@ -260,12 +260,30 @@ export async function POST(request: NextRequest) {
             console.error("Failed to record unverified MTN numbers during order submission:", err);
           });
 
-          const sample = unverified.slice(0, 5).map((o) => o.phoneNumber).join(", ");
-          const more = unverified.length > 5 ? ` and ${unverified.length - 5} more` : "";
-          return apiError(
-            400,
-            `Cannot place order: ${unverified.length} MTN number(s) have not been verified yet (${sample}${more}). Please submit for verification or remove them.`
-          );
+          const {
+            isMtnAllowUnverifiedSmallGbEnabled,
+            getMtnAllowUnverifiedMaxGb,
+          } = await import("@/lib/mtn-verification");
+          const [allowSmallGb, maxGb] = await Promise.all([
+            isMtnAllowUnverifiedSmallGbEnabled(),
+            getMtnAllowUnverifiedMaxGb(),
+          ]);
+
+          const blockedUnverified = allowSmallGb
+            ? unverified.filter((o) => o.gbAmount > maxGb)
+            : unverified;
+
+          if (blockedUnverified.length > 0) {
+            const sample = blockedUnverified.slice(0, 5).map((o) => o.phoneNumber).join(", ");
+            const more = blockedUnverified.length > 5 ? ` and ${blockedUnverified.length - 5} more` : "";
+            const ruleNote = allowSmallGb
+              ? ` Orders above ${maxGb}GB require a verified MTN number.`
+              : "";
+            return apiError(
+              400,
+              `Cannot place order: ${blockedUnverified.length} MTN number(s) have not been verified yet (${sample}${more}).${ruleNote} Please submit for verification or remove them.`
+            );
+          }
         }
       } else {
         // Verification toggle is OFF: allow orders, but log unverified numbers in bulk
