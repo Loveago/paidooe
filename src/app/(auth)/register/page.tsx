@@ -750,7 +750,7 @@ function RegisterForm() {
               target="_blank"
               className="text-[#4F46E5] dark:text-[#6366F1] hover:underline underline-offset-4"
             >
-              Refunds
+              Refund &amp; Cancellation Policy
             </Link>
             .
           </p>
