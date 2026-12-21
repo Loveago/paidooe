@@ -66,6 +66,7 @@ export default function AdminMtnVerificationPage() {
   const [loadingStats, setLoadingStats] = React.useState(true);
   const [allowUnverifiedSmallGb, setAllowUnverifiedSmallGb] = React.useState(false);
   const [allowUnverifiedMaxGb, setAllowUnverifiedMaxGb] = React.useState(5);
+  const [allowUnverifiedMaxGbInput, setAllowUnverifiedMaxGbInput] = React.useState("5");
   const [savingSmallGbRule, setSavingSmallGbRule] = React.useState(false);
 
   React.useEffect(() => {
@@ -77,15 +78,21 @@ export default function AdminMtnVerificationPage() {
         }
         if (typeof d.allowUnverifiedMaxGb === "number" && d.allowUnverifiedMaxGb >= 1) {
           setAllowUnverifiedMaxGb(d.allowUnverifiedMaxGb);
+          setAllowUnverifiedMaxGbInput(String(d.allowUnverifiedMaxGb));
         }
       })
       .catch(() => {});
   }, []);
 
-  const saveSmallGbRule = async (nextEnabled: boolean, nextMaxGb: number) => {
+  const saveSmallGbRule = async (nextEnabled: boolean, rawMaxGb: number | string) => {
+    const parsed = Number(rawMaxGb);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100) {
+      toast("Enter a valid Max GB between 1 and 100", "error");
+      return;
+    }
     setSavingSmallGbRule(true);
     try {
-      const safeMax = Math.min(100, Math.max(1, Math.floor(nextMaxGb || 5)));
+      const safeMax = Math.floor(parsed);
       const res = await fetch("/api/admin/mtn-verification/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -101,7 +108,9 @@ export default function AdminMtnVerificationPage() {
       }
       const d = await res.json();
       setAllowUnverifiedSmallGb(Boolean(d.allowUnverifiedSmallGb));
-      setAllowUnverifiedMaxGb(Number(d.allowUnverifiedMaxGb) || 5);
+      const updatedMax = Number(d.allowUnverifiedMaxGb) || 5;
+      setAllowUnverifiedMaxGb(updatedMax);
+      setAllowUnverifiedMaxGbInput(String(updatedMax));
       toast("Unverified small-bundle rule updated", "success");
     } catch {
       toast("Network error saving rule", "error");
@@ -620,11 +629,14 @@ export default function AdminMtnVerificationPage() {
           <label className="flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
             <span>Max GB:</span>
             <input
-              type="number"
-              min={1}
-              max={100}
-              value={allowUnverifiedMaxGb}
-              onChange={(e) => setAllowUnverifiedMaxGb(Math.max(1, Number(e.target.value) || 5))}
+              type="text"
+              inputMode="numeric"
+              value={allowUnverifiedMaxGbInput}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+                setAllowUnverifiedMaxGbInput(digits);
+              }}
+              placeholder="5"
               className="w-16 h-8 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-2 text-center font-mono text-xs text-[#0F172A] dark:text-[#F8FAFC]"
             />
           </label>
@@ -633,7 +645,7 @@ export default function AdminMtnVerificationPage() {
             size="sm"
             variant="outline"
             disabled={savingSmallGbRule}
-            onClick={() => saveSmallGbRule(allowUnverifiedSmallGb, allowUnverifiedMaxGb)}
+            onClick={() => saveSmallGbRule(allowUnverifiedSmallGb, allowUnverifiedMaxGbInput)}
             className="h-8 text-xs cursor-pointer"
           >
             Save GB
@@ -642,7 +654,7 @@ export default function AdminMtnVerificationPage() {
             type="button"
             size="sm"
             disabled={savingSmallGbRule}
-            onClick={() => saveSmallGbRule(!allowUnverifiedSmallGb, allowUnverifiedMaxGb)}
+            onClick={() => saveSmallGbRule(!allowUnverifiedSmallGb, allowUnverifiedMaxGbInput)}
             className={`h-8 text-xs font-semibold cursor-pointer ${
               allowUnverifiedSmallGb
                 ? "bg-rose-600 hover:bg-rose-700 text-white"
@@ -856,8 +868,8 @@ export default function AdminMtnVerificationPage() {
                 icon={Clock}
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50">
                     <tr>
                       <th className="w-10 px-3 py-3">
@@ -1104,8 +1116,8 @@ export default function AdminMtnVerificationPage() {
                 icon={CheckCircle2}
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50">
                     <tr>
                       <th className="w-10 px-3 py-3">
@@ -1273,8 +1285,8 @@ export default function AdminMtnVerificationPage() {
                 icon={Layers}
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50">
                     <tr>
                       <th className="px-3 py-3 font-semibold">Batch Reference</th>
@@ -1506,8 +1518,8 @@ export default function AdminMtnVerificationPage() {
                 icon={Ban}
               />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500 dark:border-slate-800 dark:bg-slate-800/50">
                     <tr>
                       <th className="w-10 px-3 py-3">
