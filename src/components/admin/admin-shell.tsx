@@ -210,27 +210,29 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col font-sans transition-colors duration-200 antialiased selection:bg-[#4F46E5] selection:text-white">
-      {/* Top Banner if Emergency Halt is Active */}
-      {halted && (
-        <div className="bg-[#DC2626] text-white border-b border-red-700 px-4 py-2 text-xs font-medium flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>CRITICAL ALERT: Order processing is currently HALTED across all telecom providers.</span>
+      {/* ── STICKY TOP CHROME (HALT + ANNOUNCEMENT + 56px TOPBAR) ────────── */}
+      <div className="sticky top-0 z-30 w-full">
+        {/* Top Banner if Emergency Halt is Active */}
+        {halted && (
+          <div className="bg-[#DC2626] text-white border-b border-red-700 px-4 py-2 text-xs font-medium flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <span>CRITICAL ALERT: Order processing is currently HALTED across all telecom providers.</span>
+            </div>
+            <Link
+              href="/admin/settings"
+              className="rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition-colors"
+            >
+              Manage Halt Switch →
+            </Link>
           </div>
-          <Link
-            href="/admin/settings"
-            className="rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition-colors"
-          >
-            Manage Halt Switch →
-          </Link>
-        </div>
-      )}
+        )}
 
-      {/* Global Announcement Bar */}
-      {announcement && <AnnouncementBar text={announcement} />}
+        {/* Global Announcement Bar */}
+        {announcement && <AnnouncementBar text={announcement} />}
 
-      {/* ── 56px TOP BAR ───────────────────────────────────────────────────── */}
-      <header className="h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between gap-1.5 px-2.5 sm:px-4 lg:px-5 w-full max-w-full">
+        {/* 56px Top Bar */}
+        <header className="h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md flex items-center justify-between gap-1.5 px-2.5 sm:px-4 lg:px-5 w-full max-w-full">
         {/* Left: Mobile trigger & Brand */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 overflow-hidden">
           <button
@@ -431,6 +433,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
           </div>
         </div>
       </header>
+      </div>
 
       {/* ── MAIN BODY CONTAINER ───────────────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden relative">

@@ -124,12 +124,15 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col font-sans transition-colors duration-200 antialiased selection:bg-[#4F46E5] selection:text-white">
-      {/* ── GLOBAL ANNOUNCEMENT BAR ───────────────────────────────────────── */}
-      {announcement && <AnnouncementBar text={announcement} />}
       <PopupAnnouncementModal announcement={popupAnnouncement} />
 
-      {/* ── 56px STICKY TOPBAR ────────────────────────────────────────────── */}
-      <header className="relative h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between gap-2 px-2.5 sm:px-4 lg:px-5 w-full max-w-full before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-gradient-to-r before:from-indigo-600 before:via-indigo-500 before:to-teal-500">
+      {/* ── STICKY TOP CHROME (ANNOUNCEMENT BAR + 56px TOPBAR) ────────────── */}
+      <div className="sticky top-0 z-30 w-full">
+        {/* Global Announcement Bar */}
+        {announcement && <AnnouncementBar text={announcement} />}
+
+        {/* 56px Topbar */}
+        <header className="relative h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md flex items-center justify-between gap-2 px-2.5 sm:px-4 lg:px-5 w-full max-w-full before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-gradient-to-r before:from-[#4F46E5] before:via-[#5B52EC] before:to-[#6366F1]">
         {/* Left: Mobile trigger & Brand */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 overflow-hidden">
           <button
@@ -267,6 +270,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
           </div>
         </div>
       </header>
+      </div>
 
       {/* ── BODY: 240px SIDEBAR + CONTENT ─────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
