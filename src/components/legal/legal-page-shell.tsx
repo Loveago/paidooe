@@ -127,7 +127,7 @@ function OriginStorefrontBanner() {
   );
 }
 
-function OriginStorefrontTabs({ currentSlug }: { currentSlug: "terms" | "refund-policy" | "privacy" }) {
+function OriginStorefrontTabs({ currentSlug }: { currentSlug: "about" | "faq" | "reviews" | "terms" | "refund-policy" | "privacy" }) {
   const searchParams = useSearchParams();
   const fromSlug = searchParams?.get("from");
   const storeName = searchParams?.get("name");

@@ -390,7 +390,7 @@ export async function dispatchOrder(
       return {
         success: false,
         provider: "TOPUPGH",
-        error: errMsg,
+        error: errMsg ?? "TopUpGH dispatch failed",
       };
     }
   }

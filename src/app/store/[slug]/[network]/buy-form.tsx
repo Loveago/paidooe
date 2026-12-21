@@ -189,7 +189,7 @@ export function NetworkBuyForm({
       return;
     }
 
-    const check = checkNetworkPrefixMismatch(phone.trim(), selected.network ?? network);
+    const check = checkNetworkPrefixMismatch(phone.trim(), selected.network ?? network ?? "");
     if (check.mismatch) {
       setPortedWarning({
         phone: check.normalized,
