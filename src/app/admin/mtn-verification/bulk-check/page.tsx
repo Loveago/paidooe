@@ -182,14 +182,28 @@ export default function TopUpGhBulkCheckPage() {
     setUploadProgress({ done: 0, total: 0, inserted: 0 });
 
     try {
-      let text = rawText;
-      if (selectedFile) {
-        text = await selectedFile.text();
-        if (rawText.trim()) text = `${rawText}\n${text}`;
+      const isExcelFile =
+        selectedFile != null &&
+        /\.(xlsx|xlsm|xls)$/i.test(selectedFile.name || "");
+
+      if (isExcelFile && selectedFile && /\.xls$/i.test(selectedFile.name) && !/\.xlsx$/i.test(selectedFile.name)) {
+        toast("Legacy .xls files aren't supported. Please save as .xlsx or .csv.", "error");
+        setUploading(false);
+        setUploadProgress(null);
+        return;
       }
 
-      const uniqueNumbers = parseClientNumbers(text);
-      if (uniqueNumbers.length === 0) {
+      const pastedNumbers = rawText.trim() ? parseClientNumbers(rawText) : [];
+      let textFileNumbers: string[] = [];
+
+      if (selectedFile && !isExcelFile) {
+        const fileText = await selectedFile.text();
+        textFileNumbers = parseClientNumbers(fileText);
+      }
+
+      const combinedTextNumbers = Array.from(new Set([...pastedNumbers, ...textFileNumbers]));
+
+      if (!isExcelFile && combinedTextNumbers.length === 0) {
         toast("No valid Ghana phone numbers found in your input.", "error");
         setUploading(false);
         setUploadProgress(null);
@@ -197,11 +211,15 @@ export default function TopUpGhBulkCheckPage() {
       }
 
       // 1. Create job
+      const defaultName = selectedFile?.name
+        ? selectedFile.name
+        : `MTN Bulk Check (${combinedTextNumbers.length.toLocaleString()})`;
+
       const createRes = await fetch("/api/admin/mtn-verification/bulk-check/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: jobName.trim() || selectedFile?.name || `MTN Bulk Check (${uniqueNumbers.length.toLocaleString()})`,
+          name: jobName.trim() || defaultName,
           requestsPerMinute,
           skipAlreadyAccepted,
         }),
@@ -213,28 +231,46 @@ export default function TopUpGhBulkCheckPage() {
       const { job } = await createRes.json();
       setSelectedJobId(job.id);
 
-      // 2. Upload in chunks of 25,000 numbers
       let totalInserted = 0;
-      setUploadProgress({ done: 0, total: uniqueNumbers.length, inserted: 0 });
 
-      for (let i = 0; i < uniqueNumbers.length; i += UPLOAD_CHUNK_SIZE) {
-        const chunk = uniqueNumbers.slice(i, i + UPLOAD_CHUNK_SIZE);
-        const upRes = await fetch(`/api/admin/mtn-verification/bulk-check/jobs/${job.id}/upload`, {
+      // 2a. If Excel file selected, upload directly to server-side ExcelJS parser
+      if (isExcelFile && selectedFile) {
+        const form = new FormData();
+        form.append("file", selectedFile);
+        const excelRes = await fetch(`/api/admin/mtn-verification/bulk-check/jobs/${job.id}/upload-excel`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ numbers: chunk }),
+          body: form,
         });
-        if (!upRes.ok) {
-          const err = await upRes.json().catch(() => null);
-          throw new Error(err?.error || `Failed uploading chunk starting at ${i + 1}`);
+        if (!excelRes.ok) {
+          const err = await excelRes.json().catch(() => null);
+          throw new Error(err?.error || "Failed to parse and queue Excel file");
         }
-        const upData = await upRes.json();
-        totalInserted += Number(upData.inserted || 0);
-        setUploadProgress({
-          done: Math.min(uniqueNumbers.length, i + chunk.length),
-          total: uniqueNumbers.length,
-          inserted: totalInserted,
-        });
+        const excelData = await excelRes.json();
+        totalInserted += Number(excelData.inserted || 0);
+      }
+
+      // 2b. Upload any pasted / txt / csv numbers in chunks of 25,000
+      if (combinedTextNumbers.length > 0) {
+        setUploadProgress({ done: 0, total: combinedTextNumbers.length, inserted: totalInserted });
+        for (let i = 0; i < combinedTextNumbers.length; i += UPLOAD_CHUNK_SIZE) {
+          const chunk = combinedTextNumbers.slice(i, i + UPLOAD_CHUNK_SIZE);
+          const upRes = await fetch(`/api/admin/mtn-verification/bulk-check/jobs/${job.id}/upload`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ numbers: chunk }),
+          });
+          if (!upRes.ok) {
+            const err = await upRes.json().catch(() => null);
+            throw new Error(err?.error || `Failed uploading chunk starting at ${i + 1}`);
+          }
+          const upData = await upRes.json();
+          totalInserted += Number(upData.inserted || 0);
+          setUploadProgress({
+            done: Math.min(combinedTextNumbers.length, i + chunk.length),
+            total: combinedTextNumbers.length,
+            inserted: totalInserted,
+          });
+        }
       }
 
       // 3. Start job immediately
@@ -411,7 +447,7 @@ export default function TopUpGhBulkCheckPage() {
           <div>
             <h2 className="text-base font-semibold">Queue New Bulk Verification Job</h2>
             <p className="text-xs text-muted-foreground">
-              Paste numbers below or upload a <code>.txt</code> / <code>.csv</code> file (recommended for 100k–1M+ numbers).
+              Paste numbers below or upload an Excel (<code>.xlsx</code>), <code>.csv</code>, or <code>.txt</code> file (recommended for 100k–1M+ numbers).
             </p>
           </div>
         </div>
@@ -479,7 +515,7 @@ export default function TopUpGhBulkCheckPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.csv,text/plain,text/csv"
+              accept=".xlsx,.xlsm,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/plain,text/csv"
               className="hidden"
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
             />
@@ -491,7 +527,7 @@ export default function TopUpGhBulkCheckPage() {
               onClick={() => fileInputRef.current?.click()}
             >
               <UploadCloud className="h-4 w-4 mr-1.5" />
-              {selectedFile ? selectedFile.name : "Upload .txt / .csv File"}
+              {selectedFile ? selectedFile.name : "Upload .xlsx / .csv / .txt"}
             </Button>
             {selectedFile && (
               <button
