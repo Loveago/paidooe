@@ -84,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/orders", label: "Live Orders Desk", icon: Layers, badgeKey: "/admin/orders" },
       { href: "/admin/order-api-logs", label: "Provider API Logs", icon: Activity },
       { href: "/admin/mtn-verification", label: "MTN Verification", icon: ShieldCheck, badgeKey: "/admin/mtn-verification" },
+      { href: "/admin/mtn-verification/bulk-check", label: "TopUpGH Bulk Check", icon: FileSpreadsheet },
       { href: "/admin/delivery-reports", label: "Disputes & Reports", icon: AlertTriangle, badgeKey: "/admin/delivery-reports" },
       { href: "/admin/exports", label: "Batch Data Exports", icon: FileSpreadsheet },
     ],

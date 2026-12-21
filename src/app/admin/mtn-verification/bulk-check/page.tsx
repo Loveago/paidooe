@@ -436,7 +436,7 @@ export default function TopUpGhBulkCheckPage() {
             <code className="px-1 py-0.5 rounded bg-black/10 dark:bg-white/10">GH Connect verified by GH Connect</code>.
             Unverified numbers are saved to <strong>Blocked / Unverified</strong> with status{" "}
             <code className="px-1 py-0.5 rounded bg-black/10 dark:bg-white/10">UNVERIFIED</code>.
-            Once a job completes, its queued item rows are automatically deleted to free up database space while keeping the summary here.
+            <strong> Runs automatically in the server background</strong> — you can safely close this page after uploading. Once a job completes, its queued item rows are auto-deleted to free up database space.
           </p>
         </div>
       </div>

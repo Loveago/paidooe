@@ -609,6 +609,28 @@ export default function AdminMtnVerificationPage() {
         </Link>
       </div>
 
+      {/* Prominent Link Card to Dedicated TopUpGH Bulk Verification Page */}
+      <Link
+        href="/admin/mtn-verification/bulk-check"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-indigo-500/30 bg-gradient-to-r from-[#4F46E5] to-[#6366F1] p-4 text-white shadow-sm hover:opacity-95 transition"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+            <UploadCloud className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <p className="text-sm font-bold">TopUpGH Bulk Number Verification (Excel / CSV / TXT)</p>
+            <p className="text-xs text-white/85">
+              Upload 1,000,000+ numbers — runs in the server background at 5,000/min even if you close the page.
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/20 px-3 py-1.5 text-xs font-semibold shrink-0 w-fit">
+          Open Bulk Check
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </Link>
+
       {/* Configurable Rule: Allow Unverified Small Bundles (1GB - Max GB) */}
       <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -742,6 +764,14 @@ export default function AdminMtnVerificationPage() {
               </span>
             )}
           </button>
+
+          <Link
+            href="/admin/mtn-verification/bulk-check"
+            className="flex shrink-0 whitespace-nowrap items-center gap-2 border-b-2 border-transparent px-3.5 sm:px-4 py-2.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 transition"
+          >
+            <UploadCloud className="h-4 w-4 shrink-0" />
+            <span>TopUpGH Bulk Check</span>
+          </Link>
 
           <button
             type="button"
