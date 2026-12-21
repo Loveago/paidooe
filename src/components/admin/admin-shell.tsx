@@ -139,6 +139,27 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
   const [halted, setHalted] = React.useState<boolean>(false);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
+  const alertsRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!alertsDropdownOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (alertsRef.current && !alertsRef.current.contains(e.target as Node)) {
+        setAlertsDropdownOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAlertsDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [alertsDropdownOpen]);
 
   React.useEffect(() => {
     setMounted(true);
@@ -290,7 +311,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
           </button>
 
           {/* Alerts Dropdown Button */}
-          <div className="relative">
+          <div className="relative" ref={alertsRef}>
             <button
               type="button"
               onClick={() => setAlertsDropdownOpen(!alertsDropdownOpen)}
@@ -306,7 +327,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
             </button>
 
             {alertsDropdownOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] shadow-lg p-3 z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="fixed right-3 top-24 w-[min(calc(100vw-1.5rem),20rem)] max-w-[calc(100vw-1.5rem)] sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] shadow-lg p-3 z-50 animate-in fade-in slide-in-from-top-2">
                 <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0] dark:border-[#252B3B] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                   <span className="font-display">Operational Alerts</span>
                   <span className="text-[10px] text-[#D97706] dark:text-[#F59E0B] font-mono tabular-nums">
@@ -316,6 +337,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
                 <div className="divide-y divide-[#E2E8F0] dark:divide-[#252B3B] py-1 text-xs">
                   <Link
                     href="/admin/orders"
+                    onClick={() => setAlertsDropdownOpen(false)}
                     className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
                   >
                     <div className="flex items-center gap-2">
@@ -328,6 +350,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
                   </Link>
                   <Link
                     href="/admin/delivery-reports"
+                    onClick={() => setAlertsDropdownOpen(false)}
                     className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
                   >
                     <div className="flex items-center gap-2">
@@ -340,6 +363,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
                   </Link>
                   <Link
                     href="/admin/storefronts/withdrawals"
+                    onClick={() => setAlertsDropdownOpen(false)}
                     className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
                   >
                     <div className="flex items-center gap-2">
