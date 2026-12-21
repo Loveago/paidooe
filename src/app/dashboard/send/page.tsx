@@ -39,6 +39,7 @@ import {
   Info,
   Layers,
   HelpCircle,
+  Tag,
 } from "lucide-react";
 
 interface Pkg {
@@ -75,6 +76,7 @@ export default function SendOrderPage() {
   const [draftLoaded, setDraftLoaded] = React.useState(false);
   const [copiedBulkText, setCopiedBulkText] = React.useState(false);
   const [copiedFromModal, setCopiedFromModal] = React.useState(false);
+  const [showPricesModal, setShowPricesModal] = React.useState(false);
 
   // Insufficient balance dialog state
   const [insufficientBalanceModal, setInsufficientBalanceModal] = React.useState<{
@@ -171,6 +173,14 @@ export default function SendOrderPage() {
     if (availableNetworks.includes(network)) return network as NetworkProvider;
     return availableNetworks[0] as NetworkProvider;
   }, [network, availableNetworks]);
+
+  const activeNetworkPackages = React.useMemo(
+    () =>
+      packages
+        .filter((p) => p.network === activeNetwork && p.price != null && p.price > 0)
+        .sort((a, b) => a.gbAmount - b.gbAmount),
+    [packages, activeNetwork]
+  );
 
   // Restore draft from localStorage on mount
   React.useEffect(() => {
@@ -832,15 +842,18 @@ export default function SendOrderPage() {
 
             {/* Network Selector (2x2 compact segmented grid) */}
             <div className="px-4 sm:px-5 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                   Network
                 </span>
-                {availableNetworks.length > 0 && (
-                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                    {availableNetworks.length} available
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPricesModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#4F46E5]/25 dark:border-[#6366F1]/35 bg-[#4F46E5]/8 dark:bg-[#6366F1]/15 hover:bg-[#4F46E5]/15 px-3 py-1 text-[11px] font-semibold text-[#4F46E5] dark:text-[#818CF8] transition-colors cursor-pointer"
+                >
+                  <Tag className="h-3 w-3 shrink-0" />
+                  <span>View {NETWORK_LABELS[activeNetwork] ?? activeNetwork} Prices</span>
+                </button>
               </div>
 
               {loading ? (
@@ -1476,6 +1489,59 @@ export default function SendOrderPage() {
                 <span>Top Up Wallet</span>
               </Button>
             </Link>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Account Data Prices Modal for Selected Network */}
+      <Dialog
+        open={showPricesModal}
+        onClose={() => setShowPricesModal(false)}
+        title={`${NETWORK_LABELS[activeNetwork] ?? activeNetwork} Data Prices`}
+        description="Your current account pricing for the selected network."
+      >
+        <div className="space-y-3">
+          {loading ? (
+            <div className="py-8 text-center">
+              <Loader2 className="mx-auto h-5 w-5 animate-spin text-[#4F46E5]" />
+            </div>
+          ) : activeNetworkPackages.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#E2E8F0] dark:border-[#252B3B] p-6 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+              No active packages available for {NETWORK_LABELS[activeNetwork] ?? activeNetwork} right now.
+            </div>
+          ) : (
+            <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#252B3B] rounded-xl border border-[#E2E8F0] dark:border-[#252B3B]">
+              {activeNetworkPackages.map((pkg) => (
+                <div
+                  key={pkg.id}
+                  className="flex items-center justify-between px-3.5 py-2.5 bg-white dark:bg-[#11141D] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1F2C] transition-colors"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                      {pkg.gbAmount} GB
+                    </p>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      {pkg.name}
+                    </p>
+                  </div>
+                  <span className="font-mono text-sm font-bold tabular-nums text-[#4F46E5] dark:text-[#818CF8]">
+                    {formatGHS(pkg.price ?? 0)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowPricesModal(false)}
+              className="cursor-pointer"
+            >
+              Close
+            </Button>
           </div>
         </div>
       </Dialog>
