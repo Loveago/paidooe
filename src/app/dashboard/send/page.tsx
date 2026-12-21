@@ -405,26 +405,17 @@ export default function SendOrderPage() {
   };
 
   const [copiedUnverified, setCopiedUnverified] = React.useState(false);
+  const [copiedBlocked, setCopiedBlocked] = React.useState(false);
 
-  const copyUnverifiedNumbers = async () => {
-    if (!pendingUnverified) return;
-
-    const unverifiedSet = new Set(pendingUnverified.unverifiedNumbers);
-    const unverifiedItems = pendingUnverified.toAdd.filter((item) =>
-      unverifiedSet.has(item.phoneNumber)
-    );
-
-    const linesToFormat =
-      unverifiedItems.length > 0
-        ? unverifiedItems
-        : pendingUnverified.unverifiedNumbers.map((num) => {
-            const l = pendingUnverified.toAdd.find((item) => item.phoneNumber === num);
-            return { phoneNumber: num, gbAmount: l?.gbAmount ?? "" };
-          });
-
-    const textToCopy = linesToFormat
+  const copyLineItems = async (
+    items: Array<{ phoneNumber: string; gbAmount: number | string }>,
+    label: string,
+    kind: "blocked" | "unverified"
+  ) => {
+    const textToCopy = items
       .map((item) => `${item.phoneNumber} ${item.gbAmount}`.trim())
       .join("\n");
+    if (!textToCopy) return;
 
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -440,11 +431,45 @@ export default function SendOrderPage() {
         document.execCommand("copy");
         document.body.removeChild(textarea);
       }
-      setCopiedUnverified(true);
-      toast("Copied unverified numbers to clipboard", "success");
-      setTimeout(() => setCopiedUnverified(false), 2000);
+      if (kind === "blocked") {
+        setCopiedBlocked(true);
+        setTimeout(() => setCopiedBlocked(false), 2000);
+      } else {
+        setCopiedUnverified(true);
+        setTimeout(() => setCopiedUnverified(false), 2000);
+      }
+      toast(`Copied ${items.length} ${label} number(s) to clipboard`, "success");
     } catch {
       toast("Failed to copy to clipboard", "error");
+    }
+  };
+
+  const editBlockedNumbers = (blockedLines: Line[]) => {
+    const text = blockedLines
+      .map((item) => `${item.phoneNumber} ${item.gbAmount}`.trim())
+      .join("\n");
+    setPendingUnverified(null);
+    setTab("paste");
+    setBulkText(text);
+    toast(`Loaded ${blockedLines.length} blocked number(s) into Paste Text for editing`, "info");
+  };
+
+  const removeBlockedAndProceed = (allowedLines: Line[], blockedCount: number) => {
+    if (!pendingUnverified) return;
+    const mode = pendingUnverified.mode;
+    setPendingUnverified(null);
+
+    if (allowedLines.length === 0) {
+      toast(`Removed ${blockedCount} blocked number(s) — no orders remaining`, "info");
+      return;
+    }
+
+    toast(`Removed ${blockedCount} blocked number(s); proceeding with ${allowedLines.length} order(s)`, "success");
+    if (mode === "submit") {
+      setLines(allowedLines);
+      void executeOrderSubmission(allowedLines);
+    } else {
+      checkPortedAndAdd(allowedLines, 0);
     }
   };
 
@@ -1283,9 +1308,18 @@ export default function SendOrderPage() {
             unverifiedSet.has(l.phoneNumber)
           );
           const maxGb = pendingUnverified.allowUnverifiedMaxGb || 5;
+          const blockedLines = unverifiedLines.filter(
+            (l) => !pendingUnverified.allowUnverifiedSmallGb || l.gbAmount > maxGb
+          );
+          const blockedSet = new Set(blockedLines.map((l) => l.phoneNumber));
+          const allowedLines = pendingUnverified.toAdd.filter(
+            (l) => !blockedSet.has(l.phoneNumber)
+          );
+          const unverifiedAllowedLines = unverifiedLines.filter(
+            (l) => !blockedSet.has(l.phoneNumber)
+          );
           const canProceedSmallGb =
-            pendingUnverified.allowUnverifiedSmallGb &&
-            unverifiedLines.every((l) => l.gbAmount <= maxGb);
+            pendingUnverified.allowUnverifiedSmallGb && blockedLines.length === 0;
 
           return (
             <div className="space-y-4">
@@ -1349,35 +1383,84 @@ export default function SendOrderPage() {
               </p>
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={copyUnverifiedNumbers}
-                  className="gap-1.5"
-                >
-                  {copiedUnverified ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-slate-500" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </Button>
-                {pendingUnverified.verifiedItems.length > 0 && (
+                {unverifiedAllowedLines.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyLineItems(unverifiedAllowedLines, "unverified", "unverified")}
+                    className="gap-1.5 cursor-pointer"
+                  >
+                    {copiedUnverified ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-amber-500" />
+                        <span>Copy Unverified ({unverifiedAllowedLines.length})</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                {blockedLines.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyLineItems(blockedLines, "blocked", "blocked")}
+                    className="gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10 cursor-pointer"
+                  >
+                    {copiedBlocked ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-rose-500" />
+                        <span>Copy Blocked ({blockedLines.length})</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                {blockedLines.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => editBlockedNumbers(blockedLines)}
+                    className="gap-1.5 border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300 dark:hover:bg-indigo-500/10 cursor-pointer"
+                  >
+                    <span>Edit Blocked ({blockedLines.length})</span>
+                  </Button>
+                )}
+
+                {blockedLines.length > 0 && allowedLines.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => removeBlockedAndProceed(allowedLines, blockedLines.length)}
+                    className="bg-[#4F46E5] hover:bg-[#4338CA] text-white cursor-pointer"
+                  >
+                    Remove Blocked &amp; Proceed ({allowedLines.length})
+                  </Button>
+                )}
+
+                {pendingUnverified.verifiedItems.length > 0 && blockedLines.length === 0 && (
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => confirmUnverifiedAddition(false)}
-                    className="bg-brand-600 hover:bg-brand-700 text-white"
+                    className="bg-brand-600 hover:bg-brand-700 text-white cursor-pointer"
                   >
                     Remove Unverified &amp; Proceed ({pendingUnverified.verifiedItems.length})
                   </Button>
                 )}
+
                 {canProceedSmallGb && (
                   <Button
                     type="button"
