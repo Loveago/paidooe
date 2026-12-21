@@ -230,9 +230,9 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
       {announcement && <AnnouncementBar text={announcement} />}
 
       {/* ── 56px TOP BAR ───────────────────────────────────────────────────── */}
-      <header className="h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between px-3 sm:px-4 lg:px-5 w-full max-w-full">
+      <header className="h-14 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white/95 dark:bg-[#11141D]/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between gap-1.5 px-2.5 sm:px-4 lg:px-5 w-full max-w-full">
         {/* Left: Mobile trigger & Brand */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 overflow-hidden">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -242,7 +242,7 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <BrandLogo size="sm" showTagline={true} href="/admin" />
+            <BrandLogo size="sm" showTagline={true} taglineClassName="hidden sm:block" href="/admin" />
             <span className="hidden sm:inline-flex rounded-md bg-[#4F46E5]/10 dark:bg-[#6366F1]/15 text-[#4F46E5] dark:text-[#818CF8] px-2 py-0.5 text-[10px] font-display font-bold uppercase tracking-wider border border-[#4F46E5]/25 dark:border-[#6366F1]/30 shrink-0">
               ADMIN
             </span>
@@ -352,16 +352,42 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
             )}
           </div>
 
-          {/* Theme Toggle Button */}
+          {/* Theme Toggle Pill (Sun / Moon) — visible on mobile & desktop */}
           {mounted && (
-            <button
-              type="button"
-              onClick={() => setTheme(isDarkMode ? "light" : "dark")}
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] bg-[#F1F5F9] dark:bg-[#1A1F2C] border border-[#E2E8F0] dark:border-[#252B3B] transition-colors"
-              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            <div
+              className="flex items-center rounded-full border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#1A1F2C] p-0.5 shrink-0"
+              role="group"
+              aria-label="Theme toggle"
             >
-              {isDarkMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5 text-[#D97706]" />}
-            </button>
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                aria-label="Switch to Light Mode"
+                title="Light Mode"
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
+                  !isDarkMode
+                    ? "bg-[#FEF3C7] text-[#D97706] shadow-xs"
+                    : "text-[#64748B] hover:text-[#F8FAFC]"
+                )}
+              >
+                <Sun className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                aria-label="Switch to Dark Mode"
+                title="Dark Mode"
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
+                  isDarkMode
+                    ? "bg-[#4F46E5]/20 text-[#818CF8] shadow-xs"
+                    : "text-[#94A3B8] hover:text-[#0F172A]"
+                )}
+              >
+                <Moon className="h-3.5 w-3.5" />
+              </button>
+            </div>
           )}
 
           {/* Switch to Reseller Portal Link */}
@@ -375,14 +401,14 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
           </Link>
 
           {/* User Profile Card */}
-          <div className="flex items-center gap-2 pl-2 border-l border-[#E2E8F0] dark:border-[#252B3B]">
+          <div className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-[#E2E8F0] dark:border-[#252B3B]">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="md:pointer-events-none shrink-0"
               title="Open Admin Navigation"
             >
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#4F46E5] to-[#0D9488] dark:from-[#6366F1] dark:to-[#14B8A6] flex items-center justify-center text-white text-xs font-bold shrink-0">
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#4F46E5] to-[#6366F1] dark:from-[#6366F1] dark:to-[#818CF8] flex items-center justify-center text-white text-xs font-bold shrink-0">
                 {getUserInitials(user.name, user.email)}
               </div>
             </button>

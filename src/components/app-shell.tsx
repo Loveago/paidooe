@@ -84,7 +84,7 @@ function IdleIndicator({ idle }: { idle: number }) {
 function AnnouncementBar({ text }: { text: string }) {
   return (
     <div
-      className="banner-container relative z-30 overflow-hidden bg-gradient-to-r from-indigo-700 via-indigo-600 to-teal-600 py-2 border-b border-indigo-400/25 shadow-sm"
+      className="banner-container relative z-30 overflow-hidden bg-gradient-to-r from-[#4F46E5] via-[#5B52EC] to-[#6366F1] py-2 border-b border-[#4338CA]/40 shadow-sm"
       role="region"
       aria-label="Platform Announcement"
     >
@@ -112,7 +112,7 @@ function Avatar({ user, className }: { user: AuthUser; className?: string }) {
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-teal-500 text-[10px] font-bold text-white shadow-xs",
+        "flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-[10px] font-bold text-white shadow-xs",
         className
       )}
     >

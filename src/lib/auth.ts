@@ -67,6 +67,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     select: {
       id: true,
       name: true,
+      username: true,
       email: true,
       role: true,
       status: true,
@@ -75,6 +76,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       pricingProfileId: true,
       referredById: true,
       affiliateBalance: true,
+      createdAt: true,
     },
   });
 
@@ -85,6 +87,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   return {
     id: user.id,
     name: user.name,
+    username: user.username,
     email: user.email,
     role: user.role as UserRole,
     status: user.status,
@@ -92,6 +95,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     pricingProfileId: user.pricingProfileId,
     referredById: user.referredById,
     affiliateBalance: user.affiliateBalance,
+    createdAt: user.createdAt.toISOString(),
   };
 });
 

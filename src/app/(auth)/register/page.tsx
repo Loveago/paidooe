@@ -217,7 +217,7 @@ function RegisterForm() {
       }
 
       toast("Account created. Welcome to Toppify!", "success");
-      router.push("/dashboard");
+      router.push("/dashboard/send");
       router.refresh();
     } catch {
       setServerError("An unexpected connection error occurred. Please try again.");
@@ -250,7 +250,7 @@ function RegisterForm() {
         return;
       }
       toast("Phone number verified! Welcome to Toppify!", "success");
-      router.push("/dashboard");
+      router.push("/dashboard/send");
       router.refresh();
     } catch {
       setServerError("Connection error while verifying code. Please try again.");

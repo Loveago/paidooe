@@ -303,7 +303,7 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Open support chat"
-        className="fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-40 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#0D9488] text-white shadow-lg transition-all duration-200 hover:from-[#4338CA] hover:to-[#0F766E] hover:scale-105 active:scale-95 dark:from-[#6366F1] dark:to-[#14B8A6] cursor-pointer"
+        className="fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-40 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white shadow-lg transition-all duration-200 hover:from-[#4338CA] hover:to-[#4F46E5] hover:scale-105 active:scale-95 dark:from-[#6366F1] dark:to-[#818CF8] cursor-pointer"
       >
         <div className="relative flex items-center justify-center">
           <MessageSquare className="h-6 w-6" />
@@ -328,7 +328,7 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
           }`}
         >
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-[#4338CA] bg-gradient-to-r from-[#4F46E5] to-[#0D9488] px-4 py-3 text-white dark:border-[#252B3B] dark:from-[#11141D] dark:to-[#11141D]">
+          <div className="flex shrink-0 items-center justify-between border-b border-[#4338CA] bg-gradient-to-r from-[#4F46E5] to-[#6366F1] px-4 py-3 text-white dark:border-[#252B3B] dark:from-[#11141D] dark:to-[#11141D]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white">
                 <Headphones className="h-4.5 w-4.5" />

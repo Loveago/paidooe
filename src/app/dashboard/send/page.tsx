@@ -809,199 +809,138 @@ export default function SendOrderPage() {
         </div>
       </div>
 
-      {/* Network Carrier Selection Rail */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Target Carrier Network
-            </span>
-            <span className="text-[11px] text-slate-400">
-              ({availableNetworks.length} available)
-            </span>
-          </div>
-          <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-            All orders in batch route through the chosen network switch
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-20 animate-pulse rounded-2xl border border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-white/5"
-              />
-            ))}
-          </div>
-        ) : availableNetworks.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-6 text-center dark:border-amber-500/30 dark:bg-amber-500/10">
-            <AlertTriangle className="mx-auto h-6 w-6 text-amber-600 dark:text-amber-400" />
-            <h3 className="mt-2 text-sm font-bold text-amber-900 dark:text-amber-200">
-              No Telecom Carriers Currently Available
-            </h3>
-            <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-              All package tiers have been temporarily disabled. Please check back shortly or contact support.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-            {availableNetworks.map((n) => {
-              const isSelected = activeNetwork === n;
-              const netPackages = packages.filter((p) => p.network === n);
-              const validPrices = netPackages
-                .map((p) => p.price)
-                .filter((pr): pr is number => typeof pr === "number" && pr > 0);
-              const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : null;
-
-              // Network visual brand configs
-              const isMtn = n === "MTN" || n.toUpperCase().includes("MTN");
-              const isTelecel = n === "TELECEL";
-              const isBigTime = n === "AIRTELTIGO_BIGTIME";
-
-              let brandBg = "bg-indigo-600 text-white";
-              let brandBorder = "hover:border-indigo-400";
-              let selectedRing =
-                "ring-2 ring-indigo-500 border-indigo-500/80 bg-blue-50/30 dark:bg-blue-950/20";
-              let tag = "iShare Switch";
-
-              if (isMtn) {
-                brandBg = "bg-[#FFCB05] text-slate-950";
-                brandBorder = "hover:border-amber-400";
-                selectedRing =
-                  "ring-2 ring-amber-400 border-amber-400 bg-amber-50/40 dark:bg-amber-950/20";
-                tag = "Direct Fiber Switch";
-              } else if (isTelecel) {
-                brandBg = "bg-[#E4002B] text-white";
-                brandBorder = "hover:border-red-400";
-                selectedRing =
-                  "ring-2 ring-red-500 border-red-500 bg-red-50/30 dark:bg-red-950/20";
-                tag = "Instant Core Switch";
-              } else if (isBigTime) {
-                brandBg = "bg-[#00A3E0] text-white";
-                brandBorder = "hover:border-sky-400";
-                selectedRing =
-                  "ring-2 ring-sky-500 border-sky-500 bg-sky-50/30 dark:bg-sky-950/20";
-                tag = "Big Time Gateway";
-              }
-
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setNetwork(n as NetworkProvider)}
-                  disabled={!submissionEnabled}
-                  className={cn(
-                    "group relative flex items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-200 cursor-pointer shadow-xs",
-                    isSelected
-                      ? selectedRing
-                      : "border-slate-200/90 bg-white hover:bg-slate-50/80 dark:border-white/10 dark:bg-[#0c1424]/80 dark:hover:bg-white/5",
-                    brandBorder
-                  )}
-                >
-                  {/* Carrier Logo / Initials Badge */}
-                  <div
-                    className={cn(
-                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-black text-sm shadow-xs tracking-tight",
-                      brandBg
-                    )}
-                  >
-                    {isMtn ? "MTN" : isTelecel ? "TC" : isBigTime ? "AT+" : "AT"}
-                  </div>
-
-                  {/* Network Details */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white truncate">
-                        {NETWORK_LABELS[n] ?? n}
-                      </h4>
-                      {isSelected ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      ) : (
-                        <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />
-                      )}
-                    </div>
-                    <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 truncate">
-                      {tag}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between text-[10px]">
-                      <span className="font-semibold text-slate-500 dark:text-slate-400">
-                        {netPackages.length} package{netPackages.length !== 1 ? "s" : ""}
-                      </span>
-                      {minPrice !== null && (
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                          from {formatGHS(minPrice)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
       {/* Main Terminal Grid: Order Intake Station & Dispatch Console */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Order Input & Active Queue List */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-6">
-          {/* Order Intake Station Card */}
-          <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#0c1424]/90">
-            {/* Mode Selector Header Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-5 dark:border-white/5">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/20">
-                  <FileUp className="h-5 w-5" />
+          {/* Send Orders Card (compact 2x2 network selector + Paste/Upload toggle) */}
+          <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-sm dark:border-[#252B3B] dark:bg-[#11141D]">
+            {/* Card Header */}
+            <div className="p-4 sm:p-5 pb-3 flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white shadow-md shadow-[#4F46E5]/25">
+                <FileUp className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
+                  Send Orders
+                </h3>
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  Upload and process order files for sending
+                </p>
+              </div>
+            </div>
+
+            {/* Network Selector (2x2 compact segmented grid) */}
+            <div className="px-4 sm:px-5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                  Network
                 </span>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    Order Input Station
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Routing batch to{" "}
-                    <span className="font-bold text-slate-700 dark:text-slate-200">
-                      {NETWORK_LABELS[activeNetwork] ?? activeNetwork}
-                    </span>
-                  </p>
-                </div>
+                {availableNetworks.length > 0 && (
+                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    {availableNetworks.length} available
+                  </span>
+                )}
               </div>
 
-              {/* Segmented Mode Switcher */}
-              <div className="flex items-center rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-white/10 dark:bg-white/5">
+              {loading ? (
+                <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-11 animate-pulse rounded-xl bg-white/70 dark:bg-white/5"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1.5 border border-[#E2E8F0]/70 dark:border-[#252B3B]">
+                  {Array.from(new Set([...NETWORKS, ...availableNetworks])).map((n) => {
+                    const isAvailable = availableNetworks.includes(n);
+                    const isSelected = isAvailable && activeNetwork === n;
+                    const isMtn = n === "MTN";
+                    const isTelecel = n === "TELECEL";
+                    const isBigTime = n === "AIRTELTIGO_BIGTIME";
+
+                    const activeStyle = isMtn
+                      ? "bg-[#FFCB05] text-slate-950 shadow-sm"
+                      : isTelecel
+                        ? "bg-[#E4002B] text-white shadow-sm"
+                        : isBigTime
+                          ? "bg-[#0284C7] text-white shadow-sm"
+                          : "bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-sm";
+
+                    const inactiveText = isMtn
+                      ? "text-[#B45309] dark:text-[#FBBF24]"
+                      : isTelecel
+                        ? "text-[#DC2626] dark:text-[#F87171]"
+                        : isBigTime
+                          ? "text-[#0284C7] dark:text-[#38BDF8]"
+                          : "text-[#4F46E5] dark:text-[#818CF8]";
+
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={!isAvailable || !submissionEnabled}
+                        onClick={() => isAvailable && setNetwork(n as NetworkProvider)}
+                        className={cn(
+                          "flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs sm:text-sm font-bold transition-all",
+                          !isAvailable
+                            ? "cursor-not-allowed text-slate-400 dark:text-slate-500 bg-white/40 dark:bg-white/[0.02]"
+                            : isSelected
+                              ? `${activeStyle} cursor-pointer`
+                              : `${inactiveText} hover:bg-white/70 dark:hover:bg-white/5 cursor-pointer`
+                        )}
+                      >
+                        <span className="truncate">{NETWORK_LABELS[n] ?? n}</span>
+                        {!isAvailable && (
+                          <span className="rounded-md bg-slate-200/80 dark:bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
+                            Deactivated
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Segmented Mode Switcher: Paste Text | Upload File */}
+            <div className="px-4 sm:px-5 pt-3.5 pb-1">
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1 border border-[#E2E8F0]/70 dark:border-[#252B3B]">
                 <button
                   type="button"
                   onClick={() => setTab("paste")}
                   disabled={!submissionEnabled}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                    "flex h-10 items-center justify-center gap-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer",
                     tab === "paste"
-                      ? "bg-white text-emerald-700 shadow-sm dark:bg-[#121c30] dark:text-emerald-400"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-white text-[#4F46E5] shadow-sm dark:bg-[#11141D] dark:text-[#818CF8]"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                   )}
                 >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  <span>Quick Paste</span>
+                  <ClipboardPaste className="h-4 w-4" />
+                  <span>Paste Text</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab("upload")}
                   disabled={!submissionEnabled}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                    "flex h-10 items-center justify-center gap-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer",
                     tab === "upload"
-                      ? "bg-white text-emerald-700 shadow-sm dark:bg-[#121c30] dark:text-emerald-400"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-white text-[#4F46E5] shadow-sm dark:bg-[#11141D] dark:text-[#818CF8]"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                   )}
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                  <span>Excel Sheet (.xlsx)</span>
+                  <UploadCloud className="h-4 w-4" />
+                  <span>Upload File</span>
                 </button>
               </div>
             </div>
 
             {/* Input Station Body */}
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               {loading ? (
                 <div className="py-12 text-center space-y-2">
                   <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-600" />

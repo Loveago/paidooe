@@ -27,6 +27,7 @@ import {
   Share2,
   Plus,
   Clock,
+  HelpCircle,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useTheme } from "next-themes";
@@ -76,7 +77,6 @@ const NAV_ITEMS: NavItem[] = [
 const BOTTOM_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/send", label: "Bulk", icon: ShoppingCart },
-  { href: "/dashboard/buy-now", label: "Buy", icon: Zap },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
   { href: "/dashboard/billing", label: "Wallet", icon: Wallet },
 ];
@@ -166,63 +166,89 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
           </div>
         </div>
 
-        {/* Right: Balance + Top Up, Notifications, Theme, User Menu */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Monospace Balance Pill + Top Up */}
-          <div className="flex items-center rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F1F5F9] dark:bg-[#1A1F2C] overflow-hidden shrink-0">
+        {/* Right: Desktop Balance + Top Up, Tour, Notifications, Theme Pill, User Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Monospace Balance Pill + Top Up (Desktop) */}
+          <div className="hidden lg:flex items-center rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F1F5F9] dark:bg-[#1A1F2C] overflow-hidden shrink-0">
             <Link
               href="/dashboard/billing"
-              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-mono font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC] hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC] hover:bg-black/5 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               title="Wallet Balance"
             >
-              <Wallet className="h-3.5 w-3.5 text-[#4F46E5] dark:text-[#6366F1] shrink-0 hidden xs:inline-block sm:inline-block" />
+              <Wallet className="h-3.5 w-3.5 text-[#4F46E5] dark:text-[#6366F1] shrink-0" />
               <span>{formatGHS(user.balance || 0)}</span>
             </Link>
             <Link
               href="/dashboard/billing"
-              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 bg-gradient-to-r from-[#4F46E5] to-[#0D9488] hover:from-[#4338CA] hover:to-[#0F766E] dark:from-[#6366F1] dark:to-[#14B8A6] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-gradient-to-r from-[#4F46E5] to-[#6366F1] hover:from-[#4338CA] hover:to-[#4F46E5] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
               title="Top Up Wallet"
             >
               <Plus className="h-3 w-3 shrink-0" />
-              <span className="hidden sm:inline">Top Up</span>
+              <span>Top Up</span>
             </Link>
           </div>
 
-          {/* Interactive Tour Launcher */}
-          <TourLauncherButton />
+          {/* Interactive Tour Launcher (Desktop) */}
+          <TourLauncherButton className="hidden lg:flex" />
 
           {/* Notification Center */}
           <NotificationCenter user={user} admin={isAdmin} announcement={announcement} />
 
-          {/* Theme Toggle (Sun / Moon) */}
+          {/* Theme Toggle Pill (Sun / Moon) — visible on both mobile & desktop */}
           {mounted && (
-            <button
-              type="button"
-              onClick={() => setTheme(isDarkMode ? "light" : "dark")}
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#1A1F2C] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:border-[#4F46E5]/40 dark:hover:border-[#6366F1]/40 transition-colors"
-              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            <div
+              className="flex items-center rounded-full border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#1A1F2C] p-0.5 shrink-0"
+              role="group"
+              aria-label="Theme toggle"
             >
-              {isDarkMode ? <Moon className="h-3.5 w-3.5 text-[#6366F1]" /> : <Sun className="h-3.5 w-3.5 text-[#0D9488]" />}
-            </button>
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                aria-label="Switch to Light Mode"
+                title="Light Mode"
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
+                  !isDarkMode
+                    ? "bg-[#FEF3C7] text-[#D97706] shadow-xs"
+                    : "text-[#64748B] hover:text-[#F8FAFC]"
+                )}
+              >
+                <Sun className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                aria-label="Switch to Dark Mode"
+                title="Dark Mode"
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
+                  isDarkMode
+                    ? "bg-[#4F46E5]/20 text-[#818CF8] shadow-xs"
+                    : "text-[#94A3B8] hover:text-[#0F172A]"
+                )}
+              >
+                <Moon className="h-3.5 w-3.5" />
+              </button>
+            </div>
           )}
 
-          {/* User Profile Menu */}
-          <div className="flex items-center gap-2 pl-2 border-l border-[#E2E8F0] dark:border-[#252B3B]">
+          {/* User Profile Menu (Desktop) */}
+          <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-[#E2E8F0] dark:border-[#252B3B]">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:pointer-events-none shrink-0"
               title="View account"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-teal-500 text-white font-bold text-xs shadow-xs">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white font-bold text-xs shadow-xs">
                 {getUserInitials(user.name, user.email)}
               </div>
             </button>
 
-            <div className="hidden sm:flex flex-col">
+            <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] leading-tight max-w-[110px] truncate">
-                  {user.name || "Account"}
+                  {user.username || user.name || "Account"}
                 </span>
                 <span className="rounded-md bg-[#4F46E5]/10 dark:bg-[#6366F1]/15 text-[#4F46E5] dark:text-[#818CF8] border border-[#4F46E5]/20 dark:border-[#6366F1]/30 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider">
                   {user.role}
@@ -233,7 +259,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
             <button
               type="button"
               onClick={handleSignOut}
-              className="hidden sm:flex p-1.5 rounded-lg text-[#475569] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#EF4444] hover:bg-[#DC2626]/10 transition-colors"
+              className="flex p-1.5 rounded-lg text-[#475569] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#EF4444] hover:bg-[#DC2626]/10 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="h-4 w-4" />
@@ -336,7 +362,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
 
               {/* User Account Brief */}
               <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#1A1F2C] p-3 flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-teal-500 text-white font-bold text-xs shadow-xs">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white font-bold text-xs shadow-xs">
                   {getUserInitials(user.name, user.email)}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -417,6 +443,70 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
         {/* MAIN PAGE VIEWPORT */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 lg:p-6 pb-28 lg:pb-6 flex flex-col justify-between w-full max-w-full">
           <div className="max-w-7xl mx-auto space-y-5 w-full">
+            {/* ── MOBILE ACCOUNT & BALANCE STRIP (matches reference layout) ── */}
+            <div className="lg:hidden space-y-2.5">
+              {/* Row 1: User Pill + Tour + Sign Out */}
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/dashboard/profile"
+                  className="flex items-center gap-2.5 flex-1 min-w-0 rounded-full border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] pl-1.5 pr-3 py-1.5 shadow-xs"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white font-bold text-xs">
+                    {getUserInitials(user.name, user.email)}
+                  </div>
+                  <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate flex-1">
+                    {user.username || user.name || "Account"}
+                  </span>
+                  <span className="rounded-full bg-[#4F46E5]/10 dark:bg-[#6366F1]/15 text-[#4F46E5] dark:text-[#818CF8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0">
+                    {user.role}
+                  </span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("open-user-walkthrough"))}
+                  className="flex h-11 items-center gap-1.5 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-800 dark:text-amber-300 shrink-0 cursor-pointer"
+                >
+                  <HelpCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>Tour</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] text-[#475569] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#EF4444] shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Row 2: Available Balance Card + Top Up Pill */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] px-3.5 py-3 shadow-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4F46E5]/10 dark:bg-[#6366F1]/15 text-[#4F46E5] dark:text-[#818CF8]">
+                    <Wallet className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                      Available Balance
+                    </div>
+                    <div className="text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                      {formatGHS(user.balance || 0)}
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/billing"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#4F46E5]/25 dark:border-[#6366F1]/35 bg-[#4F46E5]/8 dark:bg-[#6366F1]/15 hover:bg-[#4F46E5]/15 px-3.5 py-2 text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] shrink-0 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Top up</span>
+                </Link>
+              </div>
+            </div>
+
             {offlineNotice && (
               <div className="flex items-start gap-3 rounded-xl border border-[#D97706]/35 bg-[#D97706]/10 px-4 py-3 text-xs text-[#92400E] dark:border-[#F59E0B]/30 dark:bg-[#F59E0B]/10 dark:text-[#FBBF24]">
                 <Clock className="h-4 w-4 shrink-0 mt-0.5" />

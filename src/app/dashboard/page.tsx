@@ -112,7 +112,7 @@ export default async function DashboardPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-              Welcome back, {user.name || "Partner"}
+              Welcome back, {user.username || user.name || "Partner"}
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/8 dark:bg-[#22C55E]/12 px-2 py-0.5 text-[10px] font-semibold text-[#15803D] dark:text-[#22C55E]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
@@ -121,6 +121,18 @@ export default async function DashboardPage() {
           </div>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-0.5">
             Monitor bundle dispatches, wallet liquidity, and carrier throughput on Toppify.
+            {user.createdAt && (
+              <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                · Member since{" "}
+                <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                  {new Date(user.createdAt).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </span>
+            )}
           </p>
         </div>
 

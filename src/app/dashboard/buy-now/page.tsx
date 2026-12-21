@@ -9,6 +9,7 @@ import {
   WifiOff,
   CreditCard,
   Loader2,
+  ArrowLeft,
   ArrowRight,
   ShieldCheck,
   X,
@@ -223,6 +224,15 @@ export default function BuyNowPage() {
 
   return (
     <div className="space-y-5">
+      {/* ── BACK TO BULK PURCHASES LINK ───────────────────────────────────── */}
+      <Link
+        href="/dashboard/send"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] hover:text-[#4338CA] dark:text-[#818CF8] dark:hover:text-[#A5B4FC] transition-colors"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Back to Bulk Purchases</span>
+      </Link>
+
       {/* ── CLEAN HEADER BAR ───────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-4 sm:p-5">
         <div>

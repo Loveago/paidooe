@@ -183,6 +183,7 @@ export interface OrderRecord {
 export interface AuthUser {
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   role: UserRole;
   status: string;
@@ -190,6 +191,7 @@ export interface AuthUser {
   pricingProfileId: string | null;
   referredById?: string | null;
   affiliateBalance?: number;
+  createdAt?: string | null;
 }
 
 export const STATUS_META: Record<

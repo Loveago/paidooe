@@ -63,18 +63,18 @@ export function AnnouncementBar({ text, className }: AnnouncementBarProps) {
 
   return (
     <div
-      className={`banner-container relative z-40 overflow-hidden bg-gradient-to-r from-[#4F46E5] via-[#4338CA] to-[#0D9488] dark:from-[#11141D] dark:via-[#11141D] dark:to-[#1A1F2C] text-white border-b border-[#4338CA]/40 dark:border-[#252B3B] select-none ${className || ""}`}
+      className={`banner-container relative z-40 overflow-hidden bg-gradient-to-r from-[#4F46E5] via-[#5B52EC] to-[#6366F1] dark:from-[#4338CA] dark:via-[#4F46E5] dark:to-[#6366F1] text-white border-b border-[#4338CA]/40 dark:border-[#6366F1]/30 select-none ${className || ""}`}
       role="region"
       aria-label="Site announcement"
     >
       <div className="relative flex w-full items-center py-1.5 sm:py-2 px-3 overflow-hidden">
         {/* Left Notice Badge */}
-        <div className="hidden sm:flex items-center gap-1.5 shrink-0 pr-3 border-r border-white/20 dark:border-[#252B3B] z-10 bg-[#4F46E5] dark:bg-[#11141D] pl-1">
+        <div className="hidden sm:flex items-center gap-1.5 shrink-0 pr-3 border-r border-white/20 z-10 bg-[#4F46E5] dark:bg-[#4338CA] pl-1">
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2DD4BF] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#2DD4BF]" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-200 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-100" />
           </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#99F6E4] dark:text-[#14B8A6]">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-indigo-100">
             <Megaphone className="h-3 w-3" />
             <span>Notice</span>
           </span>
@@ -86,13 +86,13 @@ export function AnnouncementBar({ text, className }: AnnouncementBarProps) {
             className="animate-banner-slide py-0.5 text-xs sm:text-sm font-semibold tracking-wide text-white flex items-center"
             style={{ animationDuration: `${bannerDurationSec}s` }}
           >
-            <span className="inline-flex items-center gap-3 px-6 text-indigo-50 dark:text-[#F8FAFC]">
-              <span className="text-[#5EEAD4] dark:text-[#14B8A6]">⚡</span>
+            <span className="inline-flex items-center gap-3 px-6 text-indigo-50">
+              <span className="text-indigo-200">⚡</span>
               <span>{trimmed}</span>
               {bannerCopies > 1 && (
                 <>
                   <span className="text-white/40 font-bold">·</span>
-                  <span className="text-[#5EEAD4] dark:text-[#14B8A6]">📢</span>
+                  <span className="text-indigo-200">📢</span>
                   <span>{trimmed}</span>
                 </>
               )}
@@ -101,12 +101,12 @@ export function AnnouncementBar({ text, className }: AnnouncementBarProps) {
         </div>
 
         {/* Dismiss button */}
-        <div className="shrink-0 pl-2 z-10 bg-gradient-to-l from-[#0D9488] via-[#0D9488]/95 dark:from-[#1A1F2C] dark:via-[#1A1F2C]/95 to-transparent flex items-center">
+        <div className="shrink-0 pl-2 z-10 bg-gradient-to-l from-[#6366F1] via-[#6366F1]/95 to-transparent flex items-center">
           <button
             type="button"
             onClick={handleDismiss}
             aria-label="Dismiss announcement"
-            className="p-1 rounded-lg text-teal-100 dark:text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             title="Dismiss announcement"
           >
             <X className="h-3.5 w-3.5" />

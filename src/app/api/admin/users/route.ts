@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       where.OR = [
         { email: { contains: q } },
         { name: { contains: q } },
+        { username: { contains: q } },
         { phone: { contains: q } },
         { walletTransactions: { some: { type: "SIGNUP_FEE", reference: { contains: q } } } },
       ];
@@ -74,6 +75,7 @@ export async function GET(request: NextRequest) {
         select: {
           id: true,
           name: true,
+          username: true,
           email: true,
           role: true,
           status: true,
@@ -118,6 +120,7 @@ export async function GET(request: NextRequest) {
       return {
         id: u.id,
         name: u.name,
+        username: u.username,
         email: u.email,
         role: u.role,
         status: u.status,

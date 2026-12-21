@@ -44,9 +44,29 @@ function CopyRefButton({ text }: { text: string }) {
   );
 }
 
+function formatTenure(createdAt?: string | null): string {
+  if (!createdAt) return "—";
+  const createdMs = new Date(createdAt).getTime();
+  if (Number.isNaN(createdMs)) return "—";
+  const totalDays = Math.max(0, Math.floor((Date.now() - createdMs) / 86_400_000));
+  if (totalDays === 0) return "Today";
+  if (totalDays < 365) return `${totalDays} ${totalDays === 1 ? "day" : "days"}`;
+  const years = Math.floor(totalDays / 365);
+  const remDays = totalDays % 365;
+  return remDays > 0 ? `${years}yr ${remDays} ${remDays === 1 ? "day" : "days"}` : `${years}yr`;
+}
+
+function formatJoinDate(createdAt?: string | null): string {
+  if (!createdAt) return "—";
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export interface UserRow {
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   role: string;
   status: string;
@@ -54,6 +74,7 @@ export interface UserRow {
   pricingProfileId: string | null;
   _count: { orders: number };
   lastLoginAt: string | null;
+  createdAt?: string | null;
   signupCodeUsage?: {
     signupCode: { code: string };
     usedAt: string;
@@ -167,6 +188,11 @@ export function AdminUsersTable({
                             {u.role}
                           </span>
                         </div>
+                        {u.username && (
+                          <p className="text-xs font-mono font-semibold text-[#4F46E5] dark:text-[#818CF8] truncate mt-0.5">
+                            @{u.username}
+                          </p>
+                        )}
                         <p className="text-xs text-slate-500 truncate mt-0.5">{u.email}</p>
                       </div>
                     </div>
@@ -215,6 +241,22 @@ export function AdminUsersTable({
                         <Wallet className="h-3.5 w-3.5 text-emerald-500" />
                         <span>{formatGHS(u.balance)}</span>
                       </Link>
+                    </div>
+
+                    {/* Joined At */}
+                    <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Joined At</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {formatJoinDate(u.createdAt)}
+                      </span>
+                    </div>
+
+                    {/* Days on App */}
+                    <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Days on App</span>
+                      <span className="font-semibold font-mono text-[#4F46E5] dark:text-[#818CF8]">
+                        {formatTenure(u.createdAt)}
+                      </span>
                     </div>
 
                     {/* Registration Fee */}
@@ -356,6 +398,7 @@ export function AdminUsersTable({
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Balance</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Signup Code</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Orders</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Joined / Days</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Last Login</th>
                   {/* Sticky Actions Header pinned to the right edge */}
                   <th className="sticky right-0 z-20 bg-white dark:bg-slate-900 px-4 py-3 text-right font-semibold whitespace-nowrap shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.4)]">
@@ -393,6 +436,11 @@ export function AdminUsersTable({
                             <p className="font-semibold text-slate-900 dark:text-white leading-tight">
                               {u.name}
                             </p>
+                            {u.username && (
+                              <p className="text-[11px] font-mono font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+                                @{u.username}
+                              </p>
+                            )}
                             <p className="text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
                           </div>
                         </div>
@@ -485,6 +533,14 @@ export function AdminUsersTable({
                         ) : (
                           u._count.orders
                         )}
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                        <div className="font-medium text-slate-700 dark:text-slate-200">
+                          {formatJoinDate(u.createdAt)}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#4F46E5] dark:text-[#818CF8]">
+                          {formatTenure(u.createdAt)}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
                         {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}
