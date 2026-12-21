@@ -550,7 +550,13 @@ export default function AdminMtnVerificationPage() {
         title="MTN Number Verification"
         description="Manage whitelist, user verification requests, verification batches, and unverified review records"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link href="/admin/mtn-verification/bulk-check">
+              <Button size="sm" className="bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white hover:opacity-95">
+                <UploadCloud className="h-4 w-4 mr-1.5" />
+                TopUpGH Bulk Check
+              </Button>
+            </Link>
             <Link href="/admin/settings">
               <Button variant="outline" size="sm">
                 Verification Settings

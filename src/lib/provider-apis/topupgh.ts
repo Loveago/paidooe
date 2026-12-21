@@ -2,6 +2,59 @@ import crypto from "crypto";
 import type { TopUpGhConfig, NumberVerificationResult } from "./types";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 
+const DEFAULT_RATE_LIMIT_RETRY_MS = 10_000;
+const MAX_RATE_LIMIT_WAIT_MS = 65_000;
+const MAX_RATE_LIMIT_RETRIES = 2;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Parses Retry-After or X-RateLimit-Reset header into a wait duration in ms.
+ * Adds a small 500ms buffer so retries fire after the rate-limit window resets.
+ */
+function parseRateLimitDelayMs(headers: Headers, fallbackMs = DEFAULT_RATE_LIMIT_RETRY_MS): number {
+  const now = Date.now();
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter) {
+    const asNum = Number(retryAfter.trim());
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return Math.ceil(asNum * 1000) + 500;
+    }
+    const asDate = Date.parse(retryAfter);
+    if (!Number.isNaN(asDate) && asDate > now) {
+      return asDate - now + 500;
+    }
+  }
+
+  const reset = headers.get("x-ratelimit-reset");
+  if (reset) {
+    const asNum = Number(reset.trim());
+    if (Number.isFinite(asNum) && asNum > 0) {
+      // Unix timestamp in milliseconds
+      if (asNum > 1_000_000_000_000) {
+        return Math.max(1000, asNum - now + 500);
+      }
+      // Unix timestamp in seconds
+      if (asNum > 1_000_000_000) {
+        return Math.max(1000, asNum * 1000 - now + 500);
+      }
+      // Relative seconds
+      return Math.ceil(asNum * 1000) + 500;
+    }
+  }
+
+  return fallbackMs;
+}
+
+/**
+ * HTTP statuses where the provider explicitly rejected the request BEFORE
+ * creating/charging an order (safe to unlock for later retry without double-send).
+ */
+export function isTopUpGhDefiniteRejection(status?: number | null): boolean {
+  return status === 400 || status === 401 || status === 403 || status === 422 || status === 429;
+}
 export const DEFAULT_TOPUPGH_BASE_URL = "https://reseller.etopupgh.com/api/v1";
 const SIGNATURE_PATH_PREFIX = "/topupgh-api/v1";
 
@@ -87,7 +140,11 @@ export class TopUpGhClient {
   private async request<T = any>(
     method: "GET" | "POST",
     endpoint: string,
-    opts?: { query?: Record<string, string | number | undefined>; body?: unknown }
+    opts?: {
+      query?: Record<string, string | number | undefined>;
+      body?: unknown;
+      maxRateLimitRetries?: number;
+    }
   ): Promise<T> {
     if (!this.apiKey || !this.apiSecret) {
       throw new Error("TopUpGH API key and secret are required.");
@@ -96,8 +153,6 @@ export class TopUpGhClient {
     const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
     const signEndpoint = `${SIGNATURE_PATH_PREFIX}${cleanEndpoint}`;
     const bodyStr = opts?.body !== undefined ? JSON.stringify(opts.body) : "";
-    const timestamp = Math.floor(Date.now() / 1000).toString();
-    const signature = this.sign(method, signEndpoint, bodyStr, timestamp);
 
     let url = `${this.baseUrl}${cleanEndpoint}`;
     if (opts?.query) {
@@ -111,34 +166,61 @@ export class TopUpGhClient {
       if (qs) url += `?${qs}`;
     }
 
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      "X-API-Key": this.apiKey,
-      "X-Timestamp": timestamp,
-      "X-API-Signature": signature,
-    };
-    if (method === "POST") {
-      headers["Content-Type"] = "application/json";
+    const maxRetries = opts?.maxRateLimitRetries ?? MAX_RATE_LIMIT_RETRIES;
+    let totalWaitedMs = 0;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      // Always generate a fresh timestamp + HMAC signature on each attempt
+      // so a waited retry never fails timestamp validation.
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const signature = this.sign(method, signEndpoint, bodyStr, timestamp);
+
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        "X-API-Key": this.apiKey,
+        "X-Timestamp": timestamp,
+        "X-API-Signature": signature,
+      };
+      if (method === "POST") {
+        headers["Content-Type"] = "application/json";
+      }
+
+      // Network errors / timeouts throw immediately — NEVER retried on POST
+      // because the provider may have already accepted and charged the order.
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: method === "POST" ? bodyStr : undefined,
+        cache: "no-store",
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      // ONLY HTTP 429 (Rate Limit Exceeded) is safe to auto-retry, because
+      // the rate limiter rejects the request BEFORE processing or charging.
+      if (res.status === 429 && attempt < maxRetries) {
+        const delayMs = parseRateLimitDelayMs(res.headers);
+        if (delayMs > 0 && totalWaitedMs + delayMs <= MAX_RATE_LIMIT_WAIT_MS) {
+          totalWaitedMs += delayMs;
+          await sleep(delayMs);
+          continue;
+        }
+      }
+
+      if (!res.ok || data?.success === false) {
+        const err: any = new Error(
+          data?.message || data?.error || `TopUpGH API returned HTTP ${res.status}`
+        );
+        err.status = res.status;
+        err.rawResponse = data;
+        err.rateLimitRetriesAttempted = attempt;
+        throw err;
+      }
+
+      return data as T;
     }
 
-    const res = await fetch(url, {
-      method,
-      headers,
-      body: method === "POST" ? bodyStr : undefined,
-      cache: "no-store",
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data?.success === false) {
-      const err: any = new Error(
-        data?.message || data?.error || `TopUpGH API returned HTTP ${res.status}`
-      );
-      err.status = res.status;
-      err.rawResponse = data;
-      throw err;
-    }
-
-    return data as T;
+    throw new Error("TopUpGH API rate limit exceeded after retries.");
   }
 
   /** GET /test */

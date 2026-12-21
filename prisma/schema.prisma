@@ -950,6 +950,47 @@ model BlockedMtnNumber {
   @@index([lastSeenAt])
 }
 
+model TopUpGhBulkCheckJob {
+  id                  String   @id @default(cuid())
+  name                String?
+  status              String   @default("QUEUED") // QUEUED | RUNNING | PAUSED | COMPLETED | CANCELLED | FAILED
+  totalNumbers        Int      @default(0)
+  checkedCount        Int      @default(0)
+  acceptedCount       Int      @default(0)
+  unverifiedCount     Int      @default(0)
+  skippedCount        Int      @default(0)
+  errorCount          Int      @default(0)
+  requestsPerMinute   Int      @default(10)
+  skipAlreadyAccepted Boolean  @default(true)
+  nextRunAt           DateTime?
+  lastRunAt           DateTime?
+  lastError           String?
+  createdBy           String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  items               TopUpGhBulkCheckItem[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model TopUpGhBulkCheckItem {
+  id               String              @id @default(cuid())
+  jobId            String
+  job              TopUpGhBulkCheckJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  normalizedNumber String
+  status           String              @default("PENDING") // PENDING | PROCESSING | ACCEPTED | UNVERIFIED | SKIPPED | ERROR
+  reason           String?
+  checkedAt        DateTime?
+  createdAt        DateTime            @default(now())
+
+  @@unique([jobId, normalizedNumber])
+  @@index([jobId, status])
+}
+
 
 model SupportChatMessage {
   id        String   @id @default(cuid())

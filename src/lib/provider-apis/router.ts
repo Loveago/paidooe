@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { prisma } from "../prisma";
 import { changeOrderStatus } from "../orders";
 import { sanitizeCustomerFacingText } from "../types";
@@ -8,6 +9,7 @@ import {
   DEFAULT_TOPUPGH_BASE_URL,
   normalizeTopUpGhNetwork,
   mapTopUpGhStatus,
+  isTopUpGhDefiniteRejection,
 } from "./topupgh";
 import {
   TskconnectClient,
@@ -349,7 +351,9 @@ export async function dispatchOrder(
       };
     }
 
-    const batchRes = await dispatchTopUpGhOrdersGroup(topupghQueue.slice(0, 300), config);
+    const batchRes = await dispatchTopUpGhOrdersGroup(topupghQueue.slice(0, 300), config, {
+      allowUnderMin: Boolean(options.force),
+    });
     const mine = batchRes.find((r) => r.orderId === order.id);
     return (
       mine?.result ?? {
@@ -707,7 +711,8 @@ async function dispatchTopUpGhOrdersGroup(
     gbAmount: number;
     status: string;
   }>,
-  config: ProviderRoutingConfig
+  config: ProviderRoutingConfig,
+  options: { allowUnderMin?: boolean } = {}
 ): Promise<Array<{ orderId: number; result: ProviderDispatchResult }>> {
   const results: Array<{ orderId: number; result: ProviderDispatchResult }> = [];
   if (orders.length === 0) return results;
@@ -715,7 +720,73 @@ async function dispatchTopUpGhOrdersGroup(
   const client = new TopUpGhClient(config.topupgh);
 
   for (let i = 0; i < orders.length; i += TOPUPGH_MAX_BATCH_SIZE) {
-    const chunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+    const candidateChunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+    const candidateIds = candidateChunk.map((o) => o.id);
+    const lockRef = `TOPUPGH_LOCK:${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+
+    // Atomically claim orders BEFORE calling TopUpGH so concurrent requests
+    // (or multiple PM2 workers) can never double-send the same order.
+    const claim = await prisma.order.updateMany({
+      where: {
+        id: { in: candidateIds },
+        status: "PENDING",
+        isSandbox: false,
+        providerReference: null,
+      },
+      data: {
+        provider: "TOPUPGH",
+        providerReference: lockRef,
+      },
+    });
+
+    if (claim.count === 0) {
+      for (const o of candidateChunk) {
+        results.push({
+          orderId: o.id,
+          result: {
+            success: true,
+            provider: "TOPUPGH",
+            status: "PROCESSING",
+            error: "Order already claimed or dispatched by another request.",
+          },
+        });
+      }
+      continue;
+    }
+
+    const chunk = await prisma.order.findMany({
+      where: { providerReference: lockRef },
+      select: {
+        id: true,
+        network: true,
+        phoneNumber: true,
+        gbAmount: true,
+        status: true,
+      },
+      orderBy: { createdAt: "asc" },
+    });
+
+    // If concurrent claims reduced this batch below TopUpGH's minimum, release the lock.
+    if (chunk.length < TOPUPGH_MIN_BATCH_SIZE && !options.allowUnderMin) {
+      const queueMsg = `Queued for TopUpGH batch dispatch (minimum ${TOPUPGH_MIN_BATCH_SIZE} orders required; currently ${chunk.length}/${TOPUPGH_MIN_BATCH_SIZE} pending).`;
+      await prisma.order.updateMany({
+        where: { providerReference: lockRef },
+        data: { providerReference: null, failureReason: queueMsg },
+      });
+      for (const o of chunk) {
+        results.push({
+          orderId: o.id,
+          result: {
+            success: true,
+            provider: "TOPUPGH",
+            status: "PENDING",
+            error: queueMsg,
+          },
+        });
+      }
+      continue;
+    }
+
     const payload = chunk.map((o) => ({
       _beneficiary_number: normalizeGhanaPhoneNumber(o.phoneNumber),
       network: normalizeTopUpGhNetwork(o.network),
@@ -778,7 +849,14 @@ async function dispatchTopUpGhOrdersGroup(
       }
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
-      const errMsg = sanitizeCustomerFacingText(err?.message || "TopUpGH batch dispatch failed") || "TopUpGH batch dispatch failed";
+      const statusCode: number | undefined = typeof err?.status === "number" ? err.status : undefined;
+      const definiteRejection = isTopUpGhDefiniteRejection(statusCode);
+      const baseErrMsg = sanitizeCustomerFacingText(err?.message || "TopUpGH batch dispatch failed") || "TopUpGH batch dispatch failed";
+      const errMsg = definiteRejection
+        ? baseErrMsg
+        : `Dispatch outcome uncertain (${baseErrMsg}). Locked to prevent double-sending — verify in TopUpGH before retrying.`;
+
+      const checkRef = `TOPUPGH_CHECK:${Date.now()}`;
 
       for (const o of chunk) {
         await recordOrderApiLog({
@@ -789,15 +867,20 @@ async function dispatchTopUpGhOrdersGroup(
           method: "POST",
           requestPayload: { orders: payload },
           responsePayload: err?.rawResponse || { error: errMsg },
-          statusCode: err?.status || 500,
+          statusCode: statusCode || 500,
           success: false,
           errorMessage: errMsg,
           durationMs,
         });
 
-        await prisma.order.update({
-          where: { id: o.id },
-          data: { failureReason: errMsg },
+        // Only release the lock if TopUpGH explicitly rejected BEFORE processing (e.g. 429, 400, 401, 403, 422).
+        // On timeouts / 5xx / network drops, keep locked so we never double-charge!
+        await prisma.order.updateMany({
+          where: { id: o.id, providerReference: lockRef },
+          data: {
+            providerReference: definiteRejection ? null : checkRef,
+            failureReason: errMsg,
+          },
         });
 
         results.push({
