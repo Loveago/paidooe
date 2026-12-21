@@ -63,13 +63,14 @@ export function PortedNumberWarningModal({
 
         <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-1.5 leading-relaxed">
           <p>
-            <strong className="font-mono">{phoneNumber}</strong> looks like a{" "}
-            <strong>{detectedNetwork}</strong> number, but you selected a{" "}
+            <strong className="font-mono">{phoneNumber}</strong> looks like{" "}
+            <strong>{detectedNetwork}</strong>, but you selected a{" "}
             <strong>{selectedNetwork}</strong> data bundle.
           </p>
           <p>
             <strong>Warning:</strong> If this number is <strong>not ported</strong> to{" "}
-            <strong>{selectedNetwork}</strong>, the order will not go through.
+            <strong>{selectedNetwork}</strong>, the order will not go through and{" "}
+            <strong>there will be no refund</strong>.
           </p>
         </div>
 
