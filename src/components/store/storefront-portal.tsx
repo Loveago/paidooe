@@ -20,6 +20,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
+import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface StorefrontProductItem {
@@ -1230,6 +1231,7 @@ export function StorefrontPortal({
                       <span>{carrierInfo.label} number recognized</span>
                     </div>
                   )}
+                  <MomoNameLookup phone={phone} network={selectedProduct.network} />
                 </div>
 
                 {/* Customer Email */}

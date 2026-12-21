@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { NetworkLogo } from "@/components/store/network-logo";
 import { NETWORK_BRANDS, ghs } from "@/components/store/brands";
+import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface Product {
@@ -469,6 +470,7 @@ export function NetworkBuyForm({
                     Notice: Number looks like {detectedCarrier?.label}, but package is {targetBrand?.label}. Double-check before paying.
                   </p>
                 )}
+                <MomoNameLookup phone={phone} network={selected.network ?? network} />
               </div>
 
               {/* Paystack Receipt Email Input */}

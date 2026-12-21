@@ -309,3 +309,56 @@ export async function reconcilePendingPaystackTopups(limit = 10): Promise<{
   return { checked: pendingTxs.length, settled: settledCount };
 }
 
+/**
+ * Maps internal network names to Paystack Ghana Mobile Money bank codes.
+ * - MTN Mobile Money: "MTN"
+ * - Telecel Cash (Vodafone): "VOD"
+ * - AirtelTigo Money: "ATL"
+ */
+export function getPaystackMomoBankCode(network: string): string {
+  const norm = network.toUpperCase().trim();
+  if (norm === "MTN" || norm.includes("MTN")) return "MTN";
+  if (norm === "TELECEL" || norm === "VODAFONE" || norm === "VOD") return "VOD";
+  if (
+    norm === "AIRTELTIGO" ||
+    norm === "AIRTELTIGO_ISHARE" ||
+    norm === "AIRTELTIGO_BIGTIME" ||
+    norm === "AT" ||
+    norm === "ATL"
+  ) {
+    return "ATL";
+  }
+  throw new Error(`Unsupported network for Paystack mobile money: ${network}`);
+}
+
+export interface PaystackResolvedAccount {
+  account_number: string;
+  account_name: string;
+  bank_id?: number;
+}
+
+/**
+ * Resolves a Ghanaian Mobile Money number via Paystack's /bank/resolve endpoint
+ * to retrieve the registered account name.
+ */
+export async function resolveMobileMoneyAccount(
+  accountNumber: string,
+  network: string
+): Promise<PaystackResolvedAccount> {
+  const bankCode = getPaystackMomoBankCode(network);
+  const cleanNumber = accountNumber.replace(/\D/g, "");
+  const normalized =
+    cleanNumber.startsWith("233") && cleanNumber.length === 12
+      ? "0" + cleanNumber.slice(3)
+      : cleanNumber;
+
+  if (normalized.length !== 10 || !normalized.startsWith("0")) {
+    throw new Error("Invalid mobile money number: must be a 10-digit number starting with 0");
+  }
+
+  return paystackRequest<PaystackResolvedAccount>(
+    "GET",
+    `/bank/resolve?account_number=${encodeURIComponent(normalized)}&bank_code=${encodeURIComponent(bankCode)}`
+  );
+}
+

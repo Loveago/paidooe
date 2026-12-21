@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useToast } from "@/components/toast";
+import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import { formatGHS } from "@/lib/types";
 
 type Network = string;
@@ -481,6 +482,7 @@ export default function BuyNowPage() {
                     Prefix looks like {detectedCarrier}, but you selected {modalMeta.label} (ok if ported).
                   </p>
                 )}
+                <MomoNameLookup phone={phone} network={modalPkg.network} />
               </div>
 
               {/* Wallet Breakdown */}
