@@ -16,10 +16,13 @@ import {
   ArrowRight,
   ArrowLeft,
   Store,
+  Info,
+  HelpCircle,
+  Star,
 } from "lucide-react";
 
 interface LegalPageShellProps {
-  currentSlug: "terms" | "refund-policy" | "privacy";
+  currentSlug: "about" | "faq" | "reviews" | "terms" | "refund-policy" | "privacy";
   title: string;
   badge: string;
   lastUpdated: string;
@@ -29,6 +32,24 @@ interface LegalPageShellProps {
 
 const LEGAL_TABS = [
   {
+    slug: "about" as const,
+    href: "/about",
+    label: "About Us",
+    icon: Info,
+  },
+  {
+    slug: "faq" as const,
+    href: "/faq",
+    label: "FAQs",
+    icon: HelpCircle,
+  },
+  {
+    slug: "reviews" as const,
+    href: "/reviews",
+    label: "Reviews",
+    icon: Star,
+  },
+  {
     slug: "terms" as const,
     href: "/terms",
     label: "Terms of Service",
@@ -37,7 +58,7 @@ const LEGAL_TABS = [
   {
     slug: "refund-policy" as const,
     href: "/refund-policy",
-    label: "Refund Policy",
+    label: "Refund & Cancellation",
     icon: RotateCcw,
   },
   {

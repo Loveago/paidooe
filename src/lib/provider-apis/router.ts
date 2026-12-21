@@ -4,6 +4,12 @@ import { sanitizeCustomerFacingText } from "../types";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 import { recordOrderApiLog } from "../order-api-logs";
 import {
+  TopUpGhClient,
+  DEFAULT_TOPUPGH_BASE_URL,
+  normalizeTopUpGhNetwork,
+  mapTopUpGhStatus,
+} from "./topupgh";
+import {
   TskconnectClient,
   DEFAULT_TSKCONNECT_BASE_URL,
   normalizeTskconnectNetwork,
@@ -11,7 +17,21 @@ import {
   generateTskconnectReference,
   mapTskconnectStatus,
 } from "./tskconnect";
-import type { ProviderRoutingConfig, ProviderType, ProviderDispatchResult, TskconnectConfig } from "./types";
+import type {
+  ProviderRoutingConfig,
+  ProviderType,
+  ProviderDispatchResult,
+  TopUpGhConfig,
+  TskconnectConfig,
+} from "./types";
+
+/**
+ * Helper to get an instantiated TopUpGH client with current settings
+ */
+export async function getTopUpGhClient(): Promise<TopUpGhClient> {
+  const config = await getProviderRoutingConfig();
+  return new TopUpGhClient(config.topupgh);
+}
 
 /**
  * Helper to get an instantiated Tskconnect client with current settings
@@ -42,14 +62,17 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
 
   const getVal = (key: string, fallback = "") => map.get(key) ?? fallback;
 
+  const normalizeProvider = (rawVal: string): ProviderType => {
+    const v = rawVal.toUpperCase();
+    if (v === "MANUAL") return "MANUAL";
+    if (v === "TOPUPGH") return "TOPUPGH";
+    return "TSKCONNECT";
+  };
+
   const networkRoutes: Record<string, ProviderType> = {};
   for (const net of SUPPORTED_ROUTING_NETWORKS) {
     const rawVal = getVal(`provider_route_${net}`, "TSKCONNECT");
-    if (rawVal === "MANUAL") {
-      networkRoutes[net] = "MANUAL";
-    } else {
-      networkRoutes[net] = "TSKCONNECT";
-    }
+    networkRoutes[net] = normalizeProvider(rawVal);
   }
 
   // Also include any dynamically saved routes for custom categories
@@ -57,19 +80,26 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
     if (key.startsWith("provider_route_")) {
       const net = key.replace("provider_route_", "").toUpperCase();
       if (!networkRoutes[net]) {
-        networkRoutes[net] = val === "MANUAL" ? "MANUAL" : "TSKCONNECT";
+        networkRoutes[net] = normalizeProvider(val);
       }
     }
   }
 
-  const rawDefault = getVal("provider_routing_default", "TSKCONNECT") as ProviderType;
-  const defaultProvider = rawDefault === "MANUAL" ? "MANUAL" : "TSKCONNECT";
+  const rawDefault = getVal("provider_routing_default", "TSKCONNECT");
+  const defaultProvider = normalizeProvider(rawDefault);
 
   return {
     enabled: getVal("provider_routing_enabled", "true") === "true",
     defaultProvider,
     autoDispatch: getVal("provider_routing_auto_dispatch", "true") === "true",
     networkRoutes,
+    topupgh: {
+      enabled: getVal("topupgh_enabled", "false") === "true",
+      apiKey: getVal("topupgh_api_key", process.env.TOPUPGH_API_KEY || ""),
+      apiSecret: getVal("topupgh_api_secret", process.env.TOPUPGH_API_SECRET || ""),
+      baseUrl: getVal("topupgh_base_url", DEFAULT_TOPUPGH_BASE_URL),
+      numberVerificationEnabled: getVal("topupgh_number_verification_enabled", "true") === "true",
+    },
     tskconnect: {
       enabled: getVal("tskconnect_enabled", "true") === "true",
       apiKey: getVal("tskconnect_api_key", process.env.TSKCONNECT_API_KEY || ""),
@@ -78,6 +108,17 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
       numberVerificationEnabled: getVal("tskconnect_number_verification_enabled", "true") === "true",
     },
   };
+}
+
+/**
+ * Check if TopUpGH integration is configured with active API key & secret
+ */
+export function isTopUpGhActive(topupgh: TopUpGhConfig): boolean {
+  return (
+    topupgh.enabled &&
+    Boolean(topupgh.apiKey && topupgh.apiKey.trim().length > 0) &&
+    Boolean(topupgh.apiSecret && topupgh.apiSecret.trim().length > 0)
+  );
 }
 
 /**
@@ -95,7 +136,7 @@ export function shouldAutoDispatch(config: ProviderRoutingConfig): boolean {
   if (!config.enabled) {
     return false;
   }
-  if (isTskconnectActive(config.tskconnect)) {
+  if (isTopUpGhActive(config.topupgh) || isTskconnectActive(config.tskconnect)) {
     return true;
   }
   return config.autoDispatch;
@@ -214,9 +255,14 @@ export async function dispatchOrder(
   }
 
   if (order.providerReference && !options.force) {
+    const existingProvider = order.providerReference.startsWith("TOPUPGH:")
+      ? "TOPUPGH"
+      : order.providerReference.startsWith("TSKCONNECT:")
+        ? "TSKCONNECT"
+        : "MANUAL";
     return {
       success: true,
-      provider: order.providerReference.startsWith("TSKCONNECT:") ? "TSKCONNECT" : "MANUAL",
+      provider: existingProvider,
       status: order.status,
       error: `Order already dispatched to provider (${order.providerReference})`,
     };
@@ -244,6 +290,109 @@ export async function dispatchOrder(
       provider: "MANUAL",
       status: "PENDING",
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Dispatched to TOPUPGH
+  // -------------------------------------------------------------------------
+  if (provider === "TOPUPGH") {
+    if (!config.topupgh.enabled || !config.topupgh.apiKey || !config.topupgh.apiSecret) {
+      return {
+        success: false,
+        provider: "TOPUPGH",
+        error: "TopUpGH integration is disabled or missing API key/secret in settings.",
+      };
+    }
+
+    const client = new TopUpGhClient(config.topupgh);
+    const startTime = Date.now();
+    const ghNetwork = normalizeTopUpGhNetwork(order.network);
+    const cleanRecipient = normalizeGhanaPhoneNumber(order.phoneNumber);
+    const payload = [
+      {
+        _beneficiary_number: cleanRecipient,
+        network: ghNetwork,
+        _data_size: Number(order.gbAmount),
+      },
+    ];
+
+    try {
+      const res = await client.createOrders(payload);
+      const durationMs = Date.now() - startTime;
+      const providerOrderId = String(res.order_id);
+      const providerRef = `TOPUPGH:${providerOrderId}`;
+
+      await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          provider: "TOPUPGH",
+          providerReference: providerRef,
+          externalReference: providerOrderId,
+          failureReason: null,
+        },
+      });
+
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "TOPUPGH",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.topupgh.baseUrl || DEFAULT_TOPUPGH_BASE_URL}/orders/create`,
+        method: "POST",
+        requestPayload: { orders: payload },
+        responsePayload: res,
+        statusCode: 200,
+        success: true,
+        providerReference: providerRef,
+        durationMs,
+      });
+
+      if (order.status === "PENDING") {
+        await changeOrderStatus(
+          order.id,
+          "PROCESSING",
+          `Dispatched to TopUpGH (Order #${providerOrderId})`,
+          { id: "system", label: "TopUpGH Gateway" },
+          { force: true }
+        );
+      }
+
+      return {
+        success: true,
+        provider: "TOPUPGH",
+        providerReference: providerRef,
+        status: "PROCESSING",
+        price: res.total_amount,
+        raw: res,
+      };
+    } catch (err: any) {
+      const durationMs = Date.now() - startTime;
+      const errMsg = sanitizeCustomerFacingText(err?.message || "TopUpGH dispatch failed");
+
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "TOPUPGH",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.topupgh.baseUrl || DEFAULT_TOPUPGH_BASE_URL}/orders/create`,
+        method: "POST",
+        requestPayload: { orders: payload },
+        responsePayload: err?.rawResponse || { error: errMsg },
+        statusCode: err?.status || 500,
+        success: false,
+        errorMessage: errMsg,
+        durationMs,
+      });
+
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { failureReason: errMsg },
+      });
+
+      return {
+        success: false,
+        provider: "TOPUPGH",
+        error: errMsg,
+      };
+    }
   }
 
   // -------------------------------------------------------------------------

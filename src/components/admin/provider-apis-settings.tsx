@@ -48,11 +48,77 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
   } | null>(null);
 
   const isRoutingEnabled = settings.provider_routing_enabled === "true";
+  const isTopUpGhEnabled = settings.topupgh_enabled === "true";
+  const isTopUpGhVerificationEnabled = settings.topupgh_number_verification_enabled !== "false";
   const isTskconnectEnabled = settings.tskconnect_enabled !== "false";
   const isTskVerificationEnabled = settings.tskconnect_number_verification_enabled !== "false";
 
+  const [showTopUpGhSecret, setShowTopUpGhSecret] = React.useState(false);
+  const [testingTopUpGh, setTestingTopUpGh] = React.useState<string | null>(null);
+  const [topUpGhResult, setTopUpGhResult] = React.useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
+
   const appBaseUrl = settings.app_base_url || (typeof window !== "undefined" ? window.location.origin : "");
+  const topUpGhWebhookUrl = `${appBaseUrl.replace(/\/+$/, "")}/api/webhooks/providers/topupgh`;
   const tskWebhookUrl = `${appBaseUrl.replace(/\/+$/, "")}/api/webhooks/providers/tskconnect`;
+
+  const applyTopUpGhAllPreset = () => {
+    setSettings((s) => ({
+      ...s,
+      provider_routing_enabled: "true",
+      provider_routing_default: "TOPUPGH",
+      provider_route_MTN: "TOPUPGH",
+      provider_route_MTN_XPRESS: "TOPUPGH",
+      provider_route_TELECEL: "TOPUPGH",
+      provider_route_AIRTELTIGO_ISHARE: "TOPUPGH",
+      provider_route_AIRTELTIGO_BIGTIME: "TOPUPGH",
+    }));
+    toast("Preset applied: All Networks → TopUpGH API", "success");
+  };
+
+  const runTopUpGhTest = async (action: "test_topupgh_connection" | "test_topupgh_balance" | "test_topupgh_verify") => {
+    setTestingTopUpGh(action);
+    setTopUpGhResult(null);
+    try {
+      const res = await fetch("/api/admin/provider-apis/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          apiKey: settings.topupgh_api_key?.trim() || undefined,
+          apiSecret: settings.topupgh_api_secret?.trim() || undefined,
+          baseUrl: settings.topupgh_base_url?.trim() || undefined,
+          recipient: "0244100459",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Test failed");
+      if (action === "test_topupgh_connection") {
+        setTopUpGhResult({ success: true, message: json.result?.message || "Connection successful!" });
+      } else if (action === "test_topupgh_balance") {
+        setTopUpGhResult({
+          success: true,
+          message: `Wallet Balance: ${json.balance?.currency || "GHS"} ${Number(json.balance?.balance ?? 0).toFixed(2)}`,
+        });
+      } else {
+        const ok = (json.verification?.validNumbers?.length ?? 0) > 0;
+        setTopUpGhResult({
+          success: true,
+          message: ok
+            ? "Check succeeded: 0244100459 is ACCEPTED on TopUpGH."
+            : "Check succeeded: 0244100459 was NOT accepted on TopUpGH.",
+        });
+      }
+      toast("TopUpGH test completed", "success");
+    } catch (err: any) {
+      setTopUpGhResult({ success: false, message: err.message || "TopUpGH test failed" });
+      toast(err.message || "TopUpGH test failed", "error");
+    } finally {
+      setTestingTopUpGh(null);
+    }
+  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -497,6 +563,7 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase tracking-wider">
                 <th className="py-2.5 px-3 font-medium">Network / Bundle Type</th>
+                <th className="py-2.5 px-3 font-medium text-center">TopUpGH API</th>
                 <th className="py-2.5 px-3 font-medium text-center">Tskconnect API</th>
                 <th className="py-2.5 px-3 font-medium text-center">Manual File Export</th>
                 <th className="py-2.5 px-3 font-medium text-right">Active Mode</th>
@@ -506,7 +573,12 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
               {networkRows.map((row) => {
                 const settingKey = `provider_route_${row.key}`;
                 const rawVal = settings[settingKey];
-                const currentVal = rawVal === "MANUAL" ? "MANUAL" : "TSKCONNECT";
+                const currentVal =
+                  rawVal === "MANUAL"
+                    ? "MANUAL"
+                    : rawVal === "TOPUPGH"
+                      ? "TOPUPGH"
+                      : "TSKCONNECT";
 
                 return (
                   <tr key={row.key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
@@ -517,7 +589,26 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
                       </div>
                     </td>
 
-                    {/* 1. Tskconnect Option */}
+                    {/* 1. TopUpGH Option (FIRST) */}
+                    <td className="py-3 px-3 text-center">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name={settingKey}
+                          value="TOPUPGH"
+                          checked={currentVal === "TOPUPGH"}
+                          onChange={() =>
+                            setSettings((s) => ({ ...s, [settingKey]: "TOPUPGH" }))
+                          }
+                          className="text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="text-indigo-700 dark:text-indigo-400 font-medium text-xs">
+                          TopUpGH API
+                        </span>
+                      </label>
+                    </td>
+
+                    {/* 2. Tskconnect Option */}
                     <td className="py-3 px-3 text-center">
                       <label className="inline-flex items-center gap-1.5 cursor-pointer">
                         <input
@@ -536,7 +627,7 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
                       </label>
                     </td>
 
-                    {/* 2. Manual Export Option */}
+                    {/* 3. Manual Export Option */}
                     <td className="py-3 px-3 text-center">
                       <label className="inline-flex items-center gap-1.5 cursor-pointer">
                         <input
@@ -551,11 +642,15 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
                       </label>
                     </td>
 
-                    {/* 3. Active Mode Pill */}
+                    {/* 4. Active Mode Pill */}
                     <td className="py-3 px-3 text-right">
                       {!isRoutingEnabled ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                           Export Manual (Routing Off)
+                        </span>
+                      ) : currentVal === "TOPUPGH" ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold">
+                          ⚡ TopUpGH API
                         </span>
                       ) : currentVal === "TSKCONNECT" ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold">
@@ -576,11 +671,216 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
 
         <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Select whether MTN, Telecel, or AirtelTigo orders use <strong>Tskconnect API</strong> or <strong>Manual File Export</strong>.</span>
+            <span className="inline-flex h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
+            <span>Select whether MTN, Telecel, or AirtelTigo orders use <strong>TopUpGH API</strong>, <strong>Tskconnect API</strong>, or <strong>Manual File Export</strong>.</span>
           </div>
           <span className="text-[11px] text-slate-400 italic">Direct automated delivery</span>
         </div>
+      </div>
+
+      {/* 2B. TopUpGH Reseller API v1.4.0 Configuration (FIRST — before Tskconnect) */}
+      <div className="rounded-2xl border border-indigo-200/80 bg-white p-6 shadow-sm dark:border-indigo-900/50 dark:bg-slate-900 space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm">
+              <Zap className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  TopUpGH Reseller API Gateway
+                </h3>
+                <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300">
+                  v1.4.0 HMAC
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                reseller.etopupgh.com integration with HMAC-SHA256 signing &amp; MTN beneficiary pre-check. Verified numbers are tagged <strong>GH Connect verified by GH Connect</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Enable TopUpGH:</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isTopUpGhEnabled}
+              onClick={() =>
+                setSettings((s) => ({
+                  ...s,
+                  topupgh_enabled: isTopUpGhEnabled ? "false" : "true",
+                }))
+              }
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+                isTopUpGhEnabled ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                  isTopUpGhEnabled ? "left-5.5" : "left-0.5"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              API Key (X-API-Key)
+            </label>
+            <input
+              type="text"
+              value={settings.topupgh_api_key || ""}
+              onChange={(e) => setSettings((s) => ({ ...s, topupgh_api_key: e.target.value }))}
+              placeholder="Enter TopUpGH API Key"
+              className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-mono text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                API Secret (HMAC-SHA256)
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowTopUpGhSecret((v) => !v)}
+                className="text-[11px] text-slate-500 hover:text-slate-800 dark:text-slate-400 cursor-pointer"
+              >
+                {showTopUpGhSecret ? "Hide" : "Show"}
+              </button>
+            </div>
+            <input
+              type={showTopUpGhSecret ? "text" : "password"}
+              value={settings.topupgh_api_secret || ""}
+              onChange={(e) => setSettings((s) => ({ ...s, topupgh_api_secret: e.target.value }))}
+              placeholder="Enter TopUpGH API Secret"
+              className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-mono text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              Base URL
+            </label>
+            <input
+              type="text"
+              value={settings.topupgh_base_url || "https://reseller.etopupgh.com/api/v1"}
+              onChange={(e) => setSettings((s) => ({ ...s, topupgh_base_url: e.target.value }))}
+              className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-mono text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              Webhook URL (add to TopUpGH dashboard)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                readOnly
+                value={topUpGhWebhookUrl}
+                className="flex-1 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 px-3 text-xs font-mono text-slate-700 dark:text-slate-300"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => copyToClipboard(topUpGhWebhookUrl)}
+                className="h-9 text-xs shrink-0"
+              >
+                Copy
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              MTN Beneficiary Verification (/beneficiaries/check)
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Checks our local DB first, then TopUpGH&apos;s database when active. Accepted numbers are saved with tag &quot;GH Connect verified by GH Connect&quot;.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isTopUpGhVerificationEnabled}
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                topupgh_number_verification_enabled: isTopUpGhVerificationEnabled ? "false" : "true",
+              }))
+            }
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+              isTopUpGhVerificationEnabled ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                isTopUpGhVerificationEnabled ? "left-5.5" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!!testingTopUpGh}
+            onClick={() => runTopUpGhTest("test_topupgh_connection")}
+            className="text-xs cursor-pointer"
+          >
+            {testingTopUpGh === "test_topupgh_connection" ? "Testing..." : "Test Connection"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!!testingTopUpGh}
+            onClick={() => runTopUpGhTest("test_topupgh_balance")}
+            className="text-xs cursor-pointer"
+          >
+            {testingTopUpGh === "test_topupgh_balance" ? "Checking..." : "Check Balance"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!!testingTopUpGh}
+            onClick={() => runTopUpGhTest("test_topupgh_verify")}
+            className="text-xs cursor-pointer"
+          >
+            {testingTopUpGh === "test_topupgh_verify" ? "Verifying..." : "Test Verify Number"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={applyTopUpGhAllPreset}
+            className="text-xs text-indigo-700 border-indigo-200 dark:text-indigo-400 dark:border-indigo-800 cursor-pointer"
+          >
+            Route All → TopUpGH
+          </Button>
+        </div>
+
+        {topUpGhResult && (
+          <div
+            className={`rounded-lg border px-3 py-2 text-xs ${
+              topUpGhResult.success
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+            }`}
+          >
+            {topUpGhResult.message}
+          </div>
+        )}
       </div>
 
       {/* 3. Tskconnect Developer API Gateway Configuration */}

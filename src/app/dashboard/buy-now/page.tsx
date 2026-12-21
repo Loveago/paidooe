@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
+import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
+import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
 import { formatGHS } from "@/lib/types";
 
 type Network = string;
@@ -90,6 +92,11 @@ export default function BuyNowPage() {
   const [modalPkg, setModalPkg] = useState<DataPackage | null>(null);
   const [phone, setPhone] = useState("");
   const [modalError, setModalError] = useState<string | null>(null);
+  const [portedWarning, setPortedWarning] = useState<{
+    phone: string;
+    detected: string;
+    selected: string;
+  } | null>(null);
   const [lastSuccess, setLastSuccess] = useState<{
     phone: string;
     gbAmount: number;
@@ -159,25 +166,9 @@ export default function BuyNowPage() {
     setModalError(null);
   };
 
-  const handleBuyNow = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeBuyNow = async (cleanPhone: string) => {
     if (!modalPkg) return;
-    setModalError(null);
-
-    const cleanPhone = phone.trim().replace(/\D/g, "").slice(0, 10);
-    if (!cleanPhone || cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
-      setModalError("Enter a valid 10-digit Ghanaian phone number (e.g. 0241234567).");
-      return;
-    }
-
     const cost = modalPkg.price ?? modalPkg.retailPriceGHS ?? 0;
-    if (balance < cost) {
-      setModalError(
-        `Insufficient wallet balance. Requires ${formatGHS(cost)}, available ${formatGHS(balance)}.`
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -216,6 +207,38 @@ export default function BuyNowPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleBuyNow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalPkg) return;
+    setModalError(null);
+
+    const cleanPhone = phone.trim().replace(/\D/g, "").slice(0, 10);
+    if (!cleanPhone || cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
+      setModalError("Enter a valid 10-digit Ghanaian phone number (e.g. 0241234567).");
+      return;
+    }
+
+    const cost = modalPkg.price ?? modalPkg.retailPriceGHS ?? 0;
+    if (balance < cost) {
+      setModalError(
+        `Insufficient wallet balance. Requires ${formatGHS(cost)}, available ${formatGHS(balance)}.`
+      );
+      return;
+    }
+
+    const check = checkNetworkPrefixMismatch(cleanPhone, modalPkg.network);
+    if (check.mismatch) {
+      setPortedWarning({
+        phone: check.normalized,
+        detected: check.detectedLabel,
+        selected: check.selectedLabel,
+      });
+      return;
+    }
+
+    await executeBuyNow(cleanPhone);
   };
 
   const modalPrice = modalPkg ? modalPkg.price ?? modalPkg.retailPriceGHS ?? 0 : 0;
@@ -555,6 +578,19 @@ export default function BuyNowPage() {
           </div>
         </div>
       )}
+
+      <PortedNumberWarningModal
+        open={!!portedWarning}
+        phoneNumber={portedWarning?.phone ?? ""}
+        detectedNetwork={portedWarning?.detected ?? ""}
+        selectedNetwork={portedWarning?.selected ?? ""}
+        onCancel={() => setPortedWarning(null)}
+        onConfirmPorted={() => {
+          const target = portedWarning?.phone;
+          setPortedWarning(null);
+          if (target) void executeBuyNow(target);
+        }}
+      />
     </div>
   );
 }

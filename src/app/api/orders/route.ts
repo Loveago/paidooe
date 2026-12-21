@@ -222,34 +222,68 @@ export async function POST(request: NextRequest) {
           (o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber))
         );
 
-        // Fallback: If Tskconnect verification is enabled, check unverified numbers against Tskconnect
+        // Check active MTN provider verification endpoint (TopUpGH or Tskconnect) and tag accepted numbers
         if (unverified.length > 0) {
-          const tskSetting = await prisma.systemSetting.findUnique({
-            where: { key: "tskconnect_mtn_verification_enabled" },
-          });
-          if (tskSetting?.value !== "false") {
-            try {
-              const { getTskconnectClient } = await import("@/lib/provider-apis/router");
-              const { addAcceptedMtnNumber } = await import("@/lib/mtn-verification");
-              const client = await getTskconnectClient();
-              const unverifiedPhones = Array.from(
-                new Set(unverified.map((o) => normalizeGhanaPhoneNumber(o.phoneNumber)))
+          try {
+            const { getProviderRoutingConfig, getProviderForNetwork, getTskconnectClient } = await import("@/lib/provider-apis/router");
+            const { addAcceptedMtnNumber } = await import("@/lib/mtn-verification");
+            const [providerConfig, activeMtnProvider] = await Promise.all([
+              getProviderRoutingConfig(),
+              getProviderForNetwork("MTN"),
+            ]);
+            const unverifiedPhones = Array.from(
+              new Set(unverified.map((o) => normalizeGhanaPhoneNumber(o.phoneNumber)))
+            );
+
+            if (
+              activeMtnProvider === "TOPUPGH" &&
+              providerConfig.topupgh.enabled &&
+              providerConfig.topupgh.numberVerificationEnabled &&
+              providerConfig.topupgh.apiKey &&
+              providerConfig.topupgh.apiSecret
+            ) {
+              const { TopUpGhClient } = await import("@/lib/provider-apis/topupgh");
+              const client = new TopUpGhClient(providerConfig.topupgh);
+              const res = await client.checkBeneficiariesBulk(unverifiedPhones);
+              const validNorms = new Set(res.validNumbers.map((n: string) => normalizeGhanaPhoneNumber(n)));
+              for (const phone of unverifiedPhones) {
+                if (validNorms.has(phone)) {
+                  await addAcceptedMtnNumber(
+                    phone,
+                    "TOPUPGH_API",
+                    "GH Connect verified by GH Connect"
+                  ).catch(() => {});
+                  acceptedSet.add(phone);
+                }
+              }
+              unverified = mtnOrders.filter(
+                (o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber))
               );
+            } else if (
+              activeMtnProvider === "TSKCONNECT" &&
+              providerConfig.tskconnect.enabled &&
+              providerConfig.tskconnect.numberVerificationEnabled &&
+              providerConfig.tskconnect.apiKey
+            ) {
+              const client = await getTskconnectClient();
               const res = await client.verifyNumbers(unverifiedPhones);
               const validNorms = new Set(res.validNumbers.map((n: string) => normalizeGhanaPhoneNumber(n)));
               for (const phone of unverifiedPhones) {
                 if (validNorms.has(phone)) {
-                  await addAcceptedMtnNumber(phone, "TSKCONNECT_API", "Automated Verification API").catch(() => {});
+                  await addAcceptedMtnNumber(
+                    phone,
+                    "TSKCONNECT_API",
+                    "TSK Connect verified by TSK Connect"
+                  ).catch(() => {});
                   acceptedSet.add(phone);
                 }
               }
-              // Recompute remaining unverified
               unverified = mtnOrders.filter(
                 (o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber))
               );
-            } catch (err) {
-              console.error("Tskconnect verification check in /api/orders error:", err);
             }
+          } catch (err) {
+            console.error("Provider verification check in /api/orders error:", err);
           }
         }
 

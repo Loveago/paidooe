@@ -23,6 +23,8 @@ import {
 import { NetworkLogo } from "@/components/store/network-logo";
 import { NETWORK_BRANDS, ghs } from "@/components/store/brands";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
+import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
+import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface Product {
@@ -84,6 +86,11 @@ export function NetworkBuyForm({
   const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [portedWarning, setPortedWarning] = React.useState<{
+    phone: string;
+    detected: string;
+    selected: string;
+  } | null>(null);
 
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -137,6 +144,37 @@ export function NetworkBuyForm({
     setModalOpen(false);
   };
 
+  async function executeBuy(cleanPhone: string) {
+    if (!selected) return;
+    setBusy(true);
+    setError("");
+
+    try {
+      try {
+        localStorage.setItem("storefront_customer_email", email.trim().toLowerCase());
+        localStorage.setItem("storefront_customer_phone", cleanPhone);
+      } catch {}
+
+      const res = await fetch(`/api/store/${slug}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packageId: selected.packageId,
+          customerPhone: cleanPhone,
+          customerEmail: email.trim().toLowerCase(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not start payment");
+
+      window.location.href = data.authorizationUrl;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start payment");
+      setBusy(false);
+    }
+  }
+
   async function handleBuy(e: React.FormEvent) {
     e.preventDefault();
     if (!selected) return;
@@ -151,33 +189,17 @@ export function NetworkBuyForm({
       return;
     }
 
-    setBusy(true);
-    setError("");
-
-    try {
-      try {
-        localStorage.setItem("storefront_customer_email", email.trim().toLowerCase());
-        localStorage.setItem("storefront_customer_phone", phone.trim());
-      } catch {}
-
-      const res = await fetch(`/api/store/${slug}/checkout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          packageId: selected.packageId,
-          customerPhone: phone.trim(),
-          customerEmail: email.trim().toLowerCase(),
-        }),
+    const check = checkNetworkPrefixMismatch(phone.trim(), selected.network ?? network);
+    if (check.mismatch) {
+      setPortedWarning({
+        phone: check.normalized,
+        detected: check.detectedLabel,
+        selected: check.selectedLabel,
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not start payment");
-
-      window.location.href = data.authorizationUrl;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start payment");
-      setBusy(false);
+      return;
     }
+
+    await executeBuy(phone.trim());
   }
 
   // Filter products based on selected network & size tab
@@ -546,6 +568,19 @@ export function NetworkBuyForm({
           </div>
         </div>
       )}
+
+      <PortedNumberWarningModal
+        open={!!portedWarning}
+        phoneNumber={portedWarning?.phone ?? ""}
+        detectedNetwork={portedWarning?.detected ?? ""}
+        selectedNetwork={portedWarning?.selected ?? ""}
+        onCancel={() => setPortedWarning(null)}
+        onConfirmPorted={() => {
+          const target = portedWarning?.phone;
+          setPortedWarning(null);
+          if (target) void executeBuy(target);
+        }}
+      />
     </div>
   );
 }

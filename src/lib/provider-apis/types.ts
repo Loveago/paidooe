@@ -1,4 +1,12 @@
-export type ProviderType = "MANUAL" | "TSKCONNECT" | (string & {});
+export type ProviderType = "MANUAL" | "TOPUPGH" | "TSKCONNECT" | (string & {});
+
+export interface TopUpGhConfig {
+  enabled: boolean;
+  apiKey: string;
+  apiSecret: string;
+  baseUrl: string;
+  numberVerificationEnabled: boolean;
+}
 
 export interface TskconnectConfig {
   enabled: boolean;
@@ -22,7 +30,8 @@ export interface ProviderRoutingConfig {
   enabled: boolean; // Master switch: if false, everything is manual export
   defaultProvider: ProviderType;
   autoDispatch: boolean; // Dispatch immediately on order creation
-  networkRoutes: Record<string, ProviderType>; // e.g. { "MTN": "TSKCONNECT", "TELECEL": "TSKCONNECT", "AIRTELTIGO_ISHARE": "MANUAL", ... }
+  networkRoutes: Record<string, ProviderType>; // e.g. { "MTN": "TOPUPGH", "TELECEL": "TSKCONNECT", ... }
+  topupgh: TopUpGhConfig;
   tskconnect: TskconnectConfig;
   customProviders?: Record<string, unknown>;
   [key: string]: any;

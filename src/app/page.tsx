@@ -240,6 +240,24 @@ export default async function HomePage() {
 
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link
+              href="/about"
+              className="hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
+            >
+              About Us
+            </Link>
+            <Link
+              href="/faq"
+              className="hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
+            >
+              FAQs
+            </Link>
+            <Link
+              href="/reviews"
+              className="hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
+            >
+              Reviews
+            </Link>
+            <Link
               href="/terms"
               className="hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
             >
@@ -249,7 +267,7 @@ export default async function HomePage() {
               href="/refund-policy"
               className="hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
             >
-              Refunds
+              Refund &amp; Cancellation
             </Link>
             <Link
               href="/privacy"

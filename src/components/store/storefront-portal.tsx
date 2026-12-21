@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
+import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
+import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface StorefrontProductItem {
@@ -163,6 +165,11 @@ export function StorefrontPortal({
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [checkingOut, setCheckingOut] = React.useState(false);
+  const [portedWarning, setPortedWarning] = React.useState<{
+    phone: string;
+    detected: string;
+    selected: string;
+  } | null>(null);
   const [checkoutError, setCheckoutError] = React.useState("");
 
   React.useEffect(() => {
@@ -240,16 +247,8 @@ export function StorefrontPortal({
     setCheckoutError("");
   };
 
-  // Submit MoMo payment
-  const handleProceedCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeProceedCheckout = async (cleanPhone: string) => {
     if (!selectedProduct) return;
-
-    const cleanPhone = phone.replace(/\D/g, "").slice(0, 10);
-    if (cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
-      setCheckoutError("Please enter a valid 10-digit Ghana mobile number (e.g. 0244123456).");
-      return;
-    }
 
     setCheckingOut(true);
     setCheckoutError("");
@@ -285,6 +284,30 @@ export function StorefrontPortal({
       setCheckoutError(err.message || "Failed to process payment. Please try again.");
       setCheckingOut(false);
     }
+  };
+
+  // Submit MoMo payment
+  const handleProceedCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProduct) return;
+
+    const cleanPhone = phone.replace(/\D/g, "").slice(0, 10);
+    if (cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
+      setCheckoutError("Please enter a valid 10-digit Ghana mobile number (e.g. 0244123456).");
+      return;
+    }
+
+    const check = checkNetworkPrefixMismatch(cleanPhone, selectedProduct.network);
+    if (check.mismatch) {
+      setPortedWarning({
+        phone: check.normalized,
+        detected: check.detectedLabel,
+        selected: check.selectedLabel,
+      });
+      return;
+    }
+
+    await executeProceedCheckout(cleanPhone);
   };
 
   const handleSetTrackPreset = (mode: "all" | "today" | "yesterday" | "past7" | "custom") => {
@@ -1436,6 +1459,19 @@ export function StorefrontPortal({
           </div>
         </div>
       )}
+
+      <PortedNumberWarningModal
+        open={!!portedWarning}
+        phoneNumber={portedWarning?.phone ?? ""}
+        detectedNetwork={portedWarning?.detected ?? ""}
+        selectedNetwork={portedWarning?.selected ?? ""}
+        onCancel={() => setPortedWarning(null)}
+        onConfirmPorted={() => {
+          const target = portedWarning?.phone;
+          setPortedWarning(null);
+          if (target) void executeProceedCheckout(target);
+        }}
+      />
     </div>
   );
 }

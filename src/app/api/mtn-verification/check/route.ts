@@ -71,15 +71,56 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If provider verification is enabled, verify unverified numbers on active provider endpoint
+    // If provider verification is enabled, verify unverified numbers on the active MTN provider endpoint
     if (pendingVerification.length > 0) {
       try {
-        const { getProviderRoutingConfig } = await import("@/lib/provider-apis/router");
+        const { getProviderRoutingConfig, getProviderForNetwork } = await import("@/lib/provider-apis/router");
         const { addAcceptedMtnNumber } = await import("@/lib/mtn-verification");
-        const config = await getProviderRoutingConfig();
+        const [config, activeMtnProvider] = await Promise.all([
+          getProviderRoutingConfig(),
+          getProviderForNetwork("MTN"),
+        ]);
 
-        // Tskconnect verification endpoint
-        if (config.tskconnect.enabled && config.tskconnect.numberVerificationEnabled && config.tskconnect.apiKey) {
+        // 1. TopUpGH verification (when TopUpGH is active for MTN or configured as active)
+        if (
+          activeMtnProvider === "TOPUPGH" &&
+          config.topupgh.enabled &&
+          config.topupgh.numberVerificationEnabled &&
+          config.topupgh.apiKey &&
+          config.topupgh.apiSecret
+        ) {
+          try {
+            const { TopUpGhClient } = await import("@/lib/provider-apis/topupgh");
+            const client = new TopUpGhClient(config.topupgh);
+            const verifyRes = await client.checkBeneficiariesBulk(pendingVerification);
+            const validSet = new Set(verifyRes.validNumbers.map((n) => normalizeGhanaPhoneNumber(n)));
+
+            for (const raw of pendingVerification) {
+              const canon = normalizeGhanaPhoneNumber(raw);
+              if (validSet.has(canon)) {
+                await addAcceptedMtnNumber(
+                  canon,
+                  "TOPUPGH_API",
+                  "GH Connect verified by GH Connect"
+                ).catch(() => {});
+                acceptedSet.add(canon);
+              }
+            }
+
+            pendingVerification = pendingVerification.filter(
+              (raw) => !acceptedSet.has(normalizeGhanaPhoneNumber(raw))
+            );
+          } catch (ghErr) {
+            console.error("TopUpGH number verification error:", ghErr);
+          }
+        }
+        // 2. Tskconnect verification endpoint (when Tskconnect is active for MTN)
+        else if (
+          activeMtnProvider === "TSKCONNECT" &&
+          config.tskconnect.enabled &&
+          config.tskconnect.numberVerificationEnabled &&
+          config.tskconnect.apiKey
+        ) {
           try {
             const { TskconnectClient } = await import("@/lib/provider-apis/tskconnect");
             const client = new TskconnectClient(config.tskconnect);
@@ -89,7 +130,11 @@ export async function POST(request: NextRequest) {
             for (const raw of pendingVerification) {
               const canon = normalizeGhanaPhoneNumber(raw);
               if (validSet.has(canon)) {
-                await addAcceptedMtnNumber(canon, "TSKCONNECT_API", "Automated Tskconnect Verification").catch(() => {});
+                await addAcceptedMtnNumber(
+                  canon,
+                  "TSKCONNECT_API",
+                  "TSK Connect verified by TSK Connect"
+                ).catch(() => {});
                 acceptedSet.add(canon);
               }
             }

@@ -529,12 +529,24 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                 <span>Toppify © {new Date().getFullYear()} · All Rights Reserved</span>
                 <span>·</span>
+                <Link href="/about" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">
+                  About Us
+                </Link>
+                <span>·</span>
+                <Link href="/faq" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">
+                  FAQs
+                </Link>
+                <span>·</span>
+                <Link href="/reviews" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">
+                  Reviews
+                </Link>
+                <span>·</span>
                 <Link href="/terms" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">
                   Terms
                 </Link>
                 <span>·</span>
                 <Link href="/refund-policy" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">
-                  Refunds
+                  Refund &amp; Cancellation
                 </Link>
                 <span>·</span>
                 <Link href="/privacy" target="_blank" className="hover:text-[#4F46E5] dark:hover:text-[#6366F1] transition-colors">

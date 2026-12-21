@@ -81,4 +81,56 @@ export function detectNetworkNameByPrefix(raw: string): string {
   return "Unknown";
 }
 
+function canonicalCarrierGroup(network: string): "MTN" | "TELECEL" | "AIRTELTIGO" | null {
+  const n = network.toUpperCase().trim();
+  if (n === "MTN" || n.includes("MTN")) return "MTN";
+  if (n === "TELECEL" || n === "VODAFONE" || n === "VOD") return "TELECEL";
+  if (
+    n === "AIRTELTIGO" ||
+    n === "AIRTELTIGO_ISHARE" ||
+    n === "AIRTELTIGO_BIGTIME" ||
+    n === "AT" ||
+    n === "ATL"
+  ) {
+    return "AIRTELTIGO";
+  }
+  return null;
+}
+
+/**
+ * Checks whether a Ghana phone number's prefix matches the selected bundle network.
+ * Returns mismatch: true when the prefix belongs to a different carrier (e.g. 050 on MTN).
+ */
+export function checkNetworkPrefixMismatch(
+  rawPhone: string,
+  selectedNetwork: string
+): {
+  mismatch: boolean;
+  detectedLabel: string;
+  selectedLabel: string;
+  normalized: string;
+} {
+  const normalized = normalizeGhanaPhoneNumber(rawPhone);
+  const detectedGroup = getNetworkFromGhanaPhone(normalized);
+  const selectedGroup = canonicalCarrierGroup(selectedNetwork);
+  const labelMap: Record<string, string> = {
+    MTN: "MTN",
+    TELECEL: "Telecel",
+    AIRTELTIGO: "AirtelTigo",
+  };
+  const selectedLabel = selectedGroup ? labelMap[selectedGroup] : selectedNetwork;
+  const detectedLabel = detectedGroup ? labelMap[detectedGroup] : "another network";
+
+  if (!detectedGroup || !selectedGroup) {
+    return { mismatch: false, detectedLabel, selectedLabel, normalized };
+  }
+
+  return {
+    mismatch: detectedGroup !== selectedGroup,
+    detectedLabel,
+    selectedLabel,
+    normalized,
+  };
+}
+
 export const normalizePhoneNumber = normalizeGhanaPhoneNumber;
