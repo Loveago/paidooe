@@ -797,6 +797,35 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
           </div>
         </div>
 
+        <div className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3 gap-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              Order Dispatch Timer (minutes)
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Replaces the 5-order minimum. All queued TopUpGH orders are sent together in one batch once the oldest order has waited this many minutes. Set to <strong>0</strong> to send immediately.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <input
+              type="number"
+              min={0}
+              max={120}
+              step={1}
+              value={settings.topupgh_dispatch_delay_minutes ?? "5"}
+              onChange={(e) => {
+                const val = e.target.value.replace(/[^\d]/g, "");
+                setSettings((s) => ({
+                  ...s,
+                  topupgh_dispatch_delay_minutes: val === "" ? "" : String(Math.min(120, Number(val))),
+                }));
+              }}
+              className="w-16 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-center font-mono text-xs text-slate-900 dark:text-slate-100"
+            />
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">min</span>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3">
           <div>
             <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">

@@ -101,6 +101,11 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
       apiSecret: getVal("topupgh_api_secret", process.env.TOPUPGH_API_SECRET || ""),
       baseUrl: getVal("topupgh_base_url", DEFAULT_TOPUPGH_BASE_URL),
       numberVerificationEnabled: getVal("topupgh_number_verification_enabled", "true") === "true",
+      dispatchDelayMinutes: (() => {
+        const raw = Number(getVal("topupgh_dispatch_delay_minutes", "5"));
+        if (!Number.isFinite(raw) || raw < 0) return 5;
+        return Math.min(120, Math.floor(raw));
+      })(),
     },
     tskconnect: {
       enabled: getVal("tskconnect_enabled", "true") === "true",
@@ -334,8 +339,8 @@ export async function dispatchOrder(
       topupghQueue.unshift(order);
     }
 
-    if (topupghQueue.length < 5 && !options.force) {
-      const queueMsg = `Queued for TopUpGH batch dispatch (minimum 5 orders required; currently ${topupghQueue.length}/5 pending).`;
+    if (!isTopUpGhBatchDue(topupghQueue, config.topupgh.dispatchDelayMinutes) && !options.force) {
+      const queueMsg = formatTopUpGhTimerMessage(topupghQueue, config.topupgh.dispatchDelayMinutes);
       await prisma.order.update({
         where: { id: order.id },
         data: {
@@ -352,7 +357,7 @@ export async function dispatchOrder(
     }
 
     const batchRes = await dispatchTopUpGhOrdersGroup(topupghQueue.slice(0, 300), config, {
-      allowUnderMin: Boolean(options.force),
+      allowUnderMin: true,
     });
     const mine = batchRes.find((r) => r.orderId === order.id);
     return (
@@ -700,8 +705,37 @@ export async function splitMultiDispatchBatches(): Promise<void> {
   }
 }
 
-const TOPUPGH_MIN_BATCH_SIZE = 5;
 const TOPUPGH_MAX_BATCH_SIZE = 300;
+
+function getTopUpGhOldestOrderTime(orders: Array<{ createdAt?: Date | string }>): number {
+  let oldest = Date.now();
+  for (const o of orders) {
+    if (!o.createdAt) continue;
+    const t = o.createdAt instanceof Date ? o.createdAt.getTime() : Date.parse(String(o.createdAt));
+    if (Number.isFinite(t) && t < oldest) oldest = t;
+  }
+  return oldest;
+}
+
+function isTopUpGhBatchDue(
+  orders: Array<{ createdAt?: Date | string }>,
+  delayMinutes: number
+): boolean {
+  if (orders.length === 0) return false;
+  if (delayMinutes <= 0) return true;
+  const oldestMs = getTopUpGhOldestOrderTime(orders);
+  return Date.now() - oldestMs >= delayMinutes * 60_000;
+}
+
+function formatTopUpGhTimerMessage(
+  orders: Array<{ createdAt?: Date | string }>,
+  delayMinutes: number
+): string {
+  const oldestMs = getTopUpGhOldestOrderTime(orders);
+  const remainingMs = Math.max(0, delayMinutes * 60_000 - (Date.now() - oldestMs));
+  const remainingMins = Math.max(1, Math.ceil(remainingMs / 60_000));
+  return `Queued for TopUpGH timer dispatch (sends in ~${remainingMins} min; ${orders.length} order(s) waiting, ${delayMinutes} min timer).`;
+}
 
 async function dispatchTopUpGhOrdersGroup(
   orders: Array<{
@@ -710,6 +744,7 @@ async function dispatchTopUpGhOrdersGroup(
     phoneNumber: string;
     gbAmount: number;
     status: string;
+    createdAt?: Date | string;
   }>,
   config: ProviderRoutingConfig,
   options: { allowUnderMin?: boolean } = {}
@@ -762,13 +797,14 @@ async function dispatchTopUpGhOrdersGroup(
         phoneNumber: true,
         gbAmount: true,
         status: true,
+        createdAt: true,
       },
       orderBy: { createdAt: "asc" },
     });
 
-    // If concurrent claims reduced this batch below TopUpGH's minimum, release the lock.
-    if (chunk.length < TOPUPGH_MIN_BATCH_SIZE && !options.allowUnderMin) {
-      const queueMsg = `Queued for TopUpGH batch dispatch (minimum ${TOPUPGH_MIN_BATCH_SIZE} orders required; currently ${chunk.length}/${TOPUPGH_MIN_BATCH_SIZE} pending).`;
+    // Wait-timer mode: no minimum order count gate. Once the timer elapses, send whatever is queued.
+    if (!options.allowUnderMin && !isTopUpGhBatchDue(chunk, config.topupgh.dispatchDelayMinutes)) {
+      const queueMsg = formatTopUpGhTimerMessage(chunk, config.topupgh.dispatchDelayMinutes);
       await prisma.order.updateMany({
         where: { providerReference: lockRef },
         data: { providerReference: null, failureReason: queueMsg },
@@ -800,7 +836,82 @@ async function dispatchTopUpGhOrdersGroup(
       const providerOrderId = String(res.order_id);
       const providerRef = `TOPUPGH:${providerOrderId}`;
 
+      // Identify any phone numbers TopUpGH skipped/rejected inside an otherwise successful batch
+      const skippedPhones = new Set<string>();
+      const rawSkipped = Array.isArray((res as any)?.skipped_items) ? (res as any).skipped_items : [];
+      for (const s of rawSkipped) {
+        const rawPhone = s?.phone || s?.item?._beneficiary_number || "";
+        const norm = normalizeGhanaPhoneNumber(String(rawPhone));
+        if (norm) skippedPhones.add(norm);
+      }
+
+      if (skippedPhones.size > 0) {
+        await prisma.blockedMtnNumber
+          .createMany({
+            data: Array.from(skippedPhones).map((num) => ({
+              number: num,
+              normalizedNumber: num,
+              status: "UNVERIFIED",
+              firstSeenAt: new Date(),
+              lastSeenAt: new Date(),
+              orderCount: 0,
+            })),
+            skipDuplicates: true,
+          })
+          .catch(() => {});
+      }
+
       for (const o of chunk) {
+        const normPhone = normalizeGhanaPhoneNumber(o.phoneNumber);
+        const wasSkipped = skippedPhones.has(normPhone);
+
+        if (wasSkipped) {
+          // Rejected by provider (e.g. unverified / not allowed) — mark FAILED with generic message
+          await prisma.order.update({
+            where: { id: o.id },
+            data: {
+              provider: "TOPUPGH",
+              providerReference: null,
+              failureReason: "Order failed",
+            },
+          });
+
+          await recordOrderApiLog({
+            orderId: o.id,
+            provider: "TOPUPGH",
+            action: "SUBMIT_ORDER",
+            endpoint: `${config.topupgh.baseUrl || DEFAULT_TOPUPGH_BASE_URL}/orders/create`,
+            method: "POST",
+            requestPayload: { orders: payload },
+            responsePayload: res,
+            statusCode: 400,
+            success: false,
+            errorMessage: "Skipped by TopUpGH (unverified/not allowed)",
+            durationMs,
+          });
+
+          if (o.status === "PENDING") {
+            await changeOrderStatus(
+              o.id,
+              "FAILED",
+              "Order failed",
+              { id: "system", label: "TopUpGH Gateway" },
+              { force: true }
+            );
+          }
+
+          results.push({
+            orderId: o.id,
+            result: {
+              success: false,
+              provider: "TOPUPGH",
+              status: "FAILED",
+              error: "Order failed",
+            },
+          });
+          continue;
+        }
+
         await prisma.order.update({
           where: { id: o.id },
           data: {
@@ -851,7 +962,41 @@ async function dispatchTopUpGhOrdersGroup(
       const durationMs = Date.now() - startTime;
       const statusCode: number | undefined = typeof err?.status === "number" ? err.status : undefined;
       const definiteRejection = isTopUpGhDefiniteRejection(statusCode);
-      const baseErrMsg = sanitizeCustomerFacingText(err?.message || "TopUpGH batch dispatch failed") || "TopUpGH batch dispatch failed";
+      const rawResp = err?.rawResponse;
+
+      // Detect TopUpGH skipped/rejected items (e.g. "No valid items could be processed")
+      const rawSkipped = Array.isArray(rawResp?.skipped_items) ? rawResp.skipped_items : [];
+      const skippedPhones = new Set<string>();
+      for (const s of rawSkipped) {
+        const rawPhone = s?.phone || s?.item?._beneficiary_number || "";
+        const norm = normalizeGhanaPhoneNumber(String(rawPhone));
+        if (norm) skippedPhones.add(norm);
+      }
+
+      if (skippedPhones.size > 0) {
+        await prisma.blockedMtnNumber
+          .createMany({
+            data: Array.from(skippedPhones).map((num) => ({
+              number: num,
+              normalizedNumber: num,
+              status: "UNVERIFIED",
+              firstSeenAt: new Date(),
+              lastSeenAt: new Date(),
+              orderCount: 0,
+            })),
+            skipDuplicates: true,
+          })
+          .catch(() => {});
+      }
+
+      const rawMsg = String(err?.message || "TopUpGH batch dispatch failed");
+      const isNoValidItems =
+        skippedPhones.size > 0 || rawMsg.toLowerCase().includes("no valid items");
+
+      const baseErrMsg = isNoValidItems
+        ? "Order failed"
+        : sanitizeCustomerFacingText(rawMsg) || "Order failed";
+
       const errMsg = definiteRejection
         ? baseErrMsg
         : `Dispatch outcome uncertain (${baseErrMsg}). Locked to prevent double-sending — verify in TopUpGH before retrying.`;
@@ -859,6 +1004,10 @@ async function dispatchTopUpGhOrdersGroup(
       const checkRef = `TOPUPGH_CHECK:${Date.now()}`;
 
       for (const o of chunk) {
+        const normPhone = normalizeGhanaPhoneNumber(o.phoneNumber);
+        const shouldFailOrder =
+          isNoValidItems && (skippedPhones.size === 0 || skippedPhones.has(normPhone));
+
         await recordOrderApiLog({
           orderId: o.id,
           provider: "TOPUPGH",
@@ -866,10 +1015,10 @@ async function dispatchTopUpGhOrdersGroup(
           endpoint: `${config.topupgh.baseUrl || DEFAULT_TOPUPGH_BASE_URL}/orders/create`,
           method: "POST",
           requestPayload: { orders: payload },
-          responsePayload: err?.rawResponse || { error: errMsg },
+          responsePayload: rawResp || { error: rawMsg },
           statusCode: statusCode || 500,
           success: false,
-          errorMessage: errMsg,
+          errorMessage: rawMsg,
           durationMs,
         });
 
@@ -879,16 +1028,27 @@ async function dispatchTopUpGhOrdersGroup(
           where: { id: o.id, providerReference: lockRef },
           data: {
             providerReference: definiteRejection ? null : checkRef,
-            failureReason: errMsg,
+            failureReason: shouldFailOrder ? "Order failed" : errMsg,
           },
         });
+
+        if (shouldFailOrder && o.status === "PENDING") {
+          await changeOrderStatus(
+            o.id,
+            "FAILED",
+            "Order failed",
+            { id: "system", label: "TopUpGH Gateway" },
+            { force: true }
+          );
+        }
 
         results.push({
           orderId: o.id,
           result: {
             success: false,
             provider: "TOPUPGH",
-            error: errMsg,
+            status: shouldFailOrder ? "FAILED" : undefined,
+            error: shouldFailOrder ? "Order failed" : errMsg,
           },
         });
       }
@@ -968,31 +1128,30 @@ export async function dispatchOrdersBatch(orderIds: number[]): Promise<{
         });
       }
     } else {
-      let combined = [...topupghOrders];
-      if (combined.length < TOPUPGH_MIN_BATCH_SIZE) {
-        const seen = new Set(combined.map((o) => o.id));
-        const extraPending = await prisma.order.findMany({
-          where: {
-            status: "PENDING",
-            isSandbox: false,
-            providerReference: null,
-            id: { notIn: Array.from(seen) },
-          },
-          include: { dataPackage: true },
-          orderBy: { createdAt: "asc" },
-          take: 300,
-        });
-        for (const cand of extraPending) {
-          const p = await getProviderForNetwork(
-            cand.network,
-            cand.dataPackage?.name || cand.dataPackage?.description
-          );
-          if (p === "TOPUPGH") combined.push(cand);
-        }
+      // Combine with any other queued PENDING TopUpGH orders
+      const combined = [...topupghOrders];
+      const seen = new Set(combined.map((o) => o.id));
+      const extraPending = await prisma.order.findMany({
+        where: {
+          status: "PENDING",
+          isSandbox: false,
+          providerReference: null,
+          id: { notIn: Array.from(seen) },
+        },
+        include: { dataPackage: true },
+        orderBy: { createdAt: "asc" },
+        take: 300,
+      });
+      for (const cand of extraPending) {
+        const p = await getProviderForNetwork(
+          cand.network,
+          cand.dataPackage?.name || cand.dataPackage?.description
+        );
+        if (p === "TOPUPGH") combined.push(cand);
       }
 
-      if (combined.length < TOPUPGH_MIN_BATCH_SIZE) {
-        const queueMsg = `Queued for TopUpGH batch dispatch (minimum ${TOPUPGH_MIN_BATCH_SIZE} orders required; currently ${combined.length}/${TOPUPGH_MIN_BATCH_SIZE} pending).`;
+      if (!isTopUpGhBatchDue(combined, config.topupgh.dispatchDelayMinutes)) {
+        const queueMsg = formatTopUpGhTimerMessage(combined, config.topupgh.dispatchDelayMinutes);
         for (const o of topupghOrders) {
           await prisma.order.update({
             where: { id: o.id },
@@ -1004,7 +1163,9 @@ export async function dispatchOrdersBatch(orderIds: number[]): Promise<{
           });
         }
       } else {
-        const batchResults = await dispatchTopUpGhOrdersGroup(combined, config);
+        const batchResults = await dispatchTopUpGhOrdersGroup(combined, config, {
+          allowUnderMin: true,
+        });
         for (const br of batchResults) {
           results.push(br);
           if (br.result.success) dispatched += 1;
@@ -1042,6 +1203,72 @@ export async function dispatchOrdersBatch(orderIds: number[]): Promise<{
     skippedManual,
     results,
   };
+}
+
+/**
+ * Checks all queued PENDING TopUpGH orders and dispatches them in one bulk batch
+ * once the oldest queued order has waited at least `dispatchDelayMinutes`.
+ */
+export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): Promise<{
+  flushed: boolean;
+  count: number;
+  dispatched: number;
+  failed: number;
+  nextDispatchAt?: string | null;
+  message?: string;
+}> {
+  const config = await getProviderRoutingConfig();
+  if (!config.enabled || !isTopUpGhActive(config.topupgh)) {
+    return { flushed: false, count: 0, dispatched: 0, failed: 0, message: "TopUpGH routing is not active." };
+  }
+
+  const candidates = await prisma.order.findMany({
+    where: {
+      status: "PENDING",
+      isSandbox: false,
+      providerReference: null,
+    },
+    include: { dataPackage: true },
+    orderBy: { createdAt: "asc" },
+    take: 300,
+  });
+
+  const queued: typeof candidates = [];
+  for (const c of candidates) {
+    const p = await getProviderForNetwork(
+      c.network,
+      c.dataPackage?.name || c.dataPackage?.description
+    );
+    if (p === "TOPUPGH") queued.push(c);
+  }
+
+  if (queued.length === 0) {
+    return { flushed: false, count: 0, dispatched: 0, failed: 0, message: "No orders in TopUpGH queue." };
+  }
+
+  const delayMinutes = config.topupgh.dispatchDelayMinutes;
+  if (!options.force && !isTopUpGhBatchDue(queued, delayMinutes)) {
+    const oldestMs = getTopUpGhOldestOrderTime(queued);
+    const nextDispatchAt = new Date(oldestMs + delayMinutes * 60_000).toISOString();
+    return {
+      flushed: false,
+      count: queued.length,
+      dispatched: 0,
+      failed: 0,
+      nextDispatchAt,
+      message: formatTopUpGhTimerMessage(queued, delayMinutes),
+    };
+  }
+
+  const res = await dispatchTopUpGhOrdersGroup(queued, config, { allowUnderMin: true });
+  let dispatched = 0;
+  let failed = 0;
+  for (const r of res) {
+    if (r.result.success) dispatched += 1;
+    else failed += 1;
+  }
+
+  return { flushed: true, count: queued.length, dispatched, failed };
 }
 
 /**

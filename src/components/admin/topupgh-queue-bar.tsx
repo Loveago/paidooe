@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Layers, RefreshCw, Zap, ChevronDown, ChevronUp } from "lucide-react";
+import { Layers, RefreshCw, Clock, ChevronDown, ChevronUp, Zap } from "lucide-react";
 
 interface QueuedOrderItem {
   id: number;
@@ -14,14 +14,28 @@ interface QueuedOrderItem {
 interface QueueState {
   active: boolean;
   count: number;
-  minBatchSize: number;
+  dispatchDelayMinutes: number;
+  oldestOrderAt: string | null;
+  nextDispatchAt: string | null;
+  dueNow: boolean;
   orders: QueuedOrderItem[];
+}
+
+function formatCountdown(targetIso: string | null, nowMs: number): string {
+  if (!targetIso) return "—";
+  const diff = Math.max(0, Date.parse(targetIso) - nowMs);
+  if (diff <= 0) return "Due now";
+  const totalSec = Math.ceil(diff / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return mins > 0 ? `${mins}m ${String(secs).padStart(2, "0")}s` : `${secs}s`;
 }
 
 export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }) {
   const [queue, setQueue] = React.useState<QueueState | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
 
   const loadQueue = React.useCallback(async () => {
     setLoading(true);
@@ -44,10 +58,25 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
     return () => clearInterval(timer);
   }, [loadQueue, refreshToken]);
 
+  React.useEffect(() => {
+    if (!queue?.nextDispatchAt || queue.count === 0) return;
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [queue?.nextDispatchAt, queue?.count]);
+
   if (!queue?.active) return null;
 
-  const pct = Math.min(100, Math.round((queue.count / queue.minBatchSize) * 100));
-  const ready = queue.count >= queue.minBatchSize;
+  const ready = queue.dueNow;
+  const countdown = formatCountdown(queue.nextDispatchAt, nowMs);
+  const delayMins = queue.dispatchDelayMinutes ?? 5;
+
+  let pct = 0;
+  if (queue.count > 0 && delayMins > 0 && queue.oldestOrderAt) {
+    const elapsed = Math.max(0, nowMs - Date.parse(queue.oldestOrderAt));
+    pct = Math.min(100, Math.round((elapsed / (delayMins * 60_000)) * 100));
+  } else if (queue.count > 0 && ready) {
+    pct = 100;
+  }
 
   return (
     <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-white dark:bg-[#11141D] p-3.5 sm:p-4 shadow-xs space-y-2.5">
@@ -59,7 +88,7 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                GHConnect (TopUpGH) Auto-Queue
+                GHConnect (TopUpGH) Timer Queue
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono ${
@@ -68,16 +97,17 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
                     : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
                 }`}
               >
-                <Zap className="h-3 w-3" />
-                {queue.count} / {queue.minBatchSize} queued
+                {ready ? <Zap className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                {queue.count} queued
+                {queue.count > 0 && !ready ? ` • ${countdown}` : ready ? " • due now" : ""}
               </span>
             </div>
             <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
               {queue.count === 0
-                ? "No pending orders in the queue right now."
+                ? `No pending orders in queue (timer: ${delayMins} min, no minimum order count).`
                 : ready
-                  ? "Batch threshold reached — orders are ready to auto-dispatch to GHConnect."
-                  : `Waiting for ${queue.minBatchSize - queue.count} more order(s) — auto-sends to GHConnect when it reaches ${queue.minBatchSize}.`}
+                  ? "Timer reached — queued orders are ready to dispatch together to GHConnect."
+                  : `Auto-dispatches all ${queue.count} queued order(s) together in ${countdown} (${delayMins} min timer).`}
             </p>
           </div>
         </div>
@@ -105,7 +135,7 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
         </div>
       </div>
 
-      {/* Progress Bar */}
+      {/* Timer Progress Bar */}
       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
           className={`h-full rounded-full transition-all duration-300 ${
@@ -119,13 +149,13 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
       {expanded && queue.orders.length > 0 && (
         <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] divide-y divide-[#E2E8F0] dark:divide-[#252B3B] max-h-48 overflow-y-auto text-xs">
           {queue.orders.map((o) => (
-            <div key={o.id} className="flex items-center justify-between px-3 py-2 font-mono">
-              <div className="flex items-center gap-2">
-                <span className="text-[#64748B] dark:text-[#94A3B8]">#{o.id}</span>
-                <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">{o.phoneNumber}</span>
+            <div key={o.id} className="flex items-center justify-between px-3 py-2 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono font-bold text-[#0F172A] dark:text-[#F8FAFC]">#{o.id}</span>
+                <span className="font-mono text-[#475569] dark:text-[#94A3B8] truncate">{o.phoneNumber}</span>
               </div>
-              <span className="rounded bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                {o.network} · {o.gbAmount}GB
+              <span className="shrink-0 font-semibold text-indigo-600 dark:text-indigo-400">
+                {o.network} {o.gbAmount}GB
               </span>
             </div>
           ))}

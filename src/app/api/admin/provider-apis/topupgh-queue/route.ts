@@ -5,10 +5,9 @@ import {
   getProviderRoutingConfig,
   getProviderForNetwork,
   isTopUpGhActive,
+  flushDueTopUpGhOrders,
 } from "@/lib/provider-apis/router";
 import { handleRouteError } from "@/lib/api-helpers";
-
-const MIN_BATCH_SIZE = 5;
 
 export async function GET() {
   try {
@@ -16,12 +15,16 @@ export async function GET() {
     const config = await getProviderRoutingConfig();
     const routesUseTopUpGh = Object.values(config.networkRoutes).includes("TOPUPGH");
     const active = config.enabled && (isTopUpGhActive(config.topupgh) || routesUseTopUpGh);
+    const dispatchDelayMinutes = config.topupgh.dispatchDelayMinutes ?? 5;
 
     if (!active) {
       return NextResponse.json({
         active: false,
         count: 0,
-        minBatchSize: MIN_BATCH_SIZE,
+        dispatchDelayMinutes,
+        oldestOrderAt: null,
+        nextDispatchAt: null,
+        dueNow: false,
         orders: [],
       });
     }
@@ -61,12 +64,31 @@ export async function GET() {
       }
     }
 
+    const oldest = queued[0]?.createdAt ?? null;
+    const nextDispatchMs = oldest ? oldest.getTime() + dispatchDelayMinutes * 60_000 : null;
+    const dueNow =
+      queued.length > 0 &&
+      (dispatchDelayMinutes <= 0 || (nextDispatchMs !== null && Date.now() >= nextDispatchMs));
+
     return NextResponse.json({
       active: true,
       count: queued.length,
-      minBatchSize: MIN_BATCH_SIZE,
+      dispatchDelayMinutes,
+      oldestOrderAt: oldest ? oldest.toISOString() : null,
+      nextDispatchAt: nextDispatchMs ? new Date(nextDispatchMs).toISOString() : null,
+      dueNow,
       orders: queued.slice(0, 20),
     });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function POST() {
+  try {
+    await requireAdmin();
+    const result = await flushDueTopUpGhOrders();
+    return NextResponse.json(result);
   } catch (err) {
     return handleRouteError(err);
   }

@@ -6,6 +6,7 @@ export interface TopUpGhConfig {
   apiSecret: string;
   baseUrl: string;
   numberVerificationEnabled: boolean;
+  dispatchDelayMinutes: number;
 }
 
 export interface TskconnectConfig {

@@ -318,6 +318,11 @@ export class TopUpGhClient {
     total_amount: number;
     items_added: number;
     items_skipped: number;
+    skipped_items?: Array<{
+      phone?: string;
+      reason?: string;
+      item?: { _beneficiary_number?: string; network?: string; _data_size?: number };
+    }>;
     wallet_deducted: number;
     previous_balance: number;
     new_balance: number;
