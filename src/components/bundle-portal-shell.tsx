@@ -57,7 +57,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Statistics", icon: LayoutDashboard },
   { href: "/dashboard/buy-now", label: "Buy Bundle", icon: Zap },
   { href: "/dashboard/send", label: "Bulk Order", icon: ShoppingCart },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
@@ -75,7 +75,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const BOTTOM_NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Statistics", icon: LayoutDashboard },
   { href: "/dashboard/send", label: "Bulk", icon: ShoppingCart },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
   { href: "/dashboard/billing", label: "Wallet", icon: Wallet },
