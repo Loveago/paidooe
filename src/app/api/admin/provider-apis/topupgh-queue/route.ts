@@ -84,9 +84,15 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(req: Request) {
   try {
-    await requireAdmin();
+    const internalSecret = process.env.INTERNAL_CRON_SECRET;
+    const providedSecret = req.headers.get("x-internal-cron-secret");
+
+    if (!(internalSecret && providedSecret && providedSecret === internalSecret)) {
+      await requireAdmin();
+    }
+
     const result = await flushDueTopUpGhOrders();
     return NextResponse.json(result);
   } catch (err) {

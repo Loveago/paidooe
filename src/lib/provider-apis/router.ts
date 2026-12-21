@@ -1260,6 +1260,30 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
     };
   }
 
+  // Cooldown guard: if a recent automated TopUpGH submit failed (e.g. 429 or insufficient balance),
+  // wait 60s before retrying so the 12s background worker never hammers the provider API.
+  if (!options.force) {
+    const recentFailure = await prisma.orderApiLog.findFirst({
+      where: {
+        provider: "TOPUPGH",
+        action: "SUBMIT_ORDER",
+        success: false,
+        createdAt: { gte: new Date(Date.now() - 60_000) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { errorMessage: true, createdAt: true },
+    });
+    if (recentFailure) {
+      return {
+        flushed: false,
+        count: queued.length,
+        dispatched: 0,
+        failed: 0,
+        message: `Cooldown active after recent error: ${recentFailure.errorMessage || "dispatch failed"}`,
+      };
+    }
+  }
+
   const res = await dispatchTopUpGhOrdersGroup(queued, config, { allowUnderMin: true });
   let dispatched = 0;
   let failed = 0;

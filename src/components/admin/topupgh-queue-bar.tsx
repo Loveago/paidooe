@@ -34,8 +34,20 @@ function formatCountdown(targetIso: string | null, nowMs: number): string {
 export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }) {
   const [queue, setQueue] = React.useState<QueueState | null>(null);
   const [loading, setLoading] = React.useState(false);
+  const [flushing, setFlushing] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [nowMs, setNowMs] = React.useState(() => Date.now());
+
+  const flushNow = React.useCallback(async () => {
+    setFlushing(true);
+    try {
+      await fetch("/api/admin/provider-apis/topupgh-queue", { method: "POST" });
+    } catch {
+      // ignore
+    } finally {
+      setFlushing(false);
+    }
+  }, []);
 
   const loadQueue = React.useCallback(async () => {
     setLoading(true);
@@ -113,6 +125,20 @@ export function TopUpGhQueueBar({ refreshToken }: { refreshToken?: Date | null }
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {ready && queue.count > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                await flushNow();
+                await loadQueue();
+              }}
+              disabled={flushing}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              <span>{flushing ? "Sending..." : "Send Now"}</span>
+            </button>
+          )}
           {queue.orders.length > 0 && (
             <button
               type="button"
