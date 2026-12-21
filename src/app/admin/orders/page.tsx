@@ -8,6 +8,7 @@ import { ApiOrdersTable } from "@/components/admin/api-orders-table";
 import { StorefrontOrdersTable, type StorefrontOrderRow } from "@/components/admin/storefront-orders-table";
 import { BatchDetailSheet } from "@/components/admin/batch-detail-sheet";
 import { QuickExportPanel } from "@/components/admin/quick-export-panel";
+import { TopUpGhQueueBar } from "@/components/admin/topupgh-queue-bar";
 import { Pagination } from "@/components/ui/pagination";
 import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 import { Button } from "@/components/ui/button";
@@ -460,6 +461,8 @@ export default function AdminOrdersPage() {
           </div>
         }
       />
+
+      <TopUpGhQueueBar refreshToken={lastRefreshed} />
 
       <QuickExportPanel onChanged={load} />
 

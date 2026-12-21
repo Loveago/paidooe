@@ -276,7 +276,7 @@ export default function AdminMtnVerificationPage() {
   }, [activeTab, fetchRequests, fetchAccepted, fetchBatches, fetchBlocked]);
 
   const setTab = (tab: string) => {
-    router.push(`/admin/mtn-verification?tab=${tab}`);
+    router.replace(`/admin/mtn-verification?tab=${tab}`, { scroll: false });
   };
 
   // Selection helpers
@@ -487,7 +487,7 @@ export default function AdminMtnVerificationPage() {
       setSelectedBlockedIds(new Set());
       fetchBlocked();
       fetchStats();
-      router.push("/admin/mtn-verification?tab=batches");
+      router.replace("/admin/mtn-verification?tab=batches", { scroll: false });
     } catch (err: any) {
       toast(err.message ?? "Error", "error");
     }
@@ -706,18 +706,18 @@ export default function AdminMtnVerificationPage() {
 
       {/* Main Tabs */}
       <div className="space-y-4">
-        <div className="flex border-b border-slate-200 dark:border-slate-800">
+        <div className="flex overflow-x-auto border-b border-slate-200 dark:border-slate-800 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => setTab("requests")}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 border-b-2 px-3.5 sm:px-4 py-2.5 text-xs font-semibold transition cursor-pointer ${
               activeTab === "requests"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
-            <Clock className="h-4 w-4" />
-            Verification Requests
+            <Clock className="h-4 w-4 shrink-0" />
+            <span>Verification Requests</span>
             {stats.pending > 0 && (
               <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                 {stats.pending}
@@ -728,14 +728,14 @@ export default function AdminMtnVerificationPage() {
           <button
             type="button"
             onClick={() => setTab("accepted")}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 border-b-2 px-3.5 sm:px-4 py-2.5 text-xs font-semibold transition cursor-pointer ${
               activeTab === "accepted"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
-            <CheckCircle2 className="h-4 w-4" />
-            Accepted Numbers
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>Accepted Numbers</span>
             <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               {stats.accepted}
             </span>
@@ -744,27 +744,27 @@ export default function AdminMtnVerificationPage() {
           <button
             type="button"
             onClick={() => setTab("batches")}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 border-b-2 px-3.5 sm:px-4 py-2.5 text-xs font-semibold transition cursor-pointer ${
               activeTab === "batches"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
-            <Layers className="h-4 w-4" />
-            Verification Batches
+            <Layers className="h-4 w-4 shrink-0" />
+            <span>Verification Batches</span>
           </button>
 
           <button
             type="button"
             onClick={() => setTab("blocked")}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 border-b-2 px-3.5 sm:px-4 py-2.5 text-xs font-semibold transition cursor-pointer ${
               activeTab === "blocked"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"
             }`}
           >
-            <Ban className="h-4 w-4" />
-            Blocked / Unverified
+            <Ban className="h-4 w-4 shrink-0" />
+            <span>Blocked / Unverified</span>
             {stats.blocked > 0 && (
               <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 {stats.blocked}
