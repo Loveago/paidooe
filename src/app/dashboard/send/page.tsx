@@ -771,54 +771,6 @@ export default function SendOrderPage() {
         </div>
       )}
 
-      {/* Hero Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white/90 p-5 sm:p-6 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#0b1322]/90">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-600/25 dark:border-indigo-500/30 bg-indigo-600/10 dark:bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400 animate-pulse" />
-                Single-Order Dispatch Engine v2.0
-              </span>
-              <span className="text-[10px] font-bold text-slate-400">· Zero Switch Delays</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              Bulk Order Gateway
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-              Automated high-throughput data distribution terminal. Paste large recipient rosters or import Excel worksheets for instant parallel switch dispatch.
-            </p>
-          </div>
-
-          {/* Quick Metrics Bar */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs dark:border-white/5 dark:bg-white/[0.04]">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                <Radio className="h-3.5 w-3.5 animate-pulse" />
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-slate-400">Gateway Status</p>
-                <p className="font-bold text-slate-800 dark:text-slate-200">Online &amp; Active</p>
-              </div>
-            </div>
-
-            {userBalance !== null && (
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs dark:border-white/5 dark:bg-white/[0.04]">
-                <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <Wallet className="h-3.5 w-3.5" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Wallet Balance</p>
-                  <p className="font-black text-slate-900 dark:text-white tabular-nums">
-                    {formatGHS(userBalance)}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Main Terminal Grid: Order Intake Station & Dispatch Console */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Order Input & Active Queue List */}
