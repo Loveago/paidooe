@@ -34,8 +34,7 @@ export async function POST(request: NextRequest) {
     // Prefer detected network for ported accuracy, falling back to selected network
     const detected = getNetworkFromGhanaPhone(normalized);
     const network =
-      input.network?.trim() ||
-      (detected && detected !== "UNKNOWN" ? detected : "MTN");
+      input.network?.trim() || detected || "MTN";
 
     try {
       const resolved = await resolveMobileMoneyAccount(normalized, network);
@@ -47,7 +46,7 @@ export async function POST(request: NextRequest) {
       });
     } catch (err: any) {
       // If selected network fails and prefix implies a different carrier, retry once with detected network
-      if (detected && detected !== "UNKNOWN" && detected !== network.toUpperCase()) {
+      if (detected && detected !== network.toUpperCase()) {
         try {
           const fallbackResolved = await resolveMobileMoneyAccount(normalized, detected);
           return NextResponse.json({
