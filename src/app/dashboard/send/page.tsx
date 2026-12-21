@@ -406,6 +406,9 @@ export default function SendOrderPage() {
 
   const [copiedUnverified, setCopiedUnverified] = React.useState(false);
   const [copiedBlocked, setCopiedBlocked] = React.useState(false);
+  const [taggedLines, setTaggedLines] = React.useState<
+    Array<{ id: string; phoneNumber: string; gbAmount: string; status: "blocked" | "unverified" | "verified" }>
+  >([]);
 
   const copyLineItems = async (
     items: Array<{ phoneNumber: string; gbAmount: number | string }>,
@@ -444,14 +447,50 @@ export default function SendOrderPage() {
     }
   };
 
-  const editBlockedNumbers = (blockedLines: Line[]) => {
-    const text = blockedLines
-      .map((item) => `${item.phoneNumber} ${item.gbAmount}`.trim())
-      .join("\n");
+  const syncTaggedLinesToText = (
+    items: Array<{ phoneNumber: string; gbAmount: string }>
+  ) => {
+    setBulkText(
+      items
+        .map((item) => `${item.phoneNumber.trim()} ${item.gbAmount.trim()}`.trim())
+        .filter(Boolean)
+        .join("\n")
+    );
+  };
+
+  const editBlockedNumbers = () => {
+    if (!pendingUnverified) return;
+    const unverifiedSet = new Set(pendingUnverified.unverifiedNumbers);
+    const maxGb = pendingUnverified.allowUnverifiedMaxGb || 5;
+
+    const blocked: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "blocked" }> = [];
+    const unverified: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "unverified" }> = [];
+    const verified: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "verified" }> = [];
+
+    pendingUnverified.toAdd.forEach((item, idx) => {
+      const id = `${item.phoneNumber}-${idx}-${Date.now()}`;
+      const isUnverified = unverifiedSet.has(item.phoneNumber);
+      const isBlocked =
+        isUnverified && (!pendingUnverified.allowUnverifiedSmallGb || item.gbAmount > maxGb);
+
+      if (isBlocked) {
+        blocked.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "blocked" });
+      } else if (isUnverified) {
+        unverified.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "unverified" });
+      } else {
+        verified.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "verified" });
+      }
+    });
+
+    const sorted = [...blocked, ...unverified, ...verified];
+    setTaggedLines(sorted);
+    syncTaggedLinesToText(sorted);
     setPendingUnverified(null);
     setTab("paste");
-    setBulkText(text);
-    toast(`Loaded ${blockedLines.length} blocked number(s) into Paste Text for editing`, "info");
+    toast(
+      `Sorted: ${blocked.length} blocked (top), ${unverified.length} unverified, ${verified.length} verified`,
+      "info"
+    );
   };
 
   const removeBlockedAndProceed = (allowedLines: Line[], blockedCount: number) => {
@@ -1027,6 +1066,101 @@ export default function SendOrderPage() {
               ) : (
                 /* Multi-line Paste Terminal */
                 <div className="space-y-3.5">
+                  {taggedLines.length > 0 && (
+                    <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-slate-50/70 dark:bg-[#090B10] overflow-hidden">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D]">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                          <span className="text-rose-600 dark:text-rose-400">
+                            {taggedLines.filter((l) => l.status === "blocked").length} Blocked
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="text-amber-600 dark:text-amber-400">
+                            {taggedLines.filter((l) => l.status === "unverified").length} Unverified
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            {taggedLines.filter((l) => l.status === "verified").length} Verified
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTaggedLines([])}
+                          className="text-[11px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                        >
+                          Switch to Plain Text
+                        </button>
+                      </div>
+
+                      <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0]/70 dark:divide-[#252B3B]/70 font-mono text-xs">
+                        {taggedLines.map((row) => {
+                          const textColor =
+                            row.status === "blocked"
+                              ? "text-rose-600 dark:text-rose-400"
+                              : row.status === "unverified"
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-emerald-600 dark:text-emerald-400";
+                          return (
+                            <div
+                              key={row.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2"
+                            >
+                              <div className={`flex flex-1 flex-wrap items-center gap-1.5 min-w-0 font-semibold ${textColor}`}>
+                                <input
+                                  type="tel"
+                                  value={row.phoneNumber}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setTaggedLines((prev) => {
+                                      const next = prev.map((r) =>
+                                        r.id === row.id ? { ...r, phoneNumber: val } : r
+                                      );
+                                      syncTaggedLinesToText(next);
+                                      return next;
+                                    });
+                                  }}
+                                  className="w-28 bg-transparent border-b border-transparent focus:border-current outline-none"
+                                />
+                                <span>-</span>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={row.gbAmount}
+                                  onChange={(e) => {
+                                    const val = e.target.value.replace(/[^\d.]/g, "");
+                                    setTaggedLines((prev) => {
+                                      const next = prev.map((r) =>
+                                        r.id === row.id ? { ...r, gbAmount: val } : r
+                                      );
+                                      syncTaggedLinesToText(next);
+                                      return next;
+                                    });
+                                  }}
+                                  className="w-10 text-center bg-transparent border-b border-transparent focus:border-current outline-none"
+                                />
+                                <span>- {row.status}</span>
+                              </div>
+                              <button
+                                type="button"
+                                aria-label="Remove line"
+                                onClick={() => {
+                                  setTaggedLines((prev) => {
+                                    const next = prev.filter((r) => r.id !== row.id);
+                                    syncTaggedLinesToText(next);
+                                    return next;
+                                  });
+                                }}
+                                className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {taggedLines.length === 0 && (
                   <div className="relative">
                     <textarea
                       rows={7}
@@ -1060,6 +1194,7 @@ export default function SendOrderPage() {
                       </span>
                     )}
                   </div>
+                  )}
 
                   {/* Text Toolbar Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -1432,7 +1567,7 @@ export default function SendOrderPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => editBlockedNumbers(blockedLines)}
+                    onClick={editBlockedNumbers}
                     className="gap-1.5 border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300 dark:hover:bg-indigo-500/10 cursor-pointer"
                   >
                     <span>Edit Blocked ({blockedLines.length})</span>
