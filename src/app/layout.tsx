@@ -54,9 +54,9 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${dmSans.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} scroll-smooth overflow-x-hidden`}
+      className={`${dmSans.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} scroll-smooth overflow-x-clip`}
     >
-      <body className="min-h-screen overflow-x-hidden font-sans antialiased">
+      <body className="min-h-screen overflow-x-clip font-sans antialiased">
         <NavigationProgress />
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
