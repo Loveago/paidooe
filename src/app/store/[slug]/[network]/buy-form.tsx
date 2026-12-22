@@ -531,10 +531,12 @@ export function NetworkBuyForm({
                   <span>Bundle Value</span>
                   <span className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">₵{selected.price.toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between text-[#475569] dark:text-[#94A3B8]">
-                  <span>MoMo Gateway Clearance ({feePercent}%)</span>
-                  <span className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">₵{fee.toFixed(2)}</span>
-                </div>
+                {feePercent > 0 && (
+                  <div className="flex justify-between text-[#475569] dark:text-[#94A3B8]">
+                    <span>MoMo Gateway Clearance ({feePercent}%)</span>
+                    <span className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">₵{fee.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-bold text-[#0F172A] dark:text-[#F8FAFC] pt-1.5 border-t border-[#E2E8F0] dark:border-[#252B3B] text-sm">
                   <span className="uppercase text-[11px] text-[#475569] dark:text-[#94A3B8]">Total Settlement Due</span>
                   <span className="text-[#4F46E5] dark:text-[#60A5FA] tabular-nums text-base">₵{total.toFixed(2)}</span>

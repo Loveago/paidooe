@@ -57,7 +57,7 @@ export async function getPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
 
   return {
     activeGateway,
-    feePercent,
+    feePercent: activeGateway === "moolre" ? 0 : feePercent,
     paystackEnabled: paystackEnabledRaw !== "false",
     topupEnabled: topupEnabledRaw !== "false",
     ordersEnabled: ordersEnabledRaw !== "false",

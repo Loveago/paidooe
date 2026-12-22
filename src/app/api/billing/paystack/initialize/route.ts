@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       return apiError(400, `Maximum top-up is GHS ${maxAmount.toFixed(2)}`);
     }
 
-    const feePercent = await getPaystackFeePercentAsync();
+    const feePercent = availability.gateway === "moolre" ? 0 : await getPaystackFeePercentAsync();
     const depositAmount = Math.round(input.amount * 100) / 100;
     const feeCalculation = calculatePaystackFee(depositAmount, feePercent);
     const chargedAmount = feeCalculation.totalGhs;
@@ -62,7 +62,10 @@ export async function POST(request: NextRequest) {
         amount: depositAmount,
         status: "PENDING",
         reference,
-        note: `${gatewayLabel} top-up (Deposit: GHS ${depositAmount.toFixed(2)} + ${feePercent}% fee: GHS ${feeAmount.toFixed(2)} = GHS ${chargedAmount.toFixed(2)})`,
+        note:
+          feePercent > 0
+            ? `${gatewayLabel} top-up (Deposit: GHS ${depositAmount.toFixed(2)} + ${feePercent}% fee: GHS ${feeAmount.toFixed(2)} = GHS ${chargedAmount.toFixed(2)})`
+            : `${gatewayLabel} top-up (GHS ${depositAmount.toFixed(2)})`,
       },
     });
 

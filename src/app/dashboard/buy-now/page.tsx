@@ -712,10 +712,12 @@ export default function BuyNowPage() {
                     <span>Subtotal</span>
                     <span className="font-mono">{formatGHS(cartTotal)}</span>
                   </div>
-                  <div className="flex items-center justify-between text-[#475569] dark:text-[#94A3B8]">
-                    <span>{gatewayName} fee ({paymentConfig.feePercent}%)</span>
-                    <span className="font-mono">{formatGHS(cartFeeAmount)}</span>
-                  </div>
+                  {paymentConfig.feePercent > 0 && (
+                    <div className="flex items-center justify-between text-[#475569] dark:text-[#94A3B8]">
+                      <span>{gatewayName} fee ({paymentConfig.feePercent}%)</span>
+                      <span className="font-mono">{formatGHS(cartFeeAmount)}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#E2E8F0] dark:border-[#252B3B] text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                     <span>Total Payable</span>
                     <span className="font-mono">{formatGHS(cartPayableTotal)}</span>

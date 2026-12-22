@@ -327,10 +327,12 @@ export default function BillingPage() {
                 <span>Wallet Credit Amount:</span>
                 <span className="font-bold text-slate-900 dark:text-white">₵{numAmount.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-slate-500 dark:text-slate-400 text-[11px]">
-                <span>Gateway MoMo Processing ({feePercent}%):</span>
-                <span>₵{fee.toFixed(2)}</span>
-              </div>
+              {feePercent > 0 && (
+                <div className="flex justify-between text-slate-500 dark:text-slate-400 text-[11px]">
+                  <span>Gateway MoMo Processing ({feePercent}%):</span>
+                  <span>₵{fee.toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between font-bold text-slate-900 dark:text-white pt-1 border-t border-slate-200 dark:border-white/5">
                 <span>Total Due on {gatewayName}:</span>
                 <span className="text-indigo-700 dark:text-indigo-400">₵{totalDue.toFixed(2)}</span>

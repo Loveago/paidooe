@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     }
 
     totalGhs = Math.round(totalGhs * 100) / 100;
-    const feePercent = await getPaystackFeePercentAsync();
+    const feePercent = availability.gateway === "moolre" ? 0 : await getPaystackFeePercentAsync();
     const feeCalc = calculatePaystackFee(totalGhs, feePercent);
     const amountPesewas = feeCalc.totalPesewas;
     const reference = `BUY-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;

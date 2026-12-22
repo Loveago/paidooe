@@ -127,7 +127,7 @@ export async function POST(
       },
     });
 
-    const feePercent = await getPaystackFeePercentAsync();
+    const feePercent = paymentAvailability.gateway === "moolre" ? 0 : await getPaystackFeePercentAsync();
     const feePesewas = Math.round(sellingPrice * (feePercent / 100));
     const totalPesewas = sellingPrice + feePesewas;
 

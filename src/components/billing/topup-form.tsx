@@ -60,7 +60,7 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
           <p className="text-xs font-bold text-emerald-950 dark:text-emerald-200 uppercase tracking-wider">{gatewayName} Instant Checkout</p>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-          Deposit via MTN MoMo, Telecel Cash, AT Money or debit/credit card with automatic wallet settlement. ({feePercent}% gateway fee).
+          Deposit via MTN MoMo, Telecel Cash, AT Money or debit/credit card with automatic wallet settlement.{feePercent > 0 ? ` (${feePercent}% gateway fee).` : " (No gateway fee)."}
         </p>
       </div>
 
@@ -107,10 +107,12 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
             <span>Credited to Wallet:</span>
             <span className="font-mono font-bold text-slate-900 dark:text-white">GHS {numAmount.toFixed(2)}</span>
           </div>
-          <div className="flex justify-between text-slate-600 dark:text-slate-400">
-            <span>{gatewayName} Fee ({feePercent}%):</span>
-            <span className="font-mono font-medium text-amber-600 dark:text-amber-400">+GHS {fee.toFixed(2)}</span>
-          </div>
+          {feePercent > 0 && (
+            <div className="flex justify-between text-slate-600 dark:text-slate-400">
+              <span>{gatewayName} Fee ({feePercent}%):</span>
+              <span className="font-mono font-medium text-amber-600 dark:text-amber-400">+GHS {fee.toFixed(2)}</span>
+            </div>
+          )}
           <div className="border-t border-slate-200/80 pt-2 flex justify-between font-bold text-slate-900 dark:text-white dark:border-white/10">
             <span>Total Payable:</span>
             <span className="font-mono text-sm text-emerald-600 dark:text-emerald-400">GHS {total.toFixed(2)}</span>
