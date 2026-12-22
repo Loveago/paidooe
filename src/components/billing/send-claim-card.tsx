@@ -145,7 +145,7 @@ export function SendClaimCard({ onSuccess }: { onSuccess: () => void }) {
               </span>
             </div>
             <h3 className="mt-1 text-lg font-black text-slate-900 dark:text-white tracking-tight">Manual Send &amp; Instant Claim</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="mt-1 whitespace-pre-line text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {settings?.instructions ||
                 "Transfer funds directly to the designated Mobile Money wallet below, then submit your SMS Transaction ID for automated clearing."}
             </p>
