@@ -5,7 +5,7 @@ import { apiError, getRequestOrigin, handleRouteError } from "@/lib/api-helpers"
 import { afaRegistrationSchema } from "@/lib/validation";
 import { getAfaSettings } from "@/lib/afa";
 import { getEnabledStorefrontBySlug } from "@/lib/storefront";
-import { initializeTransaction, isPaystackConfigured } from "@/lib/paystack";
+import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
 
 export async function POST(
   request: NextRequest,
@@ -30,8 +30,9 @@ export async function POST(
     if (!storefront.afaEnabled) {
       return apiError(400, "AFA Registration is not enabled on this storefront.");
     }
-    if (!(await isPaystackConfigured())) {
-      return apiError(503, "Online payment is not available right now.");
+    const paymentAvailability = await checkPaymentAvailability("afa");
+    if (!paymentAvailability.allowed) {
+      return apiError(503, paymentAvailability.reason || "Online payment is not available right now.");
     }
 
     const feePesewas =
@@ -45,21 +46,23 @@ export async function POST(
     const callbackUrl = `${origin}/api/store/paystack/callback`;
     const email = `afa-${input.phone}@toppify.com`;
 
-    const paystack = await initializeTransaction({
+    const paystack = await initializeGatewayPayment({
       email,
       amountPesewas: feePesewas,
       reference,
       callbackUrl,
+      webhookUrl: `${origin}/api/webhooks/moolre`,
       metadata: {
         kind: "storefront_afa",
         storefrontId: storefront.id,
         slug: storefront.slug,
         phone: input.phone,
       },
+      gatewayOverride: paymentAvailability.gateway,
     });
 
     if (!paystack?.authorization_url) {
-      return apiError(502, "Failed to initialize Paystack checkout.");
+      return apiError(502, "Failed to initialize payment checkout.");
     }
 
     await prisma.afaRegistration.create({
@@ -72,7 +75,7 @@ export async function POST(
         location: input.location,
         feePesewas,
         commissionPesewas,
-        paymentMethod: "PAYSTACK",
+        paymentMethod: paymentAvailability.gateway === "moolre" ? "MOOLRE" : "PAYSTACK",
         paymentReference: reference,
         paymentStatus: "PENDING",
         status: "PENDING",

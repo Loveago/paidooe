@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
-import { verifyTransaction } from "@/lib/paystack";
+import { verifyGatewayTransaction } from "@/lib/payment-gateway";
 import { dispatchOrdersBatch, shouldAutoDispatch, getProviderRoutingConfig } from "@/lib/provider-apis/router";
 
 interface StoredCartItem {
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const tx = await verifyTransaction(reference);
+    const tx = await verifyGatewayTransaction(reference);
     if (tx.status !== "success") {
       return apiError(400, `Payment not completed (status: ${tx.status}).`);
     }

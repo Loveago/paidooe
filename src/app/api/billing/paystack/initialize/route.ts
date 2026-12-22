@@ -6,11 +6,14 @@ import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError, getRequestOrigin } from "@/lib/api-helpers";
 import { paystackTopupSchema } from "@/lib/validation";
 import {
-  isPaystackConfigured,
-  initializeTransaction,
   calculatePaystackFee,
+  getPaystackFeePercentAsync,
   PAYSTACK_MIN_AMOUNT,
 } from "@/lib/paystack";
+import {
+  checkPaymentAvailability,
+  initializeGatewayPayment,
+} from "@/lib/payment-gateway";
 import { getSetting } from "@/lib/orders";
 
 /**
@@ -23,13 +26,9 @@ export async function POST(request: NextRequest) {
     const user = await requireUser();
     const input = paystackTopupSchema.parse(await request.json());
 
-    const paystackEnabled = await getSetting("paystack_topup_enabled", "true");
-    if (paystackEnabled === "false") {
-      return apiError(503, "Paystack top-ups are currently disabled.");
-    }
-
-    if (!(await isPaystackConfigured())) {
-      return apiError(503, "Paystack is not configured yet. Please use the MoMo top-up method.");
+    const availability = await checkPaymentAvailability("topup");
+    if (!availability.allowed) {
+      return apiError(503, availability.reason || "Online top-ups are currently disabled.");
     }
 
     const minSetting = await getSetting("paystack_min_topup", "");
@@ -44,11 +43,13 @@ export async function POST(request: NextRequest) {
       return apiError(400, `Maximum top-up is GHS ${maxAmount.toFixed(2)}`);
     }
 
+    const feePercent = await getPaystackFeePercentAsync();
     const depositAmount = Math.round(input.amount * 100) / 100;
-    const feeCalculation = calculatePaystackFee(depositAmount);
+    const feeCalculation = calculatePaystackFee(depositAmount, feePercent);
     const chargedAmount = feeCalculation.totalGhs;
     const feeAmount = feeCalculation.feeGhs;
     const totalPesewas = feeCalculation.totalPesewas;
+    const gatewayLabel = availability.gateway === "moolre" ? "Moolre" : "Paystack";
 
     const reference = `PSK-${Date.now().toString(36).toUpperCase()}-${randomBytes(4)
       .toString("hex")
@@ -61,24 +62,27 @@ export async function POST(request: NextRequest) {
         amount: depositAmount,
         status: "PENDING",
         reference,
-        note: `Paystack top-up (Deposit: GHS ${depositAmount.toFixed(2)} + 2% fee: GHS ${feeAmount.toFixed(2)} = GHS ${chargedAmount.toFixed(2)})`,
+        note: `${gatewayLabel} top-up (Deposit: GHS ${depositAmount.toFixed(2)} + ${feePercent}% fee: GHS ${feeAmount.toFixed(2)} = GHS ${chargedAmount.toFixed(2)})`,
       },
     });
 
     try {
       const origin = getRequestOrigin(request);
-      const authorization = await initializeTransaction({
+      const authorization = await initializeGatewayPayment({
         email: user.email,
         amountPesewas: totalPesewas,
         reference,
         callbackUrl: `${origin}/api/billing/paystack/callback`,
+        webhookUrl: `${origin}/api/webhooks/moolre`,
         metadata: {
           walletTransactionId: tx.id,
           userId: user.id,
           depositAmount,
+          feePercent,
           feeAmount,
           chargedAmount,
         },
+        gatewayOverride: availability.gateway,
       });
 
       await recordAudit({

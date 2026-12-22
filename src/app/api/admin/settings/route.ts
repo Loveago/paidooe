@@ -39,6 +39,14 @@ export async function PATCH(request: NextRequest) {
         ? "********"
         : `${auditSafeInput.paystack_secret_key.slice(0, 4)}...${auditSafeInput.paystack_secret_key.slice(-4)}`;
     }
+    for (const secretKey of ["moolre_public_key", "moolre_private_key", "moolre_webhook_secret"]) {
+      const val = auditSafeInput[secretKey];
+      if (typeof val === "string" && val) {
+        auditSafeInput[secretKey] = val.length <= 8
+          ? "********"
+          : `${val.slice(0, 4)}...${val.slice(-4)}`;
+      }
+    }
     if (typeof auditSafeInput.brevo_api_key === "string" && auditSafeInput.brevo_api_key) {
       auditSafeInput.brevo_api_key = auditSafeInput.brevo_api_key.length <= 8
         ? "********"

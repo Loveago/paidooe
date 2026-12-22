@@ -11,6 +11,18 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
   const { toast } = useToast();
   const [amount, setAmount] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+  const [feePercent, setFeePercent] = React.useState(2);
+  const [gatewayName, setGatewayName] = React.useState("Paystack");
+
+  React.useEffect(() => {
+    fetch("/api/payments/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d?.feePercent === "number") setFeePercent(d.feePercent);
+        if (d?.activeGateway === "moolre") setGatewayName("Moolre");
+      })
+      .catch(() => {});
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +47,7 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
   };
 
   const numAmount = Number(amount) || 0;
-  const fee = numAmount > 0 ? Math.round(numAmount * 0.02 * 100) / 100 : 0;
+  const fee = numAmount > 0 ? Math.round(numAmount * (feePercent / 100) * 100) / 100 : 0;
   const total = numAmount > 0 ? Math.round((numAmount + fee) * 100) / 100 : 0;
 
   const quickPresets = [20, 50, 100, 200, 500];
@@ -45,10 +57,10 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
       <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 text-left transition dark:border-emerald-500/20 dark:bg-emerald-500/[0.08]">
         <div className="flex items-center gap-2">
           <CreditCard className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          <p className="text-xs font-bold text-emerald-950 dark:text-emerald-200 uppercase tracking-wider">Paystack Instant Checkout</p>
+          <p className="text-xs font-bold text-emerald-950 dark:text-emerald-200 uppercase tracking-wider">{gatewayName} Instant Checkout</p>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-          Deposit via MTN MoMo, Telecel Cash, AT Money or debit/credit card with automatic wallet settlement. (2% gateway fee).
+          Deposit via MTN MoMo, Telecel Cash, AT Money or debit/credit card with automatic wallet settlement. ({feePercent}% gateway fee).
         </p>
       </div>
 
@@ -96,7 +108,7 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
             <span className="font-mono font-bold text-slate-900 dark:text-white">GHS {numAmount.toFixed(2)}</span>
           </div>
           <div className="flex justify-between text-slate-600 dark:text-slate-400">
-            <span>Paystack Fee (2%):</span>
+            <span>{gatewayName} Fee ({feePercent}%):</span>
             <span className="font-mono font-medium text-amber-600 dark:text-amber-400">+GHS {fee.toFixed(2)}</span>
           </div>
           <div className="border-t border-slate-200/80 pt-2 flex justify-between font-bold text-slate-900 dark:text-white dark:border-white/10">
@@ -112,7 +124,7 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
         disabled={submitting || numAmount <= 0}
       >
         {submitting && <Spinner className="mr-2 h-4 w-4" />}
-        {numAmount > 0 ? `Pay GHS ${total.toFixed(2)} with Paystack` : "Pay with Paystack"}
+        {numAmount > 0 ? `Pay GHS ${total.toFixed(2)} with ${gatewayName}` : `Pay with ${gatewayName}`}
       </Button>
       <p className="text-center text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
         Protected with 256-bit SSL encryption. Instant automated wallet crediting.

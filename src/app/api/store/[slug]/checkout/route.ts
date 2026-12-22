@@ -11,7 +11,8 @@ import {
   storefrontOrderCode,
   generateStorefrontOrderCode,
 } from "@/lib/storefront";
-import { isPaystackConfigured, initializeTransaction } from "@/lib/paystack";
+import { getPaystackFeePercentAsync } from "@/lib/paystack";
+import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
 import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { resolveUserWholesalePrice, getOrderAvailabilityStatus } from "@/lib/orders";
 
@@ -48,8 +49,9 @@ export async function POST(
     if (!storefront.isActive) {
       return apiError(400, "This store is temporarily paused by the owner and not accepting orders at this time.");
     }
-    if (!(await isPaystackConfigured())) {
-      return apiError(503, "Online payment is not available right now.");
+    const paymentAvailability = await checkPaymentAvailability("storefront");
+    if (!paymentAvailability.allowed) {
+      return apiError(503, paymentAvailability.reason || "Online payment is not available right now.");
     }
 
     // Check if recipient number currently has an active in-flight order (§15).
@@ -125,17 +127,19 @@ export async function POST(
       },
     });
 
-    const feePesewas = Math.round(sellingPrice * 0.02);
+    const feePercent = await getPaystackFeePercentAsync();
+    const feePesewas = Math.round(sellingPrice * (feePercent / 100));
     const totalPesewas = sellingPrice + feePesewas;
 
     try {
       const origin = getRequestOrigin(request);
 
-      const authorization = await initializeTransaction({
+      const authorization = await initializeGatewayPayment({
         email: resolvedCustomerEmail,
         amountPesewas: totalPesewas,
         reference: paymentReference,
         callbackUrl: `${origin}/api/store/paystack/callback`,
+        webhookUrl: `${origin}/api/webhooks/moolre`,
         metadata: {
           storefrontOrderId: row.id,
           slug,
@@ -143,9 +147,11 @@ export async function POST(
           customerEmail: input.customerEmail,
           customerPhone: input.customerPhone,
           sellingPrice,
+          feePercent,
           feePesewas,
           totalPesewas,
         },
+        gatewayOverride: paymentAvailability.gateway,
       });
       return NextResponse.json({
         reference: paymentReference,

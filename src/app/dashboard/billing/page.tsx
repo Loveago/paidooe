@@ -68,6 +68,18 @@ export default function BillingPage() {
   // Quick reload state
   const [amount, setAmount] = React.useState("50");
   const [submittingTopup, setSubmittingTopup] = React.useState(false);
+  const [feePercent, setFeePercent] = React.useState(2);
+  const [gatewayName, setGatewayName] = React.useState("Paystack");
+
+  React.useEffect(() => {
+    fetch("/api/payments/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d?.feePercent === "number") setFeePercent(d.feePercent);
+        if (d?.activeGateway === "moolre") setGatewayName("Moolre");
+      })
+      .catch(() => {});
+  }, []);
 
   const load = React.useCallback(async () => {
     const res = await fetch("/api/billing?pageSize=25");
@@ -165,7 +177,7 @@ export default function BillingPage() {
   };
 
   const numAmount = Number(amount) || 0;
-  const fee = numAmount > 0 ? Math.round(numAmount * 0.02 * 100) / 100 : 0;
+  const fee = numAmount > 0 ? Math.round(numAmount * (feePercent / 100) * 100) / 100 : 0;
   const totalDue = numAmount > 0 ? Math.round((numAmount + fee) * 100) / 100 : 0;
 
   return (
@@ -316,11 +328,11 @@ export default function BillingPage() {
                 <span className="font-bold text-slate-900 dark:text-white">₵{numAmount.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-slate-500 dark:text-slate-400 text-[11px]">
-                <span>Gateway MoMo Processing (2%):</span>
+                <span>Gateway MoMo Processing ({feePercent}%):</span>
                 <span>₵{fee.toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-bold text-slate-900 dark:text-white pt-1 border-t border-slate-200 dark:border-white/5">
-                <span>Total Due on Paystack:</span>
+                <span>Total Due on {gatewayName}:</span>
                 <span className="text-indigo-700 dark:text-indigo-400">₵{totalDue.toFixed(2)}</span>
               </div>
             </div>

@@ -12,22 +12,45 @@ const PAYSTACK_BASE = "https://api.paystack.co";
 export const PAYSTACK_CURRENCY = "GHS";
 export const PAYSTACK_MIN_AMOUNT = 1; // GHS
 export const PAYSTACK_MAX_AMOUNT = 5000; // GHS
-export const PAYSTACK_FEE_PERCENT = 0.02; // 2% gateway processing fee
+export const PAYSTACK_FEE_PERCENT = 0.02; // default 2% gateway processing fee
 
 /**
- * Calculates the 2% Paystack processing fee and total payable.
+ * Reads the configurable Paystack processing fee percentage from SystemSetting
+ * (e.g. "2" => 2, "2.5" => 2.5, "5" => 5). Defaults to 2%.
  */
-export function calculatePaystackFee(amountGhs: number): {
+export async function getPaystackFeePercentAsync(): Promise<number> {
+  const raw = (await getSetting("paystack_fee_percent", "2")).trim();
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 25) {
+    return 2;
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
+/**
+ * Calculates the Paystack processing fee and total payable.
+ * Pass `feePercent` (e.g. 2, 2.5, 5) to override the default 2%.
+ */
+export function calculatePaystackFee(
+  amountGhs: number,
+  feePercent: number = PAYSTACK_FEE_PERCENT * 100
+): {
+  feePercent: number;
   feeGhs: number;
   totalGhs: number;
   feePesewas: number;
   totalPesewas: number;
   basePesewas: number;
 } {
+  const safePercent =
+    Number.isFinite(feePercent) && feePercent >= 0 && feePercent <= 25
+      ? feePercent
+      : PAYSTACK_FEE_PERCENT * 100;
   const basePesewas = Math.round(amountGhs * 100);
-  const feePesewas = Math.round(basePesewas * PAYSTACK_FEE_PERCENT);
+  const feePesewas = Math.round(basePesewas * (safePercent / 100));
   const totalPesewas = basePesewas + feePesewas;
   return {
+    feePercent: safePercent,
     feeGhs: feePesewas / 100,
     totalGhs: totalPesewas / 100,
     feePesewas,
@@ -238,11 +261,15 @@ export async function verifyAndSettlePaystackTopup(
   }
 
   const depositPesewas = Math.round(tx.amount * 100);
-  const feePesewas = Math.round(depositPesewas * PAYSTACK_FEE_PERCENT);
-  const chargedWithFeePesewas = depositPesewas + feePesewas;
+  const currentFeePercent = await getPaystackFeePercentAsync();
+  const dynamicFeePesewas = Math.round(depositPesewas * (currentFeePercent / 100));
+  const legacyFeePesewas = Math.round(depositPesewas * PAYSTACK_FEE_PERCENT);
+  const chargedWithDynamicFeePesewas = depositPesewas + dynamicFeePesewas;
+  const chargedWithLegacyFeePesewas = depositPesewas + legacyFeePesewas;
 
   const isAmountValid =
-    verification.amount === chargedWithFeePesewas ||
+    Math.abs(verification.amount - chargedWithDynamicFeePesewas) <= 2 ||
+    Math.abs(verification.amount - chargedWithLegacyFeePesewas) <= 2 ||
     verification.amount === depositPesewas;
 
   if (
@@ -265,7 +292,7 @@ export async function verifyAndSettlePaystackTopup(
     settled: false,
     alreadySettled: false,
     status: verification.status,
-    reason: `Verification mismatch: status=${verification.status}, amount=${verification.amount} (expected ${chargedWithFeePesewas} or ${depositPesewas})`,
+    reason: `Verification mismatch: status=${verification.status}, amount=${verification.amount} (expected ${chargedWithDynamicFeePesewas} or ${depositPesewas})`,
     transactionId: tx.id,
   };
 }

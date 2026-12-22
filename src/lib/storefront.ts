@@ -3,7 +3,8 @@ import { AuthError } from "./auth";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { validateMtnOrderRecipient } from "./mtn-verification";
-import { verifyTransaction, PAYSTACK_CURRENCY } from "./paystack";
+import { PAYSTACK_CURRENCY, getPaystackFeePercentAsync } from "./paystack";
+import { verifyGatewayTransaction } from "./payment-gateway";
 import { cleanDomain } from "./storefront-utils";
 import { distributeAffiliateCommissions } from "./affiliate";
 
@@ -420,11 +421,15 @@ export async function settleStorefrontPayment(
     return { settled: false, reason: "Invalid product price" };
   }
 
-  const expectedWithFee = row.sellingPrice + Math.round(row.sellingPrice * 0.02);
+  const currentFeePercent = await getPaystackFeePercentAsync();
+  const expectedWithFee = row.sellingPrice + Math.round(row.sellingPrice * (currentFeePercent / 100));
+  const legacyWithFee = row.sellingPrice + Math.round(row.sellingPrice * 0.02);
   const isAmountValid =
     Boolean(input.paystackAmount) &&
     input.paystackAmount > 0 &&
-    (input.paystackAmount === expectedWithFee || input.paystackAmount === row.sellingPrice);
+    (Math.abs(input.paystackAmount - expectedWithFee) <= 2 ||
+      Math.abs(input.paystackAmount - legacyWithFee) <= 2 ||
+      input.paystackAmount === row.sellingPrice);
 
   if (!isAmountValid) {
     return { settled: false, reason: "Invalid payment amount or amount mismatch" };
@@ -544,13 +549,16 @@ export async function verifyAndSettleStorefrontOrder(reference: string): Promise
       return { settled: true, alreadySettled: true, orderId: row.underlyingOrderId };
     }
 
-    // Strict Paystack verification: status must be success, currency GHS, amount match (tolerance of 2 pesewas for fee rounding)
-    const verification = await verifyTransaction(reference);
-    const expectedWithFee = row.sellingPrice + Math.round(row.sellingPrice * 0.02);
+    // Strict gateway verification (Paystack or Moolre): status must be success, currency GHS, amount match (tolerance of 2 pesewas for fee rounding)
+    const verification = await verifyGatewayTransaction(reference);
+    const currentFeePercent = await getPaystackFeePercentAsync();
+    const expectedWithFee = row.sellingPrice + Math.round(row.sellingPrice * (currentFeePercent / 100));
+    const legacyWithFee = row.sellingPrice + Math.round(row.sellingPrice * 0.02);
     const isAmountMatch =
       typeof verification.amount === "number" &&
       verification.amount > 0 &&
       (Math.abs(verification.amount - expectedWithFee) <= 2 ||
+       Math.abs(verification.amount - legacyWithFee) <= 2 ||
        Math.abs(verification.amount - row.sellingPrice) <= 2);
 
     if (
@@ -568,7 +576,7 @@ export async function verifyAndSettleStorefrontOrder(reference: string): Promise
     const result = await settleStorefrontPayment({
       reference,
       paystackAmount: verification.amount,
-      paidAt: verification.paidAt ? new Date(verification.paidAt) : new Date(),
+      paidAt: new Date(),
     });
 
     if (result.settled) {

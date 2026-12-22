@@ -86,7 +86,17 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = React.useState(false);
   const [activeCat, setActiveCat] = React.useState<Category>("orders");
   const [showPaystackKey, setShowPaystackKey] = React.useState(false);
+  const [showMoolrePubKey, setShowMoolrePubKey] = React.useState(false);
+  const [showMoolrePrivKey, setShowMoolrePrivKey] = React.useState(false);
+  const [showMoolreWebhookSecret, setShowMoolreWebhookSecret] = React.useState(false);
+  const [siteOrigin, setSiteOrigin] = React.useState("https://topit9.com");
   const [showBrevoKey, setShowBrevoKey] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setSiteOrigin(window.location.origin);
+    }
+  }, []);
   const [testEmailTo, setTestEmailTo] = React.useState("");
   const [sendingTestEmail, setSendingTestEmail] = React.useState(false);
   const [newTemplateText, setNewTemplateText] = React.useState("");
@@ -255,7 +265,16 @@ export default function AdminSettingsPage() {
   const mtnVerificationEnabled = settings.mtn_number_verification_enabled === "true";
   const storefrontEnabled = settings.storefront_feature_enabled !== "false";
   const storefrontApplyEnabled = settings.storefront_apply_enabled !== "false";
+  const activePaymentGateway = settings.active_payment_gateway === "moolre" ? "moolre" : "paystack";
+  const paystackMasterEnabled = settings.paystack_enabled !== "false";
   const paystackTopupEnabled = settings.paystack_topup_enabled === "true";
+  const paystackOrdersEnabled = settings.paystack_orders_enabled !== "false";
+  const paystackAfaEnabled = settings.paystack_afa_enabled !== "false";
+  const paystackStorefrontEnabled = settings.paystack_storefront_enabled !== "false";
+  const paystackWebhookUrl = `${siteOrigin}/api/billing/paystack/webhook`;
+  const paystackCallbackUrl = `${siteOrigin}/api/billing/paystack/callback`;
+  const paystackStorefrontCallbackUrl = `${siteOrigin}/api/store/paystack/callback`;
+  const moolreWebhookUrl = `${siteOrigin}/api/webhooks/moolre`;
   const loginOtpEnabled = settings.login_otp_enabled === "true";
   const apiFeatureEnabled = settings.api_feature_enabled === "true";
   const defaultRole = settings.default_register_role || "USER";
@@ -1594,54 +1613,209 @@ export default function AdminSettingsPage() {
         {/* Category 6: Billing & Payments */}
         {activeCat === "billing" && (
           <div className="space-y-4">
+            {/* Active Payment Processor Switcher */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Paystack Top-up Enabled
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Enable or disable automatic Paystack top-ups for customers.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={paystackTopupEnabled}
-                  onClick={() =>
-                    setSettings((s) => ({
-                      ...s,
-                      paystack_topup_enabled: paystackTopupEnabled ? "false" : "true",
-                    }))
-                  }
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                    paystackTopupEnabled ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                      paystackTopupEnabled ? "left-[22px]" : "left-0.5"
-                    }`}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Active Payment Processor
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Choose which gateway handles online wallet top-ups, Buy Now orders, storefronts, and AFA registrations.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  {
+                    id: "paystack",
+                    name: "Paystack",
+                    desc: "Cards, MTN MoMo, Telecel Cash & AT Money via Paystack",
+                  },
+                  {
+                    id: "moolre",
+                    name: "Moolre (Moorle)",
+                    desc: "Ghana Mobile Money & Web POS payment links via Moolre",
+                  },
+                ].map((gw) => {
+                  const selected = activePaymentGateway === gw.id;
+                  return (
+                    <button
+                      key={gw.id}
+                      type="button"
+                      onClick={() =>
+                        setSettings((s) => ({ ...s, active_payment_gateway: gw.id }))
+                      }
+                      className={`text-left rounded-xl border p-4 transition-all ${
+                        selected
+                          ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600/30 dark:border-brand-400 dark:bg-brand-500/10"
+                          : "border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {gw.name}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            selected
+                              ? "bg-brand-600 text-white"
+                              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          {selected ? "Active" : "Select"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{gw.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Paystack Configuration & 4 Control Switches */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Paystack Controls &amp; Settings
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Toggle Paystack globally or per feature, set the processing fee percentage, and copy your webhook &amp; callback URLs.
+                </p>
+              </div>
+
+              <div className="space-y-3 divide-y divide-slate-100 dark:divide-slate-800">
+                {[
+                  {
+                    key: "paystack_enabled",
+                    title: "Paystack Master Switch",
+                    desc: "Disable this to completely turn off Paystack across the entire website.",
+                    checked: paystackMasterEnabled,
+                  },
+                  {
+                    key: "paystack_orders_enabled",
+                    title: "Paystack for Orders (Buy Now / Cart)",
+                    desc: "Allow or block Buy Now cart orders from going through Paystack.",
+                    checked: paystackOrdersEnabled,
+                  },
+                  {
+                    key: "paystack_afa_enabled",
+                    title: "Paystack for AFA Registration",
+                    desc: "Allow or block AFA registrations from being paid through Paystack.",
+                    checked: paystackAfaEnabled,
+                  },
+                  {
+                    key: "paystack_storefront_enabled",
+                    title: "Paystack for Storefront Orders",
+                    desc: "Allow or block customer storefront checkout orders through Paystack.",
+                    checked: paystackStorefrontEnabled,
+                  },
+                  {
+                    key: "paystack_topup_enabled",
+                    title: "Paystack Top-up Enabled",
+                    desc: "Enable or disable automatic Paystack wallet top-ups for customers.",
+                    checked: paystackTopupEnabled,
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={item.key}
+                    className={`flex items-center justify-between gap-4 ${idx > 0 ? "pt-3" : ""}`}
+                  >
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-900 dark:text-white">
+                        {item.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.desc}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={() =>
+                        setSettings((s) => ({
+                          ...s,
+                          [item.key]: item.checked ? "false" : "true",
+                        }))
+                      }
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                        item.checked ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                          item.checked ? "left-[22px]" : "left-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Dynamic Processing Fee % */}
+              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <Label>Paystack Processing Fee (%)</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={settings.paystack_fee_percent ?? "2"}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                        setSettings((s) => ({ ...s, paystack_fee_percent: val }));
+                      }
+                    }}
+                    placeholder="2"
+                    className="w-28 font-mono"
                   />
-                </button>
+                  {["2", "2.5", "3", "5"].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setSettings((s) => ({ ...s, paystack_fee_percent: preset }))}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        (settings.paystack_fee_percent ?? "2") === preset
+                          ? "border-brand-600 bg-brand-600 text-white"
+                          : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      {preset}%
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Applied automatically to wallet top-ups, Buy Now cart checkouts, and storefront orders. You can clear and type any percentage (0–25%).
+                </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="space-y-1.5">
                   <Label>Min Paystack Top-up (GHS)</Label>
                   <Input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     value={settings.paystack_min_topup ?? "10"}
-                    onChange={(e) => setSettings((s) => ({ ...s, paystack_min_topup: e.target.value }))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                        setSettings((s) => ({ ...s, paystack_min_topup: val }));
+                      }
+                    }}
                     placeholder="10"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Max Paystack Top-up (GHS)</Label>
                   <Input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     value={settings.paystack_max_topup ?? "5000"}
-                    onChange={(e) => setSettings((s) => ({ ...s, paystack_max_topup: e.target.value }))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                        setSettings((s) => ({ ...s, paystack_max_topup: val }));
+                      }
+                    }}
                     placeholder="5000"
                   />
                 </div>
@@ -1669,6 +1843,162 @@ export default function AdminSettingsPage() {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Stored securely in database settings. Overrides PAYSTACK_SECRET_KEY in environment variables when provided.
                 </p>
+              </div>
+
+              {/* Paystack Webhook & Callback URLs */}
+              <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Paystack Dashboard URLs
+                </h4>
+                {[
+                  { label: "Webhook URL", url: paystackWebhookUrl },
+                  { label: "Callback URL (Wallet / Main)", url: paystackCallbackUrl },
+                  { label: "Storefront Callback URL", url: paystackStorefrontCallbackUrl },
+                ].map((entry) => (
+                  <div key={entry.label} className="space-y-1">
+                    <Label className="text-xs">{entry.label}</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="text"
+                        readOnly
+                        value={entry.url}
+                        className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(entry.url);
+                          toast(`${entry.label} copied`, "success");
+                        }}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Moolre (Moorle) Configuration */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Moolre (Moorle) Payment Gateway
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Configure your Moolre API credentials to accept Ghana Mobile Money payments when Moolre is selected above.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Moolre API User (`X-API-USER`)</Label>
+                  <Input
+                    type="text"
+                    value={settings.moolre_api_user ?? ""}
+                    onChange={(e) => setSettings((s) => ({ ...s, moolre_api_user: e.target.value }))}
+                    placeholder="your_moolre_username"
+                    className="font-mono text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Moolre Account Number</Label>
+                  <Input
+                    type="text"
+                    value={settings.moolre_account_number ?? ""}
+                    onChange={(e) => setSettings((s) => ({ ...s, moolre_account_number: e.target.value }))}
+                    placeholder="ACC-XXXXX"
+                    className="font-mono text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label>Moolre Public Key (`X-API-PUBKEY`)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMoolrePubKey(!showMoolrePubKey)}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 inline-flex items-center gap-1 font-medium"
+                  >
+                    {showMoolrePubKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showMoolrePubKey ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <Input
+                  type={showMoolrePubKey ? "text" : "password"}
+                  value={settings.moolre_public_key ?? ""}
+                  onChange={(e) => setSettings((s) => ({ ...s, moolre_public_key: e.target.value }))}
+                  placeholder="eyJ..."
+                  className="font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label>Moolre Private Key (`X-API-KEY`, optional)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMoolrePrivKey(!showMoolrePrivKey)}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 inline-flex items-center gap-1 font-medium"
+                  >
+                    {showMoolrePrivKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showMoolrePrivKey ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <Input
+                  type={showMoolrePrivKey ? "text" : "password"}
+                  value={settings.moolre_private_key ?? ""}
+                  onChange={(e) => setSettings((s) => ({ ...s, moolre_private_key: e.target.value }))}
+                  placeholder="Optional for payouts/statements"
+                  className="font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label>Moolre Webhook Secret (optional)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMoolreWebhookSecret(!showMoolreWebhookSecret)}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 inline-flex items-center gap-1 font-medium"
+                  >
+                    {showMoolreWebhookSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showMoolreWebhookSecret ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <Input
+                  type={showMoolreWebhookSecret ? "text" : "password"}
+                  value={settings.moolre_webhook_secret ?? ""}
+                  onChange={(e) => setSettings((s) => ({ ...s, moolre_webhook_secret: e.target.value }))}
+                  placeholder="Optional HMAC secret for X-Moolre-Signature"
+                  className="font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <Label className="text-xs">Moolre Webhook / Callback URL</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="text"
+                    readOnly
+                    value={moolreWebhookUrl}
+                    className="font-mono text-xs bg-slate-50 dark:bg-slate-800/60"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(moolreWebhookUrl);
+                      toast("Moolre Webhook URL copied", "success");
+                    }}
+                  >
+                    Copy
+                  </Button>
+                </div>
               </div>
             </div>
           </div>

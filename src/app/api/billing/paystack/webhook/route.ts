@@ -5,6 +5,7 @@ import {
   verifyWebhookSignature,
   verifyTransaction,
   settlePaystackTopup,
+  getPaystackFeePercentAsync,
   PAYSTACK_CURRENCY,
 } from "@/lib/paystack";
 import { isStorefrontReference, verifyAndSettleStorefrontOrder } from "@/lib/storefront";
@@ -142,10 +143,16 @@ export async function POST(request: NextRequest) {
     }
 
     const depositPesewas = Math.round(tx.amount * 100);
-    const feePesewas = Math.round(depositPesewas * 0.02);
-    const chargedWithFeePesewas = depositPesewas + feePesewas;
+    const currentFeePercent = await getPaystackFeePercentAsync();
+    const dynamicFeePesewas = Math.round(depositPesewas * (currentFeePercent / 100));
+    const legacyFeePesewas = Math.round(depositPesewas * 0.02);
+    const chargedDynamicPesewas = depositPesewas + dynamicFeePesewas;
+    const chargedLegacyPesewas = depositPesewas + legacyFeePesewas;
     const isAmountMatch = (amt?: number) =>
-      typeof amt === "number" && (amt === chargedWithFeePesewas || amt === depositPesewas);
+      typeof amt === "number" &&
+      (Math.abs(amt - chargedDynamicPesewas) <= 2 ||
+        Math.abs(amt - chargedLegacyPesewas) <= 2 ||
+        amt === depositPesewas);
 
     const eventData = event.data as {
       status?: string;

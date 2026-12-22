@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isPaystackConfigured, resolveMobileMoneyAccount } from "@/lib/paystack";
+import { getSetting } from "@/lib/orders";
 import { getClientIp } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { normalizeGhanaPhoneNumber, getNetworkFromGhanaPhone } from "@/lib/phone-utils";
@@ -19,6 +20,10 @@ export async function POST(request: NextRequest) {
       return apiError(429, "Too many verification requests. Please wait a moment.");
     }
 
+    const masterEnabled = await getSetting("paystack_enabled", "true");
+    if (masterEnabled === "false") {
+      return apiError(503, "Paystack is currently disabled.");
+    }
     if (!(await isPaystackConfigured())) {
       return apiError(503, "Paystack name verification is not configured yet.");
     }

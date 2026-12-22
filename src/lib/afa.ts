@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { verifyTransaction } from "./paystack";
+import { verifyGatewayTransaction } from "./payment-gateway";
 import { ensureWallet, toPesewas } from "./storefront";
 
 export interface AfaSettings {
@@ -45,7 +45,7 @@ export async function settleStorefrontAfaRegistration(reference: string): Promis
   const slug = row.storefront?.slug;
   if (row.paymentStatus === "PAID") return { settled: true, slug };
 
-  const verification = await verifyTransaction(reference);
+  const verification = await verifyGatewayTransaction(reference);
   if (verification.status !== "success") {
     return { settled: false, slug };
   }

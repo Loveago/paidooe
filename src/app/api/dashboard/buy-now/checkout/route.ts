@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { resolveUserWholesalePrice } from "@/lib/orders";
-import { initializeTransaction, isPaystackConfigured } from "@/lib/paystack";
+import { calculatePaystackFee, getPaystackFeePercentAsync } from "@/lib/paystack";
+import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
 import { normalizeGhanaPhoneNumber, isValidGhanaPhoneNumber } from "@/lib/phone-utils";
 
 interface CartItemInput {
@@ -15,9 +16,9 @@ interface CartItemInput {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
-    const configured = await isPaystackConfigured();
-    if (!configured) {
-      return apiError(400, "Paystack is not configured. Please contact support.");
+    const availability = await checkPaymentAvailability("orders");
+    if (!availability.allowed) {
+      return apiError(503, availability.reason || "Online order payments are currently disabled.");
     }
 
     const body = await req.json().catch(() => ({}));
@@ -72,32 +73,45 @@ export async function POST(req: NextRequest) {
     }
 
     totalGhs = Math.round(totalGhs * 100) / 100;
-    const amountPesewas = Math.round(totalGhs * 100);
+    const feePercent = await getPaystackFeePercentAsync();
+    const feeCalc = calculatePaystackFee(totalGhs, feePercent);
+    const amountPesewas = feeCalc.totalPesewas;
     const reference = `BUY-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
     const origin =
       req.headers.get("origin") ||
       process.env.NEXT_PUBLIC_APP_URL ||
       `https://${req.headers.get("host") || "topit9.com"}`;
-    const callbackUrl = `${origin.replace(/\/+$/, "")}/dashboard/buy-now?reference=${encodeURIComponent(reference)}`;
+    const cleanOrigin = origin.replace(/\/+$/, "");
+    const callbackUrl = `${cleanOrigin}/dashboard/buy-now?reference=${encodeURIComponent(reference)}`;
 
-    const auth = await initializeTransaction({
+    const auth = await initializeGatewayPayment({
       email: user.email,
       amountPesewas,
       reference,
       callbackUrl,
+      webhookUrl: `${cleanOrigin}/api/webhooks/moolre`,
       metadata: {
         type: "BUY_NOW_CART",
         reference,
         userId: user.id,
+        subtotalGhs: totalGhs,
+        feePercent,
+        feeGhs: feeCalc.feeGhs,
+        totalWithFeeGhs: feeCalc.totalGhs,
         items: validatedItems,
       },
+      gatewayOverride: availability.gateway,
     });
 
     return NextResponse.json({
       authorizationUrl: auth.authorization_url,
+      gateway: auth.gateway,
       reference,
-      totalAmount: totalGhs,
+      subtotalAmount: totalGhs,
+      feePercent,
+      feeAmount: feeCalc.feeGhs,
+      totalAmount: feeCalc.totalGhs,
       itemCount: validatedItems.length,
     });
   } catch (err) {

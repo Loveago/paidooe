@@ -98,6 +98,15 @@ export default function BuyNowPage() {
   const [submitting, setSubmitting] = useState(false);
   const [verifyingRef, setVerifyingRef] = useState(false);
   const [submissionEnabled, setSubmissionEnabled] = useState(true);
+  const [paymentConfig, setPaymentConfig] = useState<{
+    activeGateway: "paystack" | "moolre";
+    feePercent: number;
+    ordersEnabled: boolean;
+  }>({
+    activeGateway: "paystack",
+    feePercent: 2,
+    ordersEnabled: true,
+  });
 
   const [selectedNetwork, setSelectedNetwork] = useState<Network>("MTN");
   const [sizeFilter, setSizeFilter] = useState<"ALL" | "MICRO" | "STANDARD" | "HEAVY">("ALL");
@@ -129,6 +138,19 @@ export default function BuyNowPage() {
         if (Array.isArray(parsed)) setCart(parsed);
       }
     } catch {}
+
+    fetch("/api/payments/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && typeof d.feePercent === "number") {
+          setPaymentConfig({
+            activeGateway: d.activeGateway === "moolre" ? "moolre" : "paystack",
+            feePercent: d.feePercent,
+            ordersEnabled: d.ordersEnabled !== false,
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -308,6 +330,15 @@ export default function BuyNowPage() {
     () => Math.round(cart.reduce((sum, item) => sum + item.price, 0) * 100) / 100,
     [cart]
   );
+  const cartFeeAmount = useMemo(
+    () => Math.round(cartTotal * (paymentConfig.feePercent / 100) * 100) / 100,
+    [cartTotal, paymentConfig.feePercent]
+  );
+  const cartPayableTotal = useMemo(
+    () => Math.round((cartTotal + cartFeeAmount) * 100) / 100,
+    [cartTotal, cartFeeAmount]
+  );
+  const gatewayName = paymentConfig.activeGateway === "moolre" ? "Moolre" : "Paystack";
   const modalPrice = modalPkg ? modalPkg.price ?? modalPkg.retailPriceGHS ?? 0 : 0;
   const modalMeta = modalPkg ? getCarrierMeta(modalPkg.network) : getCarrierMeta(selectedNetwork);
 
@@ -329,7 +360,7 @@ export default function BuyNowPage() {
             Buy Data Bundle
           </h1>
           <p className="mt-0.5 text-xs text-[#475569] dark:text-[#94A3B8]">
-            Add bundles to your cart and pay securely via <strong>Paystack</strong> (not deducted from your main wallet).
+            Add bundles to your cart and pay securely via <strong>{gatewayName}</strong> (not deducted from your main wallet).
           </p>
         </div>
 
@@ -343,7 +374,7 @@ export default function BuyNowPage() {
             <span>Cart ({cart.length})</span>
             {cart.length > 0 && (
               <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px]">
-                {formatGHS(cartTotal)}
+                {formatGHS(cartPayableTotal)}
               </span>
             )}
           </button>
@@ -676,12 +707,27 @@ export default function BuyNowPage() {
 
             {cart.length > 0 && (
               <div className="p-4 border-t border-[#E2E8F0] dark:border-[#252B3B] space-y-3">
-                <div className="flex items-center justify-between text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                  <span>Total (Paystack)</span>
-                  <span className="font-mono">{formatGHS(cartTotal)}</span>
+                <div className="space-y-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#1A1F2C] p-3 text-xs">
+                  <div className="flex items-center justify-between text-[#475569] dark:text-[#94A3B8]">
+                    <span>Subtotal</span>
+                    <span className="font-mono">{formatGHS(cartTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#475569] dark:text-[#94A3B8]">
+                    <span>{gatewayName} fee ({paymentConfig.feePercent}%)</span>
+                    <span className="font-mono">{formatGHS(cartFeeAmount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1.5 border-t border-[#E2E8F0] dark:border-[#252B3B] text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                    <span>Total Payable</span>
+                    <span className="font-mono">{formatGHS(cartPayableTotal)}</span>
+                  </div>
                 </div>
+                {!paymentConfig.ordersEnabled && (
+                  <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    Online order payments are currently disabled by the administrator.
+                  </p>
+                )}
                 <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                  Paid directly via Paystack. Your Paystack reference and order reference will match for tracking.
+                  Paid directly via {gatewayName}. Your payment reference and order reference will match for tracking.
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -694,19 +740,19 @@ export default function BuyNowPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={submitting || !submissionEnabled}
+                    disabled={submitting || !submissionEnabled || !paymentConfig.ordersEnabled}
                     onClick={handlePaystackCheckout}
                     className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {submitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Redirecting to Paystack...</span>
+                        <span>Redirecting to {gatewayName}...</span>
                       </>
                     ) : (
                       <>
                         <CreditCard className="h-4 w-4" />
-                        <span>Pay {formatGHS(cartTotal)} with Paystack</span>
+                        <span>Pay {formatGHS(cartPayableTotal)} with {gatewayName}</span>
                       </>
                     )}
                   </button>

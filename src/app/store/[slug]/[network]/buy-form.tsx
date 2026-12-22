@@ -86,11 +86,21 @@ export function NetworkBuyForm({
   const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [feePercent, setFeePercent] = React.useState(2);
   const [portedWarning, setPortedWarning] = React.useState<{
     phone: string;
     detected: string;
     selected: string;
   } | null>(null);
+
+  React.useEffect(() => {
+    fetch("/api/payments/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d?.feePercent === "number") setFeePercent(d.feePercent);
+      })
+      .catch(() => {});
+  }, []);
 
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -220,7 +230,7 @@ export function NetworkBuyForm({
 
   const targetNetwork = selected?.network || network || "MTN";
   const targetBrand = NETWORK_BRANDS[targetNetwork];
-  const fee = selected ? Math.round(selected.price * 0.02 * 100) / 100 : 0;
+  const fee = selected ? Math.round(selected.price * (feePercent / 100) * 100) / 100 : 0;
   const total = selected ? Math.round((selected.price + fee) * 100) / 100 : 0;
 
   // Check if detected recipient phone number matches selected bundle's network
@@ -522,7 +532,7 @@ export function NetworkBuyForm({
                   <span className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">₵{selected.price.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-[#475569] dark:text-[#94A3B8]">
-                  <span>MoMo Gateway Clearance (2%)</span>
+                  <span>MoMo Gateway Clearance ({feePercent}%)</span>
                   <span className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">₵{fee.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-bold text-[#0F172A] dark:text-[#F8FAFC] pt-1.5 border-t border-[#E2E8F0] dark:border-[#252B3B] text-sm">
