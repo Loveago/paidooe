@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     const rawIds = Array.isArray(body?.blockedIds) ? body.blockedIds : [];
     const blockedIds = Array.from(
       new Set(rawIds.filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0))
-    );
+    ) as string[];
     const action = typeof body?.action === "string" ? body.action.toUpperCase() : "";
 
     if (blockedIds.length === 0) {
