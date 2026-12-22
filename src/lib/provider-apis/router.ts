@@ -1682,7 +1682,8 @@ function mapGenericProviderStatus(raw: string): "SUCCESS" | "FAILED" | "CANCELLE
 
 export async function syncBigwindataOrder(
   orderIdOrRecord: any,
-  actorLabel = "BigWin Data Poller"
+  actorLabel = "BigWin Data Poller",
+  _options: any = {}
 ): Promise<{ changed: boolean; status?: string; error?: string }> {
   try {
     const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
@@ -1715,7 +1716,8 @@ export async function syncBigwindataOrder(
 
 export async function syncGhconnectOrder(
   orderIdOrRecord: any,
-  actorLabel = "GHConnect Poller"
+  actorLabel = "GHConnect Poller",
+  _options: any = {}
 ): Promise<{ changed: boolean; status?: string; error?: string }> {
   try {
     const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
@@ -1748,7 +1750,8 @@ export async function syncGhconnectOrder(
 
 export async function syncBigwinTelecelOrder(
   orderIdOrRecord: any,
-  actorLabel = "BigWin Portal Poller"
+  actorLabel = "BigWin Portal Poller",
+  _options: any = {}
 ): Promise<{ changed: boolean; status?: string; error?: string }> {
   try {
     const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
