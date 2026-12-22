@@ -323,6 +323,15 @@ export function sanitizeCustomerRefundNote(
   let text = note.trim();
   if (!text) return null;
 
+  // Never show internal queue/lock/batch-dispatch sub-messages to customers
+  if (
+    /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch|dispatched\s+in\s+batch/i.test(
+      text
+    )
+  ) {
+    return null;
+  }
+
   const websitePriceStr =
     typeof orderAmount === "number" && !isNaN(orderAmount) && orderAmount > 0
       ? `GHS ${orderAmount.toFixed(2)}`
@@ -354,7 +363,9 @@ export function sanitizeCustomerRefundNote(
     }
   }
 
-  return sanitizeCustomerFacingText(text) || (websitePriceStr ? `Refunded ${websitePriceStr}` : "Refunded");
+  const cleaned = sanitizeCustomerFacingText(text);
+  if (cleaned) return cleaned;
+  return isRefund ? (websitePriceStr ? `Refunded ${websitePriceStr}` : "Refunded") : null;
 }
 
 /**
@@ -367,10 +378,22 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
   let s = String(text).trim();
   if (!s) return null;
 
+  // Never expose internal queue/lock/batch-dispatch messages to customers
+  if (
+    /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch/i.test(
+      s
+    )
+  ) {
+    return null;
+  }
+
   // Mask internal batch codes / provider report IDs in notes
   s = s.replace(/\[PROVIDER_REPORT_ID:[^\]]+\]/gi, "");
   s = s.replace(/\[?CLICKYFIED_REPORT_ID:[^\]]+\]?/gi, "");
   s = s.replace(/CLICKYFIED:[a-z0-9_-]+(?::[a-z0-9_-]+)?/gi, "");
+  s = s.replace(/TOPUPGH(?:_LOCK|_CHECK)?:[a-z0-9_-]+/gi, "");
+  s = s.replace(/TSKCONNECT:[a-z0-9_-]+/gi, "");
+  s = s.replace(/BIGWINDATA:[a-z0-9_-]+/gi, "");
 
   // Convert common provider failure/status phrases into clean customer language
   s = s.replace(/order marked as failed by [a-z0-9_-]+(?:\s*provider)?/gi, "Order delivery failed");
@@ -390,7 +413,7 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
   s = s.replace(/issue resolved by [a-z0-9_-]+(?:\s*provider)?/gi, "Issue resolved");
   s = s.replace(/[a-z0-9_-]+ report update:\s*/gi, "Report update: ");
 
-  // Strip provider names explicitly
+  // Strip ALL internal provider names explicitly
   s = s
     .replace(/on clickyfied/gi, "")
     .replace(/by clickyfied callback/gi, "")
@@ -401,7 +424,11 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
     .replace(/clickyfied/gi, "")
     .replace(/clickify/gi, "")
     .replace(/bigwindata/gi, "")
-    .replace(/bigwin/gi, "");
+    .replace(/bigwin/gi, "")
+    .replace(/e?topup[\s_-]*ghs?/gi, "")
+    .replace(/gh[\s_-]*connect/gi, "")
+    .replace(/tsk[\s_-]*connect/gi, "")
+    .replace(/mycedinet/gi, "");
 
   // Clean up any double spaces, trailing colons or dashes
   s = s

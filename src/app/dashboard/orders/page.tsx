@@ -627,14 +627,17 @@ export default function OrdersPage() {
                       </span>
                     </div>
 
-                    {o.failureReason && (
-                      <p
-                        className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-2 text-[11px] text-rose-400 font-medium truncate"
-                        title={sanitizeCustomerRefundNote(o.failureReason, o.amount) ?? o.failureReason}
-                      >
-                        {sanitizeCustomerRefundNote(o.failureReason, o.amount)}
-                      </p>
-                    )}
+                    {(() => {
+                      const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
+                      return safeNote ? (
+                        <p
+                          className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-2 text-[11px] text-rose-400 font-medium truncate"
+                          title={safeNote}
+                        >
+                          {safeNote}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
 
                   {/* Bottom Row: Timestamp + Action Buttons */}
@@ -702,14 +705,17 @@ export default function OrdersPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <StatusBadge status={o.status} />
-                        {o.failureReason && (
-                          <p
-                            className="mt-1 max-w-[170px] truncate text-[11px] text-red-500"
-                            title={sanitizeCustomerRefundNote(o.failureReason, o.amount) ?? o.failureReason}
-                          >
-                            {sanitizeCustomerRefundNote(o.failureReason, o.amount)}
-                          </p>
-                        )}
+                        {(() => {
+                          const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
+                          return safeNote ? (
+                            <p
+                              className="mt-1 max-w-[170px] truncate text-[11px] text-red-500"
+                              title={safeNote}
+                            >
+                              {safeNote}
+                            </p>
+                          ) : null;
+                        })()}
                       </td>
                       <td className="px-4 py-3.5 text-xs whitespace-nowrap">
                         {o.status === "SUCCESS" || o.status === "COMPLETED" ? (
@@ -827,14 +833,17 @@ export default function OrdersPage() {
                     </div>
                   </div>
 
-                  {o.failureReason && (
-                    <p
-                      className="mt-2 truncate text-[11px] text-rose-500 dark:text-rose-400 bg-rose-500/10 p-1.5 rounded-lg border border-rose-500/20"
-                      title={sanitizeCustomerRefundNote(o.failureReason, o.amount) ?? o.failureReason}
-                    >
-                      {sanitizeCustomerRefundNote(o.failureReason, o.amount)}
-                    </p>
-                  )}
+                  {(() => {
+                    const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
+                    return safeNote ? (
+                      <p
+                        className="mt-2 truncate text-[11px] text-rose-500 dark:text-rose-400 bg-rose-500/10 p-1.5 rounded-lg border border-rose-500/20"
+                        title={safeNote}
+                      >
+                        {safeNote}
+                      </p>
+                    ) : null;
+                  })()}
 
                   {(o.status === "SUCCESS" || o.status === "COMPLETED") && (
                     <p className="mt-2 flex items-center gap-1 text-[11px] font-mono text-indigo-600 dark:text-indigo-400">
@@ -1205,14 +1214,17 @@ export default function OrdersPage() {
                         <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{o.gbAmount} GB</td>
                         <td className="px-3 py-2">
                           <StatusBadge status={o.status} />
-                          {o.failureReason && (
-                            <p
-                              className="mt-0.5 max-w-[150px] truncate text-[11px] text-rose-500 dark:text-rose-400"
-                              title={sanitizeCustomerRefundNote(o.failureReason, o.amount) ?? o.failureReason}
-                            >
-                              {sanitizeCustomerRefundNote(o.failureReason, o.amount)}
-                            </p>
-                          )}
+                          {(() => {
+                            const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
+                            return safeNote ? (
+                              <p
+                                className="mt-0.5 max-w-[150px] truncate text-[11px] text-rose-500 dark:text-rose-400"
+                                title={safeNote}
+                              >
+                                {safeNote}
+                              </p>
+                            ) : null;
+                          })()}
                         </td>
                         <td className="px-3 py-2 text-xs whitespace-nowrap">
                           {o.status === "SUCCESS" || o.status === "COMPLETED" ? (
