@@ -1,0 +1,312 @@
+import crypto from "crypto";
+import type { BigwindataBundle, BigwindataConfig } from "./types";
+
+export const DEFAULT_BIGWINDATA_BASE_URL = "https://bigwindatagh.com/api";
+
+let cachedBundles: { timestamp: number; data: BigwindataBundle[] } | null = null;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+export class BigwindataClient {
+  private apiKey: string;
+  private baseUrl: string;
+  private webhookSecret: string;
+
+  constructor(config?: Partial<BigwindataConfig>) {
+    this.apiKey = (config?.apiKey || process.env.BIGWINDATA_API_KEY || "").trim();
+    this.baseUrl = (config?.baseUrl || process.env.BIGWINDATA_BASE_URL || DEFAULT_BIGWINDATA_BASE_URL).replace(/\/+$/, "");
+    this.webhookSecret = (config?.webhookSecret || process.env.BIGWINDATA_WEBHOOK_SECRET || "").trim();
+  }
+
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    if (!this.apiKey) {
+      throw new Error("BigWin Data API Key is not configured");
+    }
+
+    const url = `${this.baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+    const headers: Record<string, string> = {
+      "X-API-Key": this.apiKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...((options.headers as Record<string, string>) || {}),
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+
+    try {
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+
+      const text = await res.text();
+      let json: any = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(`BigWin Data HTTP ${res.status}: Invalid JSON response: ${text.slice(0, 150)}`);
+      }
+
+      if (!res.ok) {
+        const errorMsg =
+          json?.errors?.join(", ") ||
+          json?.message ||
+          json?.error ||
+          `BigWin Data request failed with status ${res.status}`;
+        throw new Error(errorMsg);
+      }
+
+      if (json && json.status === "error") {
+        const errorMsg = json?.errors?.join(", ") || json?.message || "BigWin Data returned error status";
+        throw new Error(errorMsg);
+      }
+
+      return json as T;
+    } catch (err: any) {
+      if (err.name === "AbortError") {
+        throw new Error("BigWin Data request timed out after 20 seconds");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async getBalance(): Promise<{ balance: string; rawBalance: number; currency: string }> {
+    const res = await this.request<{
+      status: string;
+      data: { balance: string; rawBalance: number; currency: string };
+    }>("/balance");
+    return res.data;
+  }
+
+  async getBundles(networkCode?: string, forceRefresh = false): Promise<BigwindataBundle[]> {
+    const now = Date.now();
+    if (!forceRefresh && cachedBundles && now - cachedBundles.timestamp < CACHE_TTL_MS) {
+      if (!networkCode) return cachedBundles.data;
+      return cachedBundles.data.filter((b) => b.network_code.toLowerCase() === networkCode.toLowerCase());
+    }
+
+    try {
+      const res = await this.request<{ status: string; data: BigwindataBundle[] }>("/bundles");
+      if (Array.isArray(res.data)) {
+        cachedBundles = { timestamp: now, data: res.data };
+      }
+    } catch (err) {
+      if (networkCode) {
+        const res = await this.request<{ status: string; data: BigwindataBundle[] }>(
+          `/bundles?network_code=${encodeURIComponent(networkCode)}`
+        );
+        return res.data || [];
+      }
+      throw err;
+    }
+
+    if (!cachedBundles) return [];
+    if (!networkCode) return cachedBundles.data;
+    return cachedBundles.data.filter((b) => b.network_code.toLowerCase() === networkCode.toLowerCase());
+  }
+
+  mapNetworkToCode(network: string, packageType?: string | null): string {
+    const net = (network || "").trim().toUpperCase();
+    const netClean = net.replace(/[\s_-]+/g, "");
+    const type = (packageType || "").trim().toUpperCase();
+    const typeClean = type.replace(/[\s_-]+/g, "");
+
+    if (netClean.includes("XPRESS") || typeClean.includes("XPRESS")) return "mtn_xpress";
+    if (netClean.includes("BIGTIME") || typeClean.includes("BIGTIME")) return "at_bigtime";
+    if (netClean.includes("ISHARE") || typeClean.includes("ISHARE")) return "at_ishare";
+
+    switch (net) {
+      case "MTN":
+        return "mtn";
+      case "TELECEL":
+        return "telecel";
+      case "AIRTELTIGO":
+        return "at_ishare";
+      default:
+        return net.toLowerCase();
+    }
+  }
+
+  async resolveBundleId(network: string, gbAmount: number, packageName?: string | null): Promise<number> {
+    const networkCode = this.mapNetworkToCode(network, packageName);
+    const bundles = await this.getBundles();
+
+    let match = bundles.find(
+      (b) =>
+        b.network_code.toLowerCase() === networkCode.toLowerCase() &&
+        (Math.abs(b.capacity_gb - gbAmount) < 0.01 || b.label.toLowerCase().includes(`${gbAmount}gb`))
+    );
+
+    if (!match && networkCode === "mtn") {
+      match = bundles.find(
+        (b) =>
+          b.network_code.toLowerCase() === "mtn_xpress" &&
+          (Math.abs(b.capacity_gb - gbAmount) < 0.01 || b.label.toLowerCase().includes(`${gbAmount}gb`))
+      );
+    }
+
+    if (!match && (networkCode === "at_ishare" || networkCode === "at_bigtime")) {
+      const altCode = networkCode === "at_ishare" ? "at_bigtime" : "at_ishare";
+      match = bundles.find(
+        (b) =>
+          b.network_code.toLowerCase() === altCode &&
+          (Math.abs(b.capacity_gb - gbAmount) < 0.01 || b.label.toLowerCase().includes(`${gbAmount}gb`))
+      );
+    }
+
+    if (!match) {
+      throw new Error(
+        `No BigWin Data bundle found for network "${network}" (${networkCode}) with ${gbAmount}GB`
+      );
+    }
+
+    return match.id;
+  }
+
+  async purchase(params: {
+    bundleId: number;
+    recipient: string;
+    idempotencyKey?: string;
+    webhookUrl?: string;
+  }): Promise<{
+    orderId: number;
+    order_id: number;
+    reference: string;
+    status: string;
+    price: string;
+    rawPrice: number;
+    balance?: string;
+    rawBalance?: number;
+  }> {
+    let recipient = params.recipient.trim();
+    if (recipient.startsWith("+233")) recipient = "0" + recipient.slice(4);
+    else if (recipient.startsWith("233")) recipient = "0" + recipient.slice(3);
+
+    const payload: Record<string, unknown> = {
+      bundle_id: params.bundleId,
+      recipient,
+    };
+    if (params.idempotencyKey) payload.idempotency_key = params.idempotencyKey;
+    if (params.webhookUrl) payload.webhook_url = params.webhookUrl;
+
+    const res = await this.request<{
+      status: string;
+      data: {
+        id?: number;
+        order_id?: number;
+        reference: string;
+        status: string;
+        price: string;
+        rawPrice: number;
+        balance?: string;
+        rawBalance?: number;
+      };
+    }>("/purchase", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    const resData = res.data;
+    const orderId = resData.id ?? resData.order_id ?? 0;
+
+    return {
+      orderId,
+      order_id: orderId,
+      reference: resData.reference,
+      status: resData.status,
+      price: resData.price,
+      rawPrice: resData.rawPrice,
+      balance: resData.balance,
+      rawBalance: resData.rawBalance,
+    };
+  }
+
+  async getOrderStatus(orderIdOrReference: string | number): Promise<{
+    id: number;
+    reference: string;
+    status: string;
+    recipient: string;
+    network: string;
+    bundle: string;
+    capacity_gb: number;
+    price: string;
+    rawPrice: number;
+    raw: any;
+  }> {
+    const rawRef = String(orderIdOrReference).replace(/^(BIGWIN|BIGWINDATA):/i, "").trim();
+    if (!rawRef) {
+      throw new Error("BigWin Data order ID or reference is required");
+    }
+
+    const isPureDigits = /^\d+$/.test(rawRef);
+    if (!isPureDigits) {
+      try {
+        const res = await this.request<{ status: string; data: any }>(
+          `/orders/${encodeURIComponent(rawRef)}`
+        );
+        if (res && res.status === "success" && res.data) {
+          const d = res.data;
+          return {
+            id: Number(d.id) || 0,
+            reference: d.reference || rawRef,
+            status: d.status || "unknown",
+            recipient: d.recipient || "",
+            network: d.network || "",
+            bundle: d.bundle || "",
+            capacity_gb: Number(d.capacity_gb) || 0,
+            price: d.price || "",
+            rawPrice: Number(d.rawPrice) || 0,
+            raw: d,
+          };
+        }
+      } catch {
+        // Fall back to order list lookup
+      }
+    }
+
+    const listRes = await this.request<{
+      status: string;
+      data: { orders: Array<Record<string, any>> };
+    }>(`/orders?limit=100`);
+
+    if (listRes && listRes.status === "success" && Array.isArray(listRes.data?.orders)) {
+      const match = listRes.data.orders.find(
+        (o) => String(o.id) === rawRef || o.reference === rawRef
+      );
+      if (match) {
+        return {
+          id: Number(match.id) || 0,
+          reference: match.reference || rawRef,
+          status: match.status || "unknown",
+          recipient: match.recipient || "",
+          network: match.network || "",
+          bundle: match.bundle || "",
+          capacity_gb: Number(match.capacity_gb) || 0,
+          price: match.price || "",
+          rawPrice: Number(match.rawPrice) || 0,
+          raw: match,
+        };
+      }
+    }
+
+    throw new Error(`BigWin Data order not found for identifier: ${rawRef}`);
+  }
+
+  verifyWebhookSignature(rawBody: string, signature: string, customSecret?: string): boolean {
+    const secret = customSecret || this.webhookSecret;
+    if (!secret) return true;
+    if (!signature) return false;
+    try {
+      const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+      const expectedBuf = Buffer.from(expected);
+      const sigBuf = Buffer.from(signature);
+      if (expectedBuf.length !== sigBuf.length) return false;
+      return crypto.timingSafeEqual(expectedBuf, sigBuf);
+    } catch {
+      return false;
+    }
+  }
+}

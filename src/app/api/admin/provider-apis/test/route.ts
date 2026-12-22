@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { TopUpGhClient, normalizeTopUpGhNetwork } from "@/lib/provider-apis/topupgh";
 import { TskconnectClient, resolveTskconnectPackageId, generateTskconnectReference } from "@/lib/provider-apis/tskconnect";
+import { GhconnectClient } from "@/lib/provider-apis/ghconnect";
+import { BigwindataClient } from "@/lib/provider-apis/bigwindata";
+import { BigwinTelecelClient } from "@/lib/provider-apis/bigwin-telecel";
 import { getProviderRoutingConfig } from "@/lib/provider-apis/router";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 
@@ -87,6 +90,39 @@ export async function POST(request: NextRequest) {
       });
       const res = await client.getPackages(network);
       return NextResponse.json({ success: true, packages: res.data });
+    }
+
+    // ── GHConnect Test Actions ──
+    if (action === "test_ghconnect_balance") {
+      const client = new GhconnectClient({
+        ...config.ghconnect,
+        apiKey: body.apiKey || config.ghconnect.apiKey,
+        baseUrl: body.baseUrl || config.ghconnect.baseUrl,
+      });
+      const balance = await client.getBalance();
+      return NextResponse.json({ success: true, balance });
+    }
+
+    // ── BigWin Data Test Actions ──
+    if (action === "test_bigwindata_balance") {
+      const client = new BigwindataClient({
+        ...config.bigwindata,
+        apiKey: body.apiKey || config.bigwindata.apiKey,
+        baseUrl: body.baseUrl || config.bigwindata.baseUrl,
+      });
+      const balance = await client.getBalance();
+      return NextResponse.json({ success: true, balance });
+    }
+
+    // ── BigWin Portal (Telecel) Test Actions ──
+    if (action === "test_bigwin_telecel_packages") {
+      const client = new BigwinTelecelClient({
+        ...config.bigwinTelecel,
+        apiKey: body.apiKey || config.bigwinTelecel.apiKey,
+        baseUrl: body.baseUrl || config.bigwinTelecel.baseUrl,
+      });
+      const packages = await client.getPackages();
+      return NextResponse.json({ success: true, count: packages.length, packages });
     }
 
     if (action === "test_order") {

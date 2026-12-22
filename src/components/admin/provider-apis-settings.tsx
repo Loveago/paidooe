@@ -572,13 +572,37 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {networkRows.map((row) => {
                 const settingKey = `provider_route_${row.key}`;
-                const rawVal = settings[settingKey];
-                const currentVal =
-                  rawVal === "MANUAL"
-                    ? "MANUAL"
-                    : rawVal === "TOPUPGH"
-                      ? "TOPUPGH"
-                      : "TSKCONNECT";
+                const rawVal = settings[settingKey] || "TSKCONNECT";
+                const validValues = ["TOPUPGH", "TSKCONNECT", "GHCONNECT", "BIGWINDATA", "BIGWIN_TELECEL", "MANUAL"];
+                const currentVal = validValues.includes(rawVal) ? rawVal : "TSKCONNECT";
+
+                const providerBadge: Record<string, { label: string; cls: string }> = {
+                  TOPUPGH: {
+                    label: "⚡ TopUpGH API",
+                    cls: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+                  },
+                  TSKCONNECT: {
+                    label: "⚡ Tskconnect API",
+                    cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+                  },
+                  GHCONNECT: {
+                    label: "⚡ GHConnect API",
+                    cls: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+                  },
+                  BIGWINDATA: {
+                    label: "⚡ BigWin Data",
+                    cls: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+                  },
+                  BIGWIN_TELECEL: {
+                    label: "⚡ BigWin Portal",
+                    cls: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+                  },
+                  MANUAL: {
+                    label: "📁 Manual Export",
+                    cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+                  },
+                };
+                const badge = providerBadge[currentVal] || providerBadge.MANUAL;
 
                 return (
                   <tr key={row.key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
@@ -589,76 +613,31 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
                       </div>
                     </td>
 
-                    {/* 1. TopUpGH Option (FIRST) */}
-                    <td className="py-3 px-3 text-center">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name={settingKey}
-                          value="TOPUPGH"
-                          checked={currentVal === "TOPUPGH"}
-                          onChange={() =>
-                            setSettings((s) => ({ ...s, [settingKey]: "TOPUPGH" }))
-                          }
-                          className="text-indigo-600 focus:ring-indigo-500"
-                        />
-                        <span className="text-indigo-700 dark:text-indigo-400 font-medium text-xs">
-                          TopUpGH API
-                        </span>
-                      </label>
+                    <td className="py-3 px-3" colSpan={3}>
+                      <select
+                        value={currentVal}
+                        onChange={(e) =>
+                          setSettings((s) => ({ ...s, [settingKey]: e.target.value }))
+                        }
+                        className="h-9 w-full max-w-xs rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      >
+                        <option value="TOPUPGH">TopUpGH API</option>
+                        <option value="TSKCONNECT">Tskconnect API</option>
+                        <option value="GHCONNECT">GHConnect API (ghdataconnect.com)</option>
+                        <option value="BIGWINDATA">BigWin Data API (bigwindatagh.com)</option>
+                        <option value="BIGWIN_TELECEL">BigWin Portal API (bigwinportal.com)</option>
+                        <option value="MANUAL">Manual Export</option>
+                      </select>
                     </td>
 
-                    {/* 2. Tskconnect Option */}
-                    <td className="py-3 px-3 text-center">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name={settingKey}
-                          value="TSKCONNECT"
-                          checked={currentVal === "TSKCONNECT"}
-                          onChange={() =>
-                            setSettings((s) => ({ ...s, [settingKey]: "TSKCONNECT" }))
-                          }
-                          className="text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span className="text-emerald-700 dark:text-emerald-400 font-medium text-xs">
-                          Tskconnect API
-                        </span>
-                      </label>
-                    </td>
-
-                    {/* 3. Manual Export Option */}
-                    <td className="py-3 px-3 text-center">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name={settingKey}
-                          value="MANUAL"
-                          checked={currentVal === "MANUAL"}
-                          onChange={() => setSettings((s) => ({ ...s, [settingKey]: "MANUAL" }))}
-                          className="text-slate-600 focus:ring-slate-500"
-                        />
-                        <span className="text-slate-600 dark:text-slate-400 text-xs">Manual Export</span>
-                      </label>
-                    </td>
-
-                    {/* 4. Active Mode Pill */}
                     <td className="py-3 px-3 text-right">
                       {!isRoutingEnabled ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                           Export Manual (Routing Off)
                         </span>
-                      ) : currentVal === "TOPUPGH" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold">
-                          ⚡ TopUpGH API
-                        </span>
-                      ) : currentVal === "TSKCONNECT" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold">
-                          ⚡ Tskconnect API
-                        </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                          📁 Manual Export
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${badge.cls}`}>
+                          {badge.label}
                         </span>
                       )}
                     </td>
@@ -1147,6 +1126,267 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
             {testingPackages ? "Fetching..." : "Fetch Packages (Catalog)"}
           </Button>
         </div>
+      </div>
+
+      {/* GHConnect (ghdataconnect.com) Card */}
+      <div className="rounded-2xl border border-sky-200/80 bg-white p-5 shadow-sm dark:border-sky-900/40 dark:bg-slate-900 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">GHConnect API (ghdataconnect.com)</h3>
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                Auto-Poller Active
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Supports MTN, Telecel, AT BigTime &amp; AT iShare. Order statuses are polled automatically in the background.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.ghconnect_enabled === "true"}
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                ghconnect_enabled: s.ghconnect_enabled === "true" ? "false" : "true",
+              }))
+            }
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+              settings.ghconnect_enabled === "true" ? "bg-sky-600" : "bg-slate-300 dark:bg-slate-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                settings.ghconnect_enabled === "true" ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label>Base URL</Label>
+            <Input
+              value={settings.ghconnect_base_url ?? "https://ghdataconnect.com/api"}
+              onChange={(e) => setSettings((s) => ({ ...s, ghconnect_base_url: e.target.value }))}
+              placeholder="https://ghdataconnect.com/api"
+              className="font-mono text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>API Key</Label>
+            <Input
+              type="password"
+              value={settings.ghconnect_api_key ?? ""}
+              onChange={(e) => setSettings((s) => ({ ...s, ghconnect_api_key: e.target.value }))}
+              placeholder="Enter GHConnect Bearer API key"
+              className="font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="text-xs font-semibold"
+          onClick={async () => {
+            try {
+              const res = await fetch("/api/admin/provider-apis/test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "test_ghconnect_balance",
+                  apiKey: settings.ghconnect_api_key,
+                  baseUrl: settings.ghconnect_base_url,
+                }),
+              });
+              const json = await res.json();
+              if (!res.ok) return toast(json.error || "GHConnect test failed", "error");
+              toast(`GHConnect connected — Balance: ${json.balance?.balance ?? "OK"}`, "success");
+            } catch {
+              toast("GHConnect connection error", "error");
+            }
+          }}
+        >
+          <Coins className="h-3.5 w-3.5 mr-1.5 text-sky-500" />
+          Test GHConnect Balance
+        </Button>
+      </div>
+
+      {/* BigWin Data (bigwindatagh.com) Card */}
+      <div className="rounded-2xl border border-amber-200/80 bg-white p-5 shadow-sm dark:border-amber-900/40 dark:bg-slate-900 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">BigWin Data API (bigwindatagh.com)</h3>
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                Auto-Poller Active
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Supports MTN, MTN Xpress, Telecel, AT iShare &amp; AT BigTime. Statuses are polled automatically in the background.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.bigwindata_enabled === "true"}
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                bigwindata_enabled: s.bigwindata_enabled === "true" ? "false" : "true",
+              }))
+            }
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+              settings.bigwindata_enabled === "true" ? "bg-amber-600" : "bg-slate-300 dark:bg-slate-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                settings.bigwindata_enabled === "true" ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label>Base URL</Label>
+            <Input
+              value={settings.bigwindata_base_url ?? "https://bigwindatagh.com/api"}
+              onChange={(e) => setSettings((s) => ({ ...s, bigwindata_base_url: e.target.value }))}
+              placeholder="https://bigwindatagh.com/api"
+              className="font-mono text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>API Key (`X-API-Key`)</Label>
+            <Input
+              type="password"
+              value={settings.bigwindata_api_key ?? ""}
+              onChange={(e) => setSettings((s) => ({ ...s, bigwindata_api_key: e.target.value }))}
+              placeholder="Enter BigWin Data API key"
+              className="font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="text-xs font-semibold"
+          onClick={async () => {
+            try {
+              const res = await fetch("/api/admin/provider-apis/test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "test_bigwindata_balance",
+                  apiKey: settings.bigwindata_api_key,
+                  baseUrl: settings.bigwindata_base_url,
+                }),
+              });
+              const json = await res.json();
+              if (!res.ok) return toast(json.error || "BigWin Data test failed", "error");
+              toast(`BigWin Data connected — Balance: ${json.balance?.balance ?? "OK"}`, "success");
+            } catch {
+              toast("BigWin Data connection error", "error");
+            }
+          }}
+        >
+          <Coins className="h-3.5 w-3.5 mr-1.5 text-amber-500" />
+          Test BigWin Data Balance
+        </Button>
+      </div>
+
+      {/* BigWin Portal / Telecel (bigwinportal.com) Card */}
+      <div className="rounded-2xl border border-rose-200/80 bg-white p-5 shadow-sm dark:border-rose-900/40 dark:bg-slate-900 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">BigWin Portal API (bigwinportal.com)</h3>
+              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                Auto-Poller Active
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Telecel data share gateway. Order statuses are polled automatically in the background.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.bigwin_telecel_enabled === "true"}
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                bigwin_telecel_enabled: s.bigwin_telecel_enabled === "true" ? "false" : "true",
+              }))
+            }
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+              settings.bigwin_telecel_enabled === "true" ? "bg-rose-600" : "bg-slate-300 dark:bg-slate-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                settings.bigwin_telecel_enabled === "true" ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label>Base URL</Label>
+            <Input
+              value={settings.bigwin_telecel_base_url ?? "https://bigwinportal.com"}
+              onChange={(e) => setSettings((s) => ({ ...s, bigwin_telecel_base_url: e.target.value }))}
+              placeholder="https://bigwinportal.com"
+              className="font-mono text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>API Key (`x-api-key`)</Label>
+            <Input
+              type="password"
+              value={settings.bigwin_telecel_api_key ?? ""}
+              onChange={(e) => setSettings((s) => ({ ...s, bigwin_telecel_api_key: e.target.value }))}
+              placeholder="Enter BigWin Portal API key"
+              className="font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="text-xs font-semibold"
+          onClick={async () => {
+            try {
+              const res = await fetch("/api/admin/provider-apis/test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "test_bigwin_telecel_packages",
+                  apiKey: settings.bigwin_telecel_api_key,
+                  baseUrl: settings.bigwin_telecel_base_url,
+                }),
+              });
+              const json = await res.json();
+              if (!res.ok) return toast(json.error || "BigWin Portal test failed", "error");
+              toast(`BigWin Portal connected — ${json.count ?? 0} packages loaded`, "success");
+            } catch {
+              toast("BigWin Portal connection error", "error");
+            }
+          }}
+        >
+          <Package className="h-3.5 w-3.5 mr-1.5 text-rose-500" />
+          Test BigWin Portal Packages
+        </Button>
       </div>
     </div>
   );

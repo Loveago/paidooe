@@ -19,12 +19,18 @@ import {
   generateTskconnectReference,
   mapTskconnectStatus,
 } from "./tskconnect";
+import { GhconnectClient, DEFAULT_GHCONNECT_BASE_URL } from "./ghconnect";
+import { BigwindataClient, DEFAULT_BIGWINDATA_BASE_URL } from "./bigwindata";
+import { BigwinTelecelClient, DEFAULT_BIGWIN_TELECEL_BASE_URL } from "./bigwin-telecel";
 import type {
   ProviderRoutingConfig,
   ProviderType,
   ProviderDispatchResult,
   TopUpGhConfig,
   TskconnectConfig,
+  GhconnectConfig,
+  BigwindataConfig,
+  BigwinTelecelConfig,
 } from "./types";
 
 /**
@@ -68,6 +74,9 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
     const v = rawVal.toUpperCase();
     if (v === "MANUAL") return "MANUAL";
     if (v === "TOPUPGH") return "TOPUPGH";
+    if (v === "GHCONNECT") return "GHCONNECT";
+    if (v === "BIGWINDATA") return "BIGWINDATA";
+    if (v === "BIGWIN_TELECEL") return "BIGWIN_TELECEL";
     return "TSKCONNECT";
   };
 
@@ -114,7 +123,35 @@ export async function getProviderRoutingConfig(): Promise<ProviderRoutingConfig>
       webhookSecret: getVal("tskconnect_webhook_secret", process.env.TSKCONNECT_WEBHOOK_SECRET || ""),
       numberVerificationEnabled: getVal("tskconnect_number_verification_enabled", "true") === "true",
     },
+    ghconnect: {
+      enabled: getVal("ghconnect_enabled", "false") === "true",
+      apiKey: getVal("ghconnect_api_key", process.env.GHCONNECT_API_KEY || ""),
+      baseUrl: getVal("ghconnect_base_url", DEFAULT_GHCONNECT_BASE_URL),
+    },
+    bigwindata: {
+      enabled: getVal("bigwindata_enabled", "false") === "true",
+      apiKey: getVal("bigwindata_api_key", process.env.BIGWINDATA_API_KEY || ""),
+      baseUrl: getVal("bigwindata_base_url", DEFAULT_BIGWINDATA_BASE_URL),
+      webhookSecret: getVal("bigwindata_webhook_secret", process.env.BIGWINDATA_WEBHOOK_SECRET || ""),
+    },
+    bigwinTelecel: {
+      enabled: getVal("bigwin_telecel_enabled", "false") === "true",
+      apiKey: getVal("bigwin_telecel_api_key", process.env.BIGWIN_TELECEL_API_KEY || ""),
+      baseUrl: getVal("bigwin_telecel_base_url", DEFAULT_BIGWIN_TELECEL_BASE_URL),
+    },
   };
+}
+
+export function isGhconnectActive(cfg: GhconnectConfig): boolean {
+  return cfg.enabled && Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0);
+}
+
+export function isBigwindataActive(cfg: BigwindataConfig): boolean {
+  return cfg.enabled && Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0);
+}
+
+export function isBigwinTelecelActive(cfg: BigwinTelecelConfig): boolean {
+  return cfg.enabled && Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0);
 }
 
 /**
@@ -533,6 +570,240 @@ export async function dispatchOrder(
         provider: "TSKCONNECT",
         error: errMsg,
       };
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Dispatched to GHCONNECT (ghdataconnect.com)
+  // -------------------------------------------------------------------------
+  if (provider === "GHCONNECT") {
+    if (!config.ghconnect.enabled || !config.ghconnect.apiKey) {
+      return {
+        success: false,
+        provider: "GHCONNECT",
+        error: "GHConnect integration is disabled or missing API key in settings.",
+      };
+    }
+
+    const startTime = Date.now();
+    const client = new GhconnectClient(config.ghconnect);
+    const reference = `GHC-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const pkgText = `${order.network} ${order.dataPackage?.name || ""} ${order.dataPackage?.description || ""}`.toLowerCase();
+    const isIshare = pkgText.includes("ishare");
+    const ghNet = isIshare
+      ? "atishare"
+      : pkgText.includes("bigtime")
+      ? "atbigtime"
+      : pkgText.includes("telecel") || pkgText.includes("vodafone")
+      ? "telecel"
+      : "mtn";
+
+    try {
+      const res = isIshare
+        ? await client.createIshareBundleOrder({
+            reference,
+            msisdn: order.phoneNumber,
+            capacityGb: Number(order.gbAmount),
+          })
+        : await client.purchaseBundle({
+            network: ghNet,
+            reference,
+            msisdn: order.phoneNumber,
+            capacityGb: Number(order.gbAmount),
+          });
+
+      const durationMs = Date.now() - startTime;
+      const provRef = `GHCONNECT:${res.reference || reference}`;
+
+      await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          status: "PROCESSING",
+          providerReference: provRef,
+          failureReason: null,
+        },
+      });
+
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "GHCONNECT",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.ghconnect.baseUrl || DEFAULT_GHCONNECT_BASE_URL}/${isIshare ? "v1/createIshareBundleOrder" : "v1/purchaseBundle"}`,
+        method: "POST",
+        requestPayload: { network: ghNet, reference, msisdn: order.phoneNumber, capacityGb: order.gbAmount },
+        responsePayload: res.raw || res,
+        statusCode: 200,
+        success: true,
+        providerReference: provRef,
+        durationMs,
+      });
+
+      return { success: true, provider: "GHCONNECT", providerReference: provRef, status: "PROCESSING", raw: res };
+    } catch (err: any) {
+      const durationMs = Date.now() - startTime;
+      const errMsg = err?.message || "GHConnect dispatch failed";
+      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "GHCONNECT",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.ghconnect.baseUrl || DEFAULT_GHCONNECT_BASE_URL}/v1/purchaseBundle`,
+        method: "POST",
+        requestPayload: { network: ghNet, reference, msisdn: order.phoneNumber, capacityGb: order.gbAmount },
+        responsePayload: err?.rawResponse || { error: errMsg },
+        statusCode: err?.status || 500,
+        success: false,
+        errorMessage: errMsg,
+        durationMs,
+      });
+      return { success: false, provider: "GHCONNECT", error: errMsg };
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Dispatched to BIGWINDATA (bigwindatagh.com)
+  // -------------------------------------------------------------------------
+  if (provider === "BIGWINDATA") {
+    if (!config.bigwindata.enabled || !config.bigwindata.apiKey) {
+      return {
+        success: false,
+        provider: "BIGWINDATA",
+        error: "BigWin Data integration is disabled or missing API key in settings.",
+      };
+    }
+
+    const startTime = Date.now();
+    const client = new BigwindataClient(config.bigwindata);
+    const idempotencyKey = `BWD-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    try {
+      const bundleId = await client.resolveBundleId(
+        order.network,
+        Number(order.gbAmount),
+        order.dataPackage?.name || order.dataPackage?.description
+      );
+      const res = await client.purchase({
+        bundleId,
+        recipient: order.phoneNumber,
+        idempotencyKey,
+      });
+
+      const durationMs = Date.now() - startTime;
+      const provRef = `BIGWINDATA:${res.reference || res.orderId}`;
+
+      await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          status: "PROCESSING",
+          providerReference: provRef,
+          failureReason: null,
+        },
+      });
+
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "BIGWINDATA",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.bigwindata.baseUrl || DEFAULT_BIGWINDATA_BASE_URL}/purchase`,
+        method: "POST",
+        requestPayload: { bundleId, recipient: order.phoneNumber, idempotencyKey },
+        responsePayload: res,
+        statusCode: 200,
+        success: true,
+        providerReference: provRef,
+        durationMs,
+      });
+
+      return { success: true, provider: "BIGWINDATA", providerReference: provRef, status: "PROCESSING", price: res.price, raw: res };
+    } catch (err: any) {
+      const durationMs = Date.now() - startTime;
+      const errMsg = err?.message || "BigWin Data dispatch failed";
+      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "BIGWINDATA",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.bigwindata.baseUrl || DEFAULT_BIGWINDATA_BASE_URL}/purchase`,
+        method: "POST",
+        requestPayload: { recipient: order.phoneNumber, idempotencyKey },
+        responsePayload: { error: errMsg },
+        statusCode: 500,
+        success: false,
+        errorMessage: errMsg,
+        durationMs,
+      });
+      return { success: false, provider: "BIGWINDATA", error: errMsg };
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Dispatched to BIGWIN_TELECEL (bigwinportal.com)
+  // -------------------------------------------------------------------------
+  if (provider === "BIGWIN_TELECEL") {
+    if (!config.bigwinTelecel.enabled || !config.bigwinTelecel.apiKey) {
+      return {
+        success: false,
+        provider: "BIGWIN_TELECEL",
+        error: "BigWin Portal (Telecel) integration is disabled or missing API key in settings.",
+      };
+    }
+
+    const startTime = Date.now();
+    const client = new BigwinTelecelClient(config.bigwinTelecel);
+    const reference = `BWT-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    try {
+      const res = await client.sendDataBundle({
+        phone: order.phoneNumber,
+        dataGB: Number(order.gbAmount),
+        reference,
+      });
+
+      const durationMs = Date.now() - startTime;
+      const provRef = `BIGWIN_TELECEL:${res.transactionId || res.reference || reference}`;
+
+      await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          status: "PROCESSING",
+          providerReference: provRef,
+          failureReason: null,
+        },
+      });
+
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "BIGWIN_TELECEL",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.bigwinTelecel.baseUrl || DEFAULT_BIGWIN_TELECEL_BASE_URL}/api/v1/share/send`,
+        method: "POST",
+        requestPayload: { phone: order.phoneNumber, dataGB: Number(order.gbAmount), reference },
+        responsePayload: res.raw || res,
+        statusCode: 200,
+        success: true,
+        providerReference: provRef,
+        durationMs,
+      });
+
+      return { success: true, provider: "BIGWIN_TELECEL", providerReference: provRef, status: "PROCESSING", raw: res };
+    } catch (err: any) {
+      const durationMs = Date.now() - startTime;
+      const errMsg = err?.message || "BigWin Portal dispatch failed";
+      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      await recordOrderApiLog({
+        orderId: order.id,
+        provider: "BIGWIN_TELECEL",
+        action: "SUBMIT_ORDER",
+        endpoint: `${config.bigwinTelecel.baseUrl || DEFAULT_BIGWIN_TELECEL_BASE_URL}/api/v1/share/send`,
+        method: "POST",
+        requestPayload: { phone: order.phoneNumber, dataGB: Number(order.gbAmount), reference },
+        responsePayload: { error: errMsg },
+        statusCode: 500,
+        success: false,
+        errorMessage: errMsg,
+        durationMs,
+      });
+      return { success: false, provider: "BIGWIN_TELECEL", error: errMsg };
     }
   }
 
@@ -1397,29 +1668,176 @@ export async function syncProcessingTopUpGhOrders(): Promise<{
   return { checkedBatches, updated, errors };
 }
 
-/**
- * Backward compatibility stubs for legacy sync calls (no-op)
- */
+function mapGenericProviderStatus(raw: string): "SUCCESS" | "FAILED" | "CANCELLED" | "REFUNDED" | "PROCESSING" | "PENDING" {
+  const s = (raw || "").toLowerCase().trim();
+  if (["delivered", "success", "successful", "completed", "complete", "done", "sent"].some((k) => s.includes(k))) {
+    return "SUCCESS";
+  }
+  if (["refund"].some((k) => s.includes(k))) return "REFUNDED";
+  if (["cancel"].some((k) => s.includes(k))) return "CANCELLED";
+  if (["fail", "reject", "error", "reversed", "invalid"].some((k) => s.includes(k))) return "FAILED";
+  if (["process", "submit", "queue", "progress"].some((k) => s.includes(k))) return "PROCESSING";
+  return "PENDING";
+}
+
 export async function syncBigwindataOrder(
-  _orderIdOrRecord: any,
-  _actorLabel = "Legacy Sync",
-  _options: any = {}
-): Promise<{ changed: boolean; error?: string }> {
-  return { changed: false };
+  orderIdOrRecord: any,
+  actorLabel = "BigWin Data Poller"
+): Promise<{ changed: boolean; status?: string; error?: string }> {
+  try {
+    const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
+      ? orderIdOrRecord
+      : await prisma.order.findUnique({ where: { id: Number(orderIdOrRecord) } });
+    if (!order || !order.providerReference) return { changed: false };
+
+    const config = await getProviderRoutingConfig();
+    if (!config.bigwindata.enabled || !config.bigwindata.apiKey) return { changed: false };
+
+    const client = new BigwindataClient(config.bigwindata);
+    const statusRes = await client.getOrderStatus(order.providerReference);
+    const mapped = mapGenericProviderStatus(statusRes.status);
+
+    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await changeOrderStatus(
+        order.id,
+        mapped,
+        `Synced from BigWin Data (${statusRes.reference}): ${statusRes.status}`,
+        { id: "system", label: actorLabel },
+        { force: true }
+      );
+      return { changed: true, status: mapped };
+    }
+    return { changed: false, status: mapped };
+  } catch (err: any) {
+    return { changed: false, error: err?.message || "BigWin Data status sync failed" };
+  }
 }
 
 export async function syncGhconnectOrder(
-  _orderIdOrRecord: any,
-  _actorLabel = "Legacy Sync",
-  _options: any = {}
-): Promise<{ changed: boolean; error?: string }> {
-  return { changed: false };
+  orderIdOrRecord: any,
+  actorLabel = "GHConnect Poller"
+): Promise<{ changed: boolean; status?: string; error?: string }> {
+  try {
+    const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
+      ? orderIdOrRecord
+      : await prisma.order.findUnique({ where: { id: Number(orderIdOrRecord) } });
+    if (!order || !order.providerReference) return { changed: false };
+
+    const config = await getProviderRoutingConfig();
+    if (!config.ghconnect.enabled || !config.ghconnect.apiKey) return { changed: false };
+
+    const client = new GhconnectClient(config.ghconnect);
+    const statusRes = await client.checkOrderStatus(order.providerReference);
+    const mapped = mapGenericProviderStatus(statusRes.status || "");
+
+    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await changeOrderStatus(
+        order.id,
+        mapped,
+        `Synced from GHConnect (${statusRes.reference}): ${statusRes.status}`,
+        { id: "system", label: actorLabel },
+        { force: true }
+      );
+      return { changed: true, status: mapped };
+    }
+    return { changed: false, status: mapped };
+  } catch (err: any) {
+    return { changed: false, error: err?.message || "GHConnect status sync failed" };
+  }
 }
 
 export async function syncBigwinTelecelOrder(
-  _orderIdOrRecord: any,
-  _actorLabel = "Legacy Sync",
-  _options: any = {}
-): Promise<{ changed: boolean; error?: string }> {
-  return { changed: false };
+  orderIdOrRecord: any,
+  actorLabel = "BigWin Portal Poller"
+): Promise<{ changed: boolean; status?: string; error?: string }> {
+  try {
+    const order = typeof orderIdOrRecord === "object" && orderIdOrRecord?.id
+      ? orderIdOrRecord
+      : await prisma.order.findUnique({ where: { id: Number(orderIdOrRecord) } });
+    if (!order || !order.providerReference) return { changed: false };
+
+    const config = await getProviderRoutingConfig();
+    if (!config.bigwinTelecel.enabled || !config.bigwinTelecel.apiKey) return { changed: false };
+
+    const refClean = String(order.providerReference).replace(/^(BIGWIN_TELECEL|BWTELECEL):/i, "").trim();
+    const client = new BigwinTelecelClient(config.bigwinTelecel);
+    const statusRes = await client.getOrderStatus(
+      refClean.startsWith("BWT-") ? { reference: refClean } : { transactionId: refClean }
+    );
+    const mapped = mapGenericProviderStatus(statusRes.status || "");
+
+    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await changeOrderStatus(
+        order.id,
+        mapped,
+        `Synced from BigWin Portal (${refClean}): ${statusRes.status}`,
+        { id: "system", label: actorLabel },
+        { force: true }
+      );
+      return { changed: true, status: mapped };
+    }
+    return { changed: false, status: mapped };
+  } catch (err: any) {
+    return { changed: false, error: err?.message || "BigWin Portal status sync failed" };
+  }
+}
+
+export async function syncProcessingGhconnectOrders(limit = 50): Promise<{ checked: number; updated: number; errors: number }> {
+  const orders = await prisma.order.findMany({
+    where: { status: { in: ["PENDING", "PROCESSING"] }, providerReference: { startsWith: "GHCONNECT:" } },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+  });
+  let updated = 0;
+  let errors = 0;
+  for (const o of orders) {
+    const res = await syncGhconnectOrder(o, "GHConnect Background Poller");
+    if (res.changed) updated++;
+    if (res.error) errors++;
+  }
+  return { checked: orders.length, updated, errors };
+}
+
+export async function syncProcessingBigwindataOrders(limit = 50): Promise<{ checked: number; updated: number; errors: number }> {
+  const orders = await prisma.order.findMany({
+    where: {
+      status: { in: ["PENDING", "PROCESSING"] },
+      OR: [
+        { providerReference: { startsWith: "BIGWINDATA:" } },
+        { providerReference: { startsWith: "BIGWIN:" } },
+      ],
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+  });
+  let updated = 0;
+  let errors = 0;
+  for (const o of orders) {
+    const res = await syncBigwindataOrder(o, "BigWin Data Background Poller");
+    if (res.changed) updated++;
+    if (res.error) errors++;
+  }
+  return { checked: orders.length, updated, errors };
+}
+
+export async function syncProcessingBigwinTelecelOrders(limit = 50): Promise<{ checked: number; updated: number; errors: number }> {
+  const orders = await prisma.order.findMany({
+    where: {
+      status: { in: ["PENDING", "PROCESSING"] },
+      OR: [
+        { providerReference: { startsWith: "BIGWIN_TELECEL:" } },
+        { providerReference: { startsWith: "BWTELECEL:" } },
+      ],
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+  });
+  let updated = 0;
+  let errors = 0;
+  for (const o of orders) {
+    const res = await syncBigwinTelecelOrder(o, "BigWin Portal Background Poller");
+    if (res.changed) updated++;
+    if (res.error) errors++;
+  }
+  return { checked: orders.length, updated, errors };
 }

@@ -39,7 +39,14 @@ export async function PATCH(request: NextRequest) {
         ? "********"
         : `${auditSafeInput.paystack_secret_key.slice(0, 4)}...${auditSafeInput.paystack_secret_key.slice(-4)}`;
     }
-    for (const secretKey of ["moolre_public_key", "moolre_private_key", "moolre_webhook_secret"]) {
+    for (const secretKey of [
+      "moolre_public_key",
+      "moolre_private_key",
+      "moolre_webhook_secret",
+      "ghconnect_api_key",
+      "bigwindata_webhook_secret",
+      "bigwin_telecel_api_key",
+    ]) {
       const val = auditSafeInput[secretKey];
       if (typeof val === "string" && val) {
         auditSafeInput[secretKey] = val.length <= 8

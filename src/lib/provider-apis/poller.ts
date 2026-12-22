@@ -58,9 +58,15 @@ export function startProviderSyncPoller() {
         return;
       }
 
-      const { getProviderRoutingConfig } = await import("./router");
+      const {
+        getProviderRoutingConfig,
+        syncProcessingTopUpGhOrders,
+        syncProcessingGhconnectOrders,
+        syncProcessingBigwindataOrders,
+        syncProcessingBigwinTelecelOrders,
+      } = await import("./router");
       const config = await getProviderRoutingConfig();
-      if (!config.enabled || !config.tskconnect.enabled || !config.tskconnect.apiKey) {
+      if (!config.enabled) {
         return;
       }
 
@@ -91,25 +97,55 @@ export function startProviderSyncPoller() {
       const cutoffTime = new Date(Date.now() - intervalSeconds * 1000);
 
       // Find in-flight Tskconnect orders (PENDING or PROCESSING) and sync their status
-      const inFlightTskOrders = await prisma.order.findMany({
-        where: {
-          status: { in: ["PENDING", "PROCESSING"] },
-          providerReference: { startsWith: "TSKCONNECT:" },
-          updatedAt: { lte: cutoffTime },
-        },
-        take: 100,
-        orderBy: { updatedAt: "asc" },
-      });
+      if (config.tskconnect.enabled && config.tskconnect.apiKey) {
+        const inFlightTskOrders = await prisma.order.findMany({
+          where: {
+            status: { in: ["PENDING", "PROCESSING"] },
+            providerReference: { startsWith: "TSKCONNECT:" },
+            updatedAt: { lte: cutoffTime },
+          },
+          take: 100,
+          orderBy: { updatedAt: "asc" },
+        });
 
-      if (inFlightTskOrders.length > 0) {
-        console.log(`[ProviderSyncPoller] Syncing ${inFlightTskOrders.length} in-flight Tskconnect order(s)...`);
-        for (const order of inFlightTskOrders) {
-          try {
-            await syncTskconnectOrder(order, "Automatic Background Poller");
-          } catch (err: any) {
-            console.error(`[ProviderSyncPoller] Error syncing Tskconnect order #${order.id}:`, err?.message || err);
+        if (inFlightTskOrders.length > 0) {
+          console.log(`[ProviderSyncPoller] Syncing ${inFlightTskOrders.length} in-flight Tskconnect order(s)...`);
+          for (const order of inFlightTskOrders) {
+            try {
+              await syncTskconnectOrder(order, "Automatic Background Poller");
+            } catch (err: any) {
+              console.error(`[ProviderSyncPoller] Error syncing Tskconnect order #${order.id}:`, err?.message || err);
+            }
           }
         }
+      }
+
+      // Dedicated poller for TopUpGH orders
+      if (config.topupgh.enabled && config.topupgh.apiKey && config.topupgh.apiSecret) {
+        await syncProcessingTopUpGhOrders().catch((err: any) =>
+          console.error("[ProviderSyncPoller] TopUpGH sync error:", err?.message || err)
+        );
+      }
+
+      // Dedicated poller for GHConnect orders
+      if (config.ghconnect.enabled && config.ghconnect.apiKey) {
+        await syncProcessingGhconnectOrders(50).catch((err: any) =>
+          console.error("[ProviderSyncPoller] GHConnect sync error:", err?.message || err)
+        );
+      }
+
+      // Dedicated poller for BigWin Data orders
+      if (config.bigwindata.enabled && config.bigwindata.apiKey) {
+        await syncProcessingBigwindataOrders(50).catch((err: any) =>
+          console.error("[ProviderSyncPoller] BigWin Data sync error:", err?.message || err)
+        );
+      }
+
+      // Dedicated poller for BigWin Portal (Telecel) orders
+      if (config.bigwinTelecel.enabled && config.bigwinTelecel.apiKey) {
+        await syncProcessingBigwinTelecelOrders(50).catch((err: any) =>
+          console.error("[ProviderSyncPoller] BigWin Portal sync error:", err?.message || err)
+        );
       }
 
       // Auto-reconcile any pending Paystack wallet top-ups
