@@ -13,7 +13,21 @@ import { formatDateTime, formatGHS, BATCH_ACTION_ELIGIBLE } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { FileSpreadsheet } from "lucide-react";
 
-type BatchAction = "Pending" | "Processing" | "Processed" | "Refund" | "MARK_PROCESSING" | "MARK_COMPLETED" | "MARK_FAILED" | "CANCEL";
+type BatchAction =
+  | "Pending"
+  | "Processing"
+  | "Processed"
+  | "CANCELLED"
+  | "FAILED"
+  | "REFUNDED"
+  | "AWAITING_VERIFICATION"
+  | "AWAITING_DELIVERY"
+  | "MANUAL_IN_PROGRESS"
+  | "Refund"
+  | "MARK_PROCESSING"
+  | "MARK_COMPLETED"
+  | "MARK_FAILED"
+  | "CANCEL";
 
 interface DetailOrder {
   id: number;
@@ -57,10 +71,15 @@ interface BatchDetail {
 }
 
 const ACTIONS: Array<{ action: BatchAction; label: string; destructive?: boolean }> = [
-  { action: "Pending", label: "Pending" },
+  { action: "Pending", label: "Undelivered" },
   { action: "Processing", label: "Processing" },
-  { action: "Processed", label: "Processed" },
-  { action: "Refund", label: "Refund", destructive: true },
+  { action: "Processed", label: "Delivered" },
+  { action: "CANCELLED", label: "Cancel and Refund", destructive: true },
+  { action: "FAILED", label: "Failed and Refunded", destructive: true },
+  { action: "REFUNDED", label: "Refunded and Re-imbursed" },
+  { action: "AWAITING_VERIFICATION", label: "Awaits Verification" },
+  { action: "AWAITING_DELIVERY", label: "Awaits Delivery" },
+  { action: "MANUAL_IN_PROGRESS", label: "Manual In-Progress" },
 ];
 
 export function BatchDetailSheet({

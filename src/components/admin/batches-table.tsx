@@ -241,10 +241,15 @@ export function BatchesTable({
                         className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-800 outline-none transition hover:border-brand-500 dark:border-white/10 dark:bg-[#11141D] dark:text-slate-100 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-[#11141D] dark:[&>option]:text-slate-100 cursor-pointer"
                       >
                         <option value="" disabled>Change Status ▾</option>
-                        <option value="Pending">Pending</option>
+                        <option value="Pending">Undelivered</option>
                         <option value="Processing">Processing</option>
-                        <option value="Processed">Processed</option>
-                        <option value="Refund">Refund</option>
+                        <option value="Processed">Delivered</option>
+                        <option value="CANCELLED">Cancel and Refund</option>
+                        <option value="FAILED">Failed and Refunded</option>
+                        <option value="REFUNDED">Refunded and Re-imbursed</option>
+                        <option value="AWAITING_VERIFICATION">Awaits Verification</option>
+                        <option value="AWAITING_DELIVERY">Awaits Delivery</option>
+                        <option value="MANUAL_IN_PROGRESS">Manual In-Progress</option>
                       </select>
                     </td>
                   )}

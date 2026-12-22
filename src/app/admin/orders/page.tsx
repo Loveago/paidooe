@@ -564,12 +564,15 @@ export default function AdminOrdersPage() {
             <option value="">All statuses</option>
             {viewMode === "single"
               ? [
-                  { value: "Pending", label: "Pending" },
-                  { value: "Processing", label: "Processing" },
-                  { value: "Processed", label: "Processed" },
-                  { value: "Failed", label: "Failed" },
-                  { value: "Cancelled", label: "Cancelled" },
-                  { value: "Refund", label: "Refund" },
+                  { value: "PENDING", label: "Undelivered" },
+                  { value: "PROCESSING", label: "Processing" },
+                  { value: "SUCCESS", label: "Delivered" },
+                  { value: "CANCELLED", label: "Cancel and Refund" },
+                  { value: "FAILED", label: "Failed and Refunded" },
+                  { value: "REFUNDED", label: "Refunded and Re-imbursed" },
+                  { value: "AWAITING_VERIFICATION", label: "Awaits Verification" },
+                  { value: "AWAITING_DELIVERY", label: "Awaits Delivery" },
+                  { value: "MANUAL_IN_PROGRESS", label: "Manual In-Progress" },
                 ].map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
@@ -714,8 +717,23 @@ export default function AdminOrdersPage() {
             <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Processed")}>
               Delivered
             </Button>
-            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Refund")}>
-              Refund
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("CANCELLED")}>
+              Cancel and Refund
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("FAILED")}>
+              Failed and Refunded
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("REFUNDED")}>
+              Refunded and Re-imbursed
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("AWAITING_VERIFICATION")}>
+              Awaits Verification
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("AWAITING_DELIVERY")}>
+              Awaits Delivery
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("MANUAL_IN_PROGRESS")}>
+              Manual In-Progress
             </Button>
             <button
               type="button"
@@ -750,17 +768,29 @@ export default function AdminOrdersPage() {
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Pending")}>
               Undelivered
             </Button>
-            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("AWAITING_VERIFICATION")}>
-              Awaiting Verification
-            </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Processing")}>
               Processing
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Processed")}>
               Delivered
             </Button>
-            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Refund")}>
-              Refund
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("CANCELLED")}>
+              Cancel and Refund
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("FAILED")}>
+              Failed and Refunded
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("REFUNDED")}>
+              Refunded and Re-imbursed
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("AWAITING_VERIFICATION")}>
+              Awaits Verification
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("AWAITING_DELIVERY")}>
+              Awaits Delivery
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("MANUAL_IN_PROGRESS")}>
+              Manual In-Progress
             </Button>
             <Button
               size="sm"

@@ -25,11 +25,16 @@ const ACTION_TARGET: Record<string, string> = {
   COMPLETED: "SUCCESS",
   Processed: "SUCCESS",
   MARK_FAILED: "FAILED",
-  CANCEL: "REFUNDED",
+  FAILED: "FAILED",
+  CANCEL: "CANCELLED",
+  CANCELLED: "CANCELLED",
   REFUND: "REFUNDED",
   MARK_REFUND: "REFUNDED",
   REFUNDED: "REFUNDED",
   Refund: "REFUNDED",
+  AWAITING_VERIFICATION: "AWAITING_VERIFICATION",
+  AWAITING_DELIVERY: "AWAITING_DELIVERY",
+  MANUAL_IN_PROGRESS: "MANUAL_IN_PROGRESS",
 };
 
 /** Batch detail: batch + user + recipients + aggregates + linked exports (§6). */
