@@ -79,7 +79,11 @@ export async function POST(req: NextRequest) {
     const amountPesewas = feeCalc.totalPesewas;
     const now = new Date();
     const datePart = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}${String(now.getUTCDate()).padStart(2, "0")}`;
-    const randPart = crypto.randomInt(10000, 100000);
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let randPart = "";
+    for (let i = 0; i < 6; i++) {
+      randPart += alphabet[crypto.randomInt(0, alphabet.length)];
+    }
     const reference = `BUY-${datePart}-${randPart}`;
 
     const origin =
