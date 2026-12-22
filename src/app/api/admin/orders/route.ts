@@ -35,19 +35,28 @@ export async function GET(request: NextRequest) {
     if (q) {
       const trimmed = q.trim();
       const parsedId = parseOrderCode(trimmed);
-      const idMatch = trimmed.match(/^(?:ORD-|API-)?0*(\d+)$/i);
-      const orConditions: any[] = [
-        { phoneNumber: { contains: trimmed } },
-        { externalReference: { contains: trimmed } },
-        { user: { is: { email: { contains: trimmed } } } },
-        { user: { is: { name: { contains: trimmed } } } },
-      ];
-      if (parsedId && parsedId > 0 && parsedId < 2147483647) {
-        orConditions.push({ id: parsedId });
-      } else if (idMatch && Number(idMatch[1]) < 2147483647) {
-        orConditions.push({ id: Number(idMatch[1]) });
+      const idMatch = trimmed.match(/^(?:CT-|ORD-|API-)?0*(\d+)$/i);
+      const isCtPrefixOnly = /^ct-?$/i.test(trimmed);
+
+      if (!isCtPrefixOnly) {
+        const orConditions: any[] = [
+          { phoneNumber: { contains: trimmed, mode: "insensitive" } },
+          { externalReference: { contains: trimmed, mode: "insensitive" } },
+          { providerReference: { contains: trimmed, mode: "insensitive" } },
+          { batch: { is: { batchCode: { contains: trimmed, mode: "insensitive" } } } },
+          { user: { is: { email: { contains: trimmed, mode: "insensitive" } } } },
+          { user: { is: { name: { contains: trimmed, mode: "insensitive" } } } },
+          { user: { is: { username: { contains: trimmed, mode: "insensitive" } } } },
+          { storefrontOrder: { is: { paymentReference: { contains: trimmed, mode: "insensitive" } } } },
+          { storefrontOrder: { is: { storefront: { is: { name: { contains: trimmed, mode: "insensitive" } } } } } },
+        ];
+        if (parsedId && parsedId > 0 && parsedId < 2147483647) {
+          orConditions.push({ id: parsedId });
+        } else if (idMatch && Number(idMatch[1]) > 0 && Number(idMatch[1]) < 2147483647) {
+          orConditions.push({ id: Number(idMatch[1]) });
+        }
+        where.OR = orConditions;
       }
-      where.OR = orConditions;
     }
 
     const [data, total] = await Promise.all([

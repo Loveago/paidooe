@@ -61,12 +61,32 @@ export function buildBatchWhere(filters: BatchListFilters): Prisma.OrderBatchWhe
   if (filters.userId) where.userId = filters.userId;
   if (filters.packageId) where.orders = { some: { packageId: filters.packageId } };
   if (filters.q) {
-    where.OR = [
-      { batchCode: { contains: filters.q } },
-      { user: { is: { name: { contains: filters.q } } } },
-      { user: { is: { email: { contains: filters.q } } } },
-      { orders: { some: { phoneNumber: { contains: filters.q } } } },
-    ];
+    const trimmed = filters.q.trim();
+    if (trimmed) {
+      // If user types "ct" or "ct-" (order code prefix), match all batches with orders
+      if (/^ct-?$/i.test(trimmed)) {
+        where.orders = { some: {} };
+      } else {
+        const cleanDigits = trimmed.replace(/^(?:ct-|cf-batch-|batch-|ord-|api-)/i, "").trim();
+        const orClauses: Prisma.OrderBatchWhereInput[] = [
+          { batchCode: { contains: trimmed, mode: "insensitive" } },
+          { user: { is: { name: { contains: trimmed, mode: "insensitive" } } } },
+          { user: { is: { email: { contains: trimmed, mode: "insensitive" } } } },
+          { user: { is: { username: { contains: trimmed, mode: "insensitive" } } } },
+          { orders: { some: { phoneNumber: { contains: trimmed, mode: "insensitive" } } } },
+          { orders: { some: { externalReference: { contains: trimmed, mode: "insensitive" } } } },
+          { orders: { some: { providerReference: { contains: trimmed, mode: "insensitive" } } } },
+        ];
+        if (cleanDigits && /^\d+$/.test(cleanDigits)) {
+          orClauses.push({ batchCode: { contains: cleanDigits, mode: "insensitive" } });
+          const asNum = Number(cleanDigits);
+          if (asNum > 0 && asNum < 2147483647) {
+            orClauses.push({ orders: { some: { id: asNum } } });
+          }
+        }
+        where.OR = orClauses;
+      }
+    }
   }
   if (filters.from || filters.to) {
     where.createdAt = {};
