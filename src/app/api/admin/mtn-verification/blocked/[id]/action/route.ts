@@ -49,6 +49,18 @@ export async function POST(
       return NextResponse.json({ success: true, status: "REJECTED" });
     }
 
+    if (action === "REMOVE" || action === "DELETE") {
+      await prisma.blockedMtnNumber.delete({ where: { id } });
+
+      await recordAudit({
+        actorLabel: admin.email,
+        action: "ADMIN_REMOVED_BLOCKED_MTN_NUMBER",
+        target: `blocked:${blocked.normalizedNumber}`,
+      });
+
+      return NextResponse.json({ success: true, deleted: true });
+    }
+
     return apiError(400, "Invalid action");
   } catch (err) {
     return handleRouteError(err);

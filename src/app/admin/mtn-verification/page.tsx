@@ -486,6 +486,33 @@ export default function AdminMtnVerificationPage() {
     setNumberDetailsModalOpen(true);
   };
 
+  const handleBulkBlockedAction = async (action: "VERIFY" | "REMOVE") => {
+    const ids = Array.from(selectedBlockedIds);
+    if (ids.length === 0) return;
+    if (action === "REMOVE" && !window.confirm(`Remove ${ids.length} selected number(s) from the blocked list?`)) {
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin/mtn-verification/blocked/bulk-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blockedIds: ids, action }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Bulk action failed");
+      if (action === "VERIFY") {
+        toast(`Verified and added ${d.verified ?? ids.length} number(s) to Accepted`, "success");
+      } else {
+        toast(`Removed ${d.count ?? ids.length} number(s) from Blocked`, "success");
+      }
+      setSelectedBlockedIds(new Set());
+      fetchBlocked();
+      fetchStats();
+    } catch (err: any) {
+      toast(err?.message || "Bulk action failed", "error");
+    }
+  };
+
   const handleCreateBatchFromBlocked = async () => {
     if (!selectedBlockedIds.size) return;
     try {
@@ -1562,14 +1589,32 @@ export default function AdminMtnVerificationPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {selectedBlockedIds.size > 0 && (
-                  <Button
-                    size="sm"
-                    onClick={handleCreateBatchFromBlocked}
-                    className="h-8.5 text-xs bg-brand-600 hover:bg-brand-700 text-white"
-                  >
-                    <Layers className="h-3.5 w-3.5 mr-1" />
-                    Create Batch ({selectedBlockedIds.size})
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => handleBulkBlockedAction("VERIFY")}
+                      className="h-8.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                      Verify Selected ({selectedBlockedIds.size})
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => handleBulkBlockedAction("REMOVE")}
+                      className="h-8.5 text-xs bg-rose-600 hover:bg-rose-700 text-white"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mr-1" />
+                      Remove Selected ({selectedBlockedIds.size})
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleCreateBatchFromBlocked}
+                      className="h-8.5 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                    >
+                      <Layers className="h-3.5 w-3.5 mr-1" />
+                      Create Batch ({selectedBlockedIds.size})
+                    </Button>
+                  </>
                 )}
 
                 <Button
@@ -1724,6 +1769,19 @@ export default function AdminMtnVerificationPage() {
                                   </Button>
                                 </>
                               )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                                onClick={() => {
+                                  if (window.confirm(`Remove ${b.number} from the blocked list?`)) {
+                                    handleBlockedAction(b.id, "REMOVE");
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                Remove
+                              </Button>
                               <Link href={`/admin/orders?q=${b.number}`}>
                                 <Button variant="ghost" size="sm" className="h-7 text-xs text-slate-500">
                                   History
