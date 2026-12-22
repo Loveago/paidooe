@@ -121,13 +121,22 @@ export function isHeaderLine(line: string): boolean {
  * and matches the available package.
  * Returns null for headers/blank/invalid lines.
  */
-export function parseOrderLine(
+export interface DetailedParseResult {
+  order: ParsedOrderLine | null;
+  error: string | null;
+}
+
+/**
+ * Same as parseOrderLine, but also returns a clear human-readable reason
+ * when a line cannot be parsed (e.g. "No 4 GB MTN package available").
+ */
+export function parseOrderLineDetailed(
   line: string,
   packages: OrderParsePackage[],
   defaultNetwork: string,
   defaultGb?: number
-): ParsedOrderLine | null {
-  if (isHeaderLine(line)) return null;
+): DetailedParseResult {
+  if (isHeaderLine(line)) return { order: null, error: null };
 
   // 1. Strip leading item / list numbering e.g. "1. ", "1) ", "#1 ", "No. 12: "
   let workingLine = line.trim().replace(/^\s*(?:no\.?|#)?\s*\d{1,4}[.)\-:]\s+/i, "");
@@ -176,8 +185,10 @@ export function parseOrderLine(
     }
   }
 
-  if (!phone) return null;
-  if (!phoneSchema.safeParse(phone).success) return null;
+  if (!phone) return { order: null, error: "Invalid or missing phone number" };
+  if (!phoneSchema.safeParse(phone).success) {
+    return { order: null, error: `Invalid Ghana phone number (${phone})` };
+  }
 
   // 3. Remove the matched phone number to isolate the remainder of the line
   let rem = workingLine.replace(rawPhoneMatch, " ");
@@ -207,16 +218,33 @@ export function parseOrderLine(
     const n = parseFloat(gbMatch[1].replace(",", "."));
     if (Number.isFinite(n) && n > 0 && n <= 1000) {
       gbAmount = n;
+    } else {
+      return { order: null, error: `Invalid data size (${gbMatch[1]} GB)` };
     }
   }
 
   const effectiveGb = gbAmount ?? defaultGb ?? null;
-  if (effectiveGb == null) return null;
+  if (effectiveGb == null) return { order: null, error: "Missing data size (GB)" };
 
   const resolved = network ?? defaultNetwork;
+  const networkLabel = NETWORK_LABELS[resolved] ?? resolved;
   const price =
     packages.find((q) => q.network === resolved && q.gbAmount === effectiveGb)?.price ?? null;
-  if (price == null) return null;
+  if (price == null) {
+    return { order: null, error: `No ${effectiveGb} GB ${networkLabel} package available` };
+  }
 
-  return { phoneNumber: phone, network: resolved, gbAmount: effectiveGb, price };
+  return {
+    order: { phoneNumber: phone, network: resolved, gbAmount: effectiveGb, price },
+    error: null,
+  };
+}
+
+export function parseOrderLine(
+  line: string,
+  packages: OrderParsePackage[],
+  defaultNetwork: string,
+  defaultGb?: number
+): ParsedOrderLine | null {
+  return parseOrderLineDetailed(line, packages, defaultNetwork, defaultGb).order;
 }

@@ -8,6 +8,7 @@ import { NETWORKS, formatGHS, type NetworkProvider } from "@/lib/types";
 import {
   NETWORK_LABELS,
   parseOrderLine,
+  parseOrderLineDetailed,
   normalizeTextNumbers,
   splitOrderLines,
   isHeaderLine,
@@ -66,6 +67,10 @@ export default function SendOrderPage() {
   const [network, setNetwork] = React.useState<NetworkProvider>("MTN");
   const [tab, setTab] = React.useState<"paste" | "upload">("paste");
   const [bulkText, setBulkText] = React.useState("");
+  const [skippedDetails, setSkippedDetails] = React.useState<
+    Array<{ lineNumber: number; text: string; reason: string }>
+  >([]);
+  const backdropRef = React.useRef<HTMLDivElement | null>(null);
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
@@ -548,14 +553,26 @@ export default function SendOrderPage() {
   const handleText = (text: string, source: string) => {
     const rawLines = splitOrderLines(text);
     const parsed: Line[] = [];
-    let skipped = 0;
-    rawLines.forEach((line) => {
+    const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
+    rawLines.forEach((line, idx) => {
       if (isHeaderLine(line)) return;
-      const parsedLine = parseOrderLine(line, packages, activeNetwork);
-      if (parsedLine) parsed.push(parsedLine);
-      else skipped++;
+      const result = parseOrderLineDetailed(line, packages, activeNetwork);
+      if (result.order) parsed.push(result.order);
+      else if (result.error) {
+        skippedList.push({ lineNumber: idx + 1, text: line, reason: result.error });
+      }
     });
-    addParsed(parsed, skipped, source, text);
+    setSkippedDetails(skippedList);
+    addParsed(parsed, skippedList.length, source, text);
+    if (skippedList.length > 0) {
+      const first = skippedList[0];
+      toast(
+        `Skipped Line ${first.lineNumber} (${first.text}): ${first.reason}${
+          skippedList.length > 1 ? ` (+${skippedList.length - 1} more)` : ""
+        }`,
+        "warning"
+      );
+    }
   };
 
   const handleFile = async (file: File) => {
@@ -580,17 +597,29 @@ export default function SendOrderPage() {
       }
       const rows: string[][] = json.rows ?? [];
       const parsed: Line[] = [];
-      let skipped = 0;
-      for (const row of rows) {
+      const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
+      rows.forEach((row, idx) => {
         const rawLine = row.join(",").trim();
-        if (!rawLine) continue;
+        if (!rawLine) return;
         const line = normalizeTextNumbers(rawLine);
-        if (isHeaderLine(line)) continue;
-        const parsedLine = parseOrderLine(line, packages, activeNetwork);
-        if (parsedLine) parsed.push(parsedLine);
-        else skipped++;
+        if (isHeaderLine(line)) return;
+        const result = parseOrderLineDetailed(line, packages, activeNetwork);
+        if (result.order) parsed.push(result.order);
+        else if (result.error) {
+          skippedList.push({ lineNumber: idx + 1, text: line, reason: result.error });
+        }
+      });
+      setSkippedDetails(skippedList);
+      addParsed(parsed, skippedList.length, file.name);
+      if (skippedList.length > 0) {
+        const first = skippedList[0];
+        toast(
+          `Skipped Row ${first.lineNumber}: ${first.reason}${
+            skippedList.length > 1 ? ` (+${skippedList.length - 1} more)` : ""
+          }`,
+          "warning"
+        );
       }
-      addParsed(parsed, skipped, file.name);
     } catch {
       toast("Failed to read the Excel file", "error");
     } finally {
@@ -739,15 +768,18 @@ export default function SendOrderPage() {
     if (!ordersToSubmit.length && tab === "paste" && bulkText.trim()) {
       const rawLines = splitOrderLines(bulkText);
       const parsed: Line[] = [];
-      let skipped = 0;
-      rawLines.forEach((line) => {
+      const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
+      rawLines.forEach((line, idx) => {
         if (isHeaderLine(line)) return;
-        const parsedLine = parseOrderLine(line, packages, activeNetwork);
-        if (parsedLine) parsed.push(parsedLine);
-        else skipped++;
+        const result = parseOrderLineDetailed(line, packages, activeNetwork);
+        if (result.order) parsed.push(result.order);
+        else if (result.error) {
+          skippedList.push({ lineNumber: idx + 1, text: line, reason: result.error });
+        }
       });
+      setSkippedDetails(skippedList);
       if (parsed.length > 0) {
-        addParsed(parsed, skipped, "pasted text", bulkText);
+        addParsed(parsed, skippedList.length, "pasted text", bulkText);
         return;
       }
     }
@@ -1160,15 +1192,60 @@ export default function SendOrderPage() {
                     </div>
                   )}
 
-                  {taggedLines.length === 0 && (
-                  <div className="relative">
+                  {taggedLines.length === 0 && (() => {
+                    const rawTextareaLines = bulkText ? bulkText.split(/\r?\n/) : [];
+                    const lineIssues: Array<{ lineNumber: number; text: string; reason: string }> = [];
+                    const invalidLineSet = new Set<number>();
+                    rawTextareaLines.forEach((rawLine, idx) => {
+                      const trimmed = rawLine.trim();
+                      if (!trimmed || isHeaderLine(trimmed)) return;
+                      const res = parseOrderLineDetailed(trimmed, packages, activeNetwork);
+                      if (!res.order && res.error) {
+                        invalidLineSet.add(idx);
+                        lineIssues.push({ lineNumber: idx + 1, text: trimmed, reason: res.error });
+                      }
+                    });
+                    const displayIssues = lineIssues.length > 0 ? lineIssues : skippedDetails;
+
+                    return (
+                  <div className="space-y-2">
+                  <div className="relative rounded-2xl border border-slate-200/90 bg-slate-50/50 shadow-inner dark:border-white/10 dark:bg-white/[0.03] overflow-hidden focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/20 dark:focus-within:bg-[#070c14]">
+                    {/* Scroll-synced red highlight backdrop for invalid lines */}
+                    {invalidLineSet.size > 0 && (
+                      <div
+                        ref={backdropRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 overflow-hidden p-4 font-mono text-xs sm:text-sm leading-[1.6] whitespace-pre-wrap break-words text-transparent"
+                      >
+                        {rawTextareaLines.map((ln, idx) => (
+                          <div
+                            key={idx}
+                            className={
+                              invalidLineSet.has(idx)
+                                ? "rounded bg-rose-500/20 dark:bg-rose-500/25 -mx-1 px-1"
+                                : ""
+                            }
+                          >
+                            {ln || " "}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <textarea
                       rows={7}
                       placeholder={
                         "0535308873 1gb\n0241234567, 5\n0507904981 10gb\n0257467983 2"
                       }
                       value={bulkText}
-                      onChange={(e) => setBulkText(e.target.value)}
+                      onChange={(e) => {
+                        setBulkText(e.target.value);
+                        if (skippedDetails.length > 0) setSkippedDetails([]);
+                      }}
+                      onScroll={(e) => {
+                        if (backdropRef.current) {
+                          backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+                        }
+                      }}
                       onPaste={(e) => {
                         const pasted = e.clipboardData?.getData("text");
                         if (pasted) {
@@ -1185,16 +1262,49 @@ export default function SendOrderPage() {
                       onBlur={() => {
                         if (bulkText) setBulkText(normalizeTextNumbers(bulkText));
                       }}
-                      className="w-full rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 font-mono text-xs sm:text-sm text-slate-900 shadow-inner outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#070c14]"
+                      className="relative z-10 w-full bg-transparent p-4 font-mono text-xs sm:text-sm leading-[1.6] text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-600"
                     />
 
                     {bulkText.trim() && (
-                      <span className="absolute bottom-3 right-3 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                      <span className="pointer-events-none absolute bottom-3 right-3 z-20 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
                         {splitOrderLines(bulkText).filter((l) => !isHeaderLine(l)).length} line(s)
                       </span>
                     )}
                   </div>
+
+                  {/* Detailed Skipped / Invalid Line Reasons */}
+                  {displayIssues.length > 0 && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold">
+                          {displayIssues.length} invalid / skipped line{displayIssues.length === 1 ? "" : "s"}
+                        </p>
+                        {lineIssues.length === 0 && skippedDetails.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSkippedDetails([])}
+                            className="text-[11px] font-semibold underline hover:opacity-80 cursor-pointer"
+                          >
+                            Dismiss
+                          </button>
+                        )}
+                      </div>
+                      <ul className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                        {displayIssues.map((item, i) => (
+                          <li key={i} className="font-mono text-[11px] leading-snug">
+                            <span className="font-bold text-rose-700 dark:text-rose-300">
+                              Line {item.lineNumber}:
+                            </span>{" "}
+                            <span className="rounded bg-rose-500/15 px-1 py-0.5">{item.text}</span>{" "}
+                            <span className="font-sans font-semibold">→ {item.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
+                  </div>
+                    );
+                  })()}
 
                   {/* Text Toolbar Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
