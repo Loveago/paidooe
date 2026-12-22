@@ -225,7 +225,7 @@ export default async function DashboardPage() {
 
         <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-3 sm:p-3.5 space-y-1">
           <div className="flex items-center justify-between text-[#475569] dark:text-[#94A3B8]">
-            <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Pending</span>
+            <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Undelivered</span>
             <Hourglass className="h-3.5 w-3.5 text-[#D97706] dark:text-[#F59E0B]" />
           </div>
           <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#B45309] dark:text-[#F59E0B]">

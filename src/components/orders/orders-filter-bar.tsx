@@ -27,10 +27,15 @@ export function OrdersFilterBar({
         <Label>Status</Label>
         <Select value={status} onChange={(e) => onChange({ status: e.target.value })}>
           <option value="">All</option>
-          <option value="Pending">Pending</option>
-          <option value="Processing">Processing</option>
-          <option value="Processed">Processed</option>
-          <option value="Refund">Refund</option>
+          <option value="PENDING">Undelivered</option>
+          <option value="PROCESSING">Processing</option>
+          <option value="SUCCESS">Delivered</option>
+          <option value="CANCELLED">Cancel and Refund</option>
+          <option value="FAILED">Failed and Refunded</option>
+          <option value="REFUNDED">Refunded and Re-imbursed</option>
+          <option value="AWAITING_VERIFICATION">Awaits Verification</option>
+          <option value="AWAITING_DELIVERY">Awaits Delivery</option>
+          <option value="MANUAL_IN_PROGRESS">Manual In-Progress</option>
         </Select>
       </div>
       <div className="space-y-1.5">

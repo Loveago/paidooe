@@ -365,7 +365,7 @@ export default function ReportsPage() {
               <option value="ALL">All Statuses</option>
               <option value="SUCCESS">Completed (Success)</option>
               <option value="PROCESSING">Processing</option>
-              <option value="PENDING">Pending</option>
+              <option value="PENDING">Undelivered</option>
               <option value="FAILED">Failed</option>
               <option value="CANCELLED">Cancelled</option>
               <option value="REFUNDED">Refunded</option>
