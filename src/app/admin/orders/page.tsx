@@ -7,6 +7,7 @@ import { SingleOrdersTable, type AdminOrderRow } from "@/components/admin/single
 import { ApiOrdersTable } from "@/components/admin/api-orders-table";
 import { StorefrontOrdersTable, type StorefrontOrderRow } from "@/components/admin/storefront-orders-table";
 import { BatchDetailSheet } from "@/components/admin/batch-detail-sheet";
+import { OrderDetailModal } from "@/components/admin/order-detail-modal";
 import { QuickExportPanel } from "@/components/admin/quick-export-panel";
 import { TopUpGhQueueBar } from "@/components/admin/topupgh-queue-bar";
 import { Pagination } from "@/components/ui/pagination";
@@ -14,7 +15,7 @@ import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import Link from "next/link";
-import { Layers, Search, Store, RefreshCw, Activity, Pause, Play, Clock, Code2, Send } from "lucide-react";
+import { Layers, Search, Store, RefreshCw, Activity, Pause, Play, Clock, Code2, Send, X, Download } from "lucide-react";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { OrderDateFilter, getTodayRange, type DateFilterValue } from "@/components/orders/order-date-filter";
 import { useNavBadges } from "@/components/app-nav";
@@ -73,6 +74,7 @@ export default function AdminOrdersPage() {
   const [batchPages, setBatchPages] = React.useState(1);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [detailOrderId, setDetailOrderId] = React.useState<number | null>(null);
   const [selectedBatchIds, setSelectedBatchIds] = React.useState<Set<string>>(new Set());
 
   // ── single orders state ──────────────────────────────────────
@@ -228,6 +230,35 @@ export default function AdminOrdersPage() {
   };
 
   // ── single order actions ──────────────────────────────────────
+  const handleBulkExportSelected = async () => {
+    const orderIds = Array.from(selectedOrderIds);
+    if (orderIds.length === 0) return;
+    try {
+      const res = await fetch("/api/admin/orders/export-selected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast(d?.error || "Export failed", "error");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `selected-orders-${orderIds.length}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast(`Exported ${orderIds.length} order(s) to Excel`, "success");
+    } catch {
+      toast("Failed to export selected orders", "error");
+    }
+  };
+
   const handleSingleOrderStatusChange = async (orderId: number, nextStatus: string) => {
     try {
       const res = await fetch(`/api/admin/orders`, {
@@ -521,25 +552,48 @@ export default function AdminOrdersPage() {
                 ))
               : (viewMode === "storefront" ? STOREFRONT_STATUSES : BATCH_STATUSES).map((s) => (
                   <option key={s} value={s}>
-                    {s.replaceAll("_", " ")}
+                    {s === "PENDING"
+                      ? "Undelivered"
+                      : s === "PROCESSING"
+                        ? "Processing"
+                        : s === "COMPLETED" || s === "SUCCESS" || s === "PROCESSED"
+                          ? "Delivered"
+                          : s.replaceAll("_", " ")}
                   </option>
                 ))}
           </select>
 
           {/* Search */}
-          <input
-            className={selectCls + " w-60"}
-            placeholder={
-              viewMode === "storefront"
-                ? "Search phone, reference, store…"
-                : "Search phone number, code, user…"
-            }
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-          />
+          <div className="relative flex items-center gap-1.5">
+            <input
+              className={selectCls + " w-60 pr-8"}
+              placeholder={
+                viewMode === "storefront"
+                  ? "Search phone, reference, store…"
+                  : "Search phone number, code, user…"
+              }
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setPage(1);
+                }}
+                aria-label="Clear search"
+                title="Clear search"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-slate-800 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
 
           {/* Page size select */}
           <div className="flex items-center gap-1.5">
@@ -585,13 +639,13 @@ export default function AdminOrdersPage() {
           <span>{selectedBatchIds.size} batch(es) selected</span>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Pending")}>
-              Pending
+              Undelivered
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Processing")}>
               Processing
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Processed")}>
-              Processed
+              Delivered
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkBatchStatus("Refund")}>
               Refund
@@ -627,13 +681,13 @@ export default function AdminOrdersPage() {
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Pending")}>
-              Pending
+              Undelivered
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Processing")}>
               Processing
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Processed")}>
-              Processed
+              Delivered
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Refund")}>
               Refund
@@ -645,6 +699,15 @@ export default function AdminOrdersPage() {
               className="bg-brand-600 hover:bg-brand-700 text-white font-medium"
             >
               ⚡ Dispatch to API
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleBulkExportSelected}
+              className="gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export
             </Button>
             <button
               type="button"
@@ -703,6 +766,7 @@ export default function AdminOrdersPage() {
             }
           }}
           onChangeStatus={handleSingleOrderStatusChange}
+          onSelectOrder={(id) => setDetailOrderId(id)}
         />
       ) : (
         <BatchesTable
@@ -753,6 +817,10 @@ export default function AdminOrdersPage() {
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         onChanged={load}
+      />
+      <OrderDetailModal
+        orderId={detailOrderId}
+        onClose={() => setDetailOrderId(null)}
       />
     </div>
   );

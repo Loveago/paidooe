@@ -204,12 +204,12 @@ export const STATUS_META: Record<
     dot: "bg-slate-400",
   },
   PENDING: {
-    label: "Pending",
+    label: "Undelivered",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20",
     dot: "bg-amber-500",
   },
   Pending: {
-    label: "Pending",
+    label: "Undelivered",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20",
     dot: "bg-amber-500",
   },
@@ -224,22 +224,22 @@ export const STATUS_META: Record<
     dot: "bg-blue-500",
   },
   SUCCESS: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   COMPLETED: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   PROCESSED: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   Processed: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
@@ -433,12 +433,12 @@ export const NETWORK_META: Record<NetworkProvider, { label: string; className: s
 
 export const BATCH_STATUS_META: Record<string, { label: string; className: string; dot: string }> = {
   PENDING: {
-    label: "Pending",
+    label: "Undelivered",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20",
     dot: "bg-amber-500",
   },
   Pending: {
-    label: "Pending",
+    label: "Undelivered",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20",
     dot: "bg-amber-500",
   },

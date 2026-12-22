@@ -13,7 +13,9 @@ import {
   ArrowRight,
   ShieldCheck,
   X,
-  Wallet,
+  ShoppingCart,
+  Trash2,
+  Plus,
 } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
@@ -77,16 +79,32 @@ function detectCarrier(phone: string): Network | null {
   return null;
 }
 
+interface CartItem {
+  id: string;
+  phoneNumber: string;
+  packageId: string;
+  network: string;
+  gbAmount: number;
+  name: string;
+  price: number;
+}
+
+const CART_STORAGE_KEY = "toppify_buy_now_cart_v1";
+
 export default function BuyNowPage() {
   const { toast } = useToast();
   const [packages, setPackages] = useState<DataPackage[]>([]);
-  const [balance, setBalance] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingRef, setVerifyingRef] = useState(false);
   const [submissionEnabled, setSubmissionEnabled] = useState(true);
 
   const [selectedNetwork, setSelectedNetwork] = useState<Network>("MTN");
   const [sizeFilter, setSizeFilter] = useState<"ALL" | "MICRO" | "STANDARD" | "HEAVY">("ALL");
+
+  // Cart state (persisted in localStorage so it survives redirects/refreshes)
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
 
   // Modal state
   const [modalPkg, setModalPkg] = useState<DataPackage | null>(null);
@@ -98,11 +116,65 @@ export default function BuyNowPage() {
     selected: string;
   } | null>(null);
   const [lastSuccess, setLastSuccess] = useState<{
-    phone: string;
-    gbAmount: number;
-    network: string;
-    price: number;
+    reference: string;
+    count: number;
+    totalAmount: number;
   } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setCart(parsed);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
+
+  // Verify Paystack redirect callback (?reference=BUY-...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("reference") || params.get("trxref");
+    if (!ref || !ref.startsWith("BUY-")) return;
+
+    let active = true;
+    setVerifyingRef(true);
+    fetch(`/api/dashboard/buy-now/verify?reference=${encodeURIComponent(ref)}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (!res.ok) {
+          toast(data?.error || "Could not verify Paystack payment", "error");
+          return;
+        }
+        setCart([]);
+        try {
+          window.localStorage.removeItem(CART_STORAGE_KEY);
+        } catch {}
+        setLastSuccess({
+          reference: data.reference,
+          count: Number(data.count || 0),
+          totalAmount: Number(data.totalAmount || 0),
+        });
+        toast(`Payment verified! ${data.count} order(s) placed.`, "success");
+        window.history.replaceState({}, "", "/dashboard/buy-now");
+      })
+      .catch(() => {
+        if (active) toast("Network error verifying Paystack payment", "error");
+      })
+      .finally(() => {
+        if (active) setVerifyingRef(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [toast]);
 
   const loadPackages = async () => {
     try {
@@ -111,7 +183,6 @@ export default function BuyNowPage() {
         const data = await res.json();
         const pkgs: DataPackage[] = data.packages || [];
         setPackages(pkgs);
-        setBalance(typeof data.userBalance === "number" ? data.userBalance : 0);
         if (data.submissionEnabled === false) setSubmissionEnabled(false);
       }
     } catch {
@@ -166,47 +237,23 @@ export default function BuyNowPage() {
     setModalError(null);
   };
 
-  const executeBuyNow = async (cleanPhone: string) => {
+  const addItemToCart = (cleanPhone: string) => {
     if (!modalPkg) return;
     const cost = modalPkg.price ?? modalPkg.retailPriceGHS ?? 0;
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orders: [
-            {
-              phoneNumber: cleanPhone,
-              network: modalPkg.network,
-              gbAmount: modalPkg.gbAmount,
-              packageId: modalPkg.id,
-            },
-          ],
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setModalError(data.error || "Order dispatch failed.");
-        return;
-      }
-
-      toast(`Order placed for ${cleanPhone}!`, "success");
-      setLastSuccess({
-        phone: cleanPhone,
-        gbAmount: modalPkg.gbAmount,
-        network: modalPkg.network,
-        price: cost,
-      });
-      setPhone("");
-      setModalPkg(null);
-      loadPackages();
-    } catch {
-      setModalError("Network connection error. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
+    const item: CartItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      phoneNumber: cleanPhone,
+      packageId: modalPkg.id,
+      network: modalPkg.network,
+      gbAmount: modalPkg.gbAmount,
+      name: modalPkg.name,
+      price: cost,
+    };
+    setCart((prev) => [...prev, item]);
+    toast(`Added ${modalPkg.gbAmount} GB (${modalPkg.network}) for ${cleanPhone} to cart`, "success");
+    setPhone("");
+    setModalPkg(null);
+    setCartOpen(true);
   };
 
   const handleBuyNow = async (e: React.FormEvent) => {
@@ -220,14 +267,6 @@ export default function BuyNowPage() {
       return;
     }
 
-    const cost = modalPkg.price ?? modalPkg.retailPriceGHS ?? 0;
-    if (balance < cost) {
-      setModalError(
-        `Insufficient wallet balance. Requires ${formatGHS(cost)}, available ${formatGHS(balance)}.`
-      );
-      return;
-    }
-
     const check = checkNetworkPrefixMismatch(cleanPhone, modalPkg.network);
     if (check.mismatch) {
       setPortedWarning({
@@ -238,12 +277,38 @@ export default function BuyNowPage() {
       return;
     }
 
-    await executeBuyNow(cleanPhone);
+    addItemToCart(cleanPhone);
   };
 
+  const handlePaystackCheckout = async () => {
+    if (cart.length === 0) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/dashboard/buy-now/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: cart.map((c) => ({ phoneNumber: c.phoneNumber, packageId: c.packageId })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.authorizationUrl) {
+        toast(data?.error || "Could not start Paystack checkout", "error");
+        setSubmitting(false);
+        return;
+      }
+      window.location.href = data.authorizationUrl;
+    } catch {
+      toast("Network error starting Paystack checkout", "error");
+      setSubmitting(false);
+    }
+  };
+
+  const cartTotal = useMemo(
+    () => Math.round(cart.reduce((sum, item) => sum + item.price, 0) * 100) / 100,
+    [cart]
+  );
   const modalPrice = modalPkg ? modalPkg.price ?? modalPkg.retailPriceGHS ?? 0 : 0;
-  const insufficientBalance = modalPkg ? balance < modalPrice : false;
-  const remainingAfter = Math.max(0, balance - modalPrice);
   const modalMeta = modalPkg ? getCarrierMeta(modalPkg.network) : getCarrierMeta(selectedNetwork);
 
   return (
@@ -264,31 +329,33 @@ export default function BuyNowPage() {
             Buy Data Bundle
           </h1>
           <p className="mt-0.5 text-xs text-[#475569] dark:text-[#94A3B8]">
-            Tap any package below to enter a recipient number and dispatch instantly from your wallet.
+            Add bundles to your cart and pay securely via <strong>Paystack</strong> (not deducted from your main wallet).
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 py-2">
-            <Wallet className="h-4 w-4 text-[#4F46E5] dark:text-[#6366F1]" />
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
-                Wallet Balance
-              </p>
-              <p className="text-sm font-bold font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
-                {formatGHS(balance)}
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/dashboard/billing"
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] px-3.5 text-xs font-semibold text-white transition-colors"
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] px-4 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
-            <CreditCard className="h-3.5 w-3.5" />
-            <span>Top Up</span>
-          </Link>
+            <ShoppingCart className="h-4 w-4" />
+            <span>Cart ({cart.length})</span>
+            {cart.length > 0 && (
+              <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px]">
+                {formatGHS(cartTotal)}
+              </span>
+            )}
+          </button>
         </div>
       </div>
+
+      {verifyingRef && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          <span>Verifying your Paystack payment and placing your order(s)...</span>
+        </div>
+      )}
 
       {/* Submission Disabled Banner */}
       {!submissionEnabled && (
@@ -304,9 +371,9 @@ export default function BuyNowPage() {
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>
-              Dispatched <strong>{lastSuccess.gbAmount} GB</strong> ({lastSuccess.network}) to{" "}
-              <strong className="font-mono">{lastSuccess.phone}</strong> for{" "}
-              <strong className="font-mono">{formatGHS(lastSuccess.price)}</strong>.
+              Payment confirmed! Placed <strong>{lastSuccess.count}</strong> order(s) for{" "}
+              <strong className="font-mono">{formatGHS(lastSuccess.totalAmount)}</strong>. Reference:{" "}
+              <strong className="font-mono">{lastSuccess.reference}</strong>
             </span>
           </div>
           <button
@@ -457,7 +524,7 @@ export default function BuyNowPage() {
                     {modalMeta.label} · {modalPkg.gbAmount} GB
                   </h2>
                   <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                    {modalPkg.description || "Non-Expiry"} · Instant Wallet Dispatch
+                    {modalPkg.description || "Non-Expiry"} · Pay via Paystack
                   </p>
                 </div>
               </div>
@@ -508,7 +575,7 @@ export default function BuyNowPage() {
                 <MomoNameLookup phone={phone} network={modalPkg.network} />
               </div>
 
-              {/* Wallet Breakdown */}
+              {/* Price Summary */}
               <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-[#475569] dark:text-[#94A3B8]">Bundle Price</span>
@@ -517,23 +584,9 @@ export default function BuyNowPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#475569] dark:text-[#94A3B8]">Wallet Balance</span>
-                  <span className="font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
-                    {formatGHS(balance)}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#252B3B] flex items-center justify-between">
-                  <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                    Balance After Order
-                  </span>
-                  <span
-                    className={`font-bold font-mono tabular-nums ${
-                      insufficientBalance
-                        ? "text-[#DC2626] dark:text-[#EF4444]"
-                        : "text-[#15803D] dark:text-[#22C55E]"
-                    }`}
-                  >
-                    {insufficientBalance ? "Insufficient" : formatGHS(remainingAfter)}
+                  <span className="text-[#475569] dark:text-[#94A3B8]">Payment Method</span>
+                  <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+                    Paystack Checkout
                   </span>
                 </div>
               </div>
@@ -547,34 +600,119 @@ export default function BuyNowPage() {
               )}
 
               {/* Actions */}
-              {insufficientBalance ? (
-                <Link
-                  href="/dashboard/billing"
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-xs font-semibold text-white transition-colors"
-                >
-                  <CreditCard className="h-4 w-4" />
-                  <span>Top Up Wallet to Continue</span>
-                </Link>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={submitting || !submissionEnabled}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Dispatching Bundle...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-4 w-4" />
-                      <span>Pay {formatGHS(modalPrice)} &amp; Dispatch</span>
-                    </>
-                  )}
-                </button>
-              )}
+              <button
+                type="submit"
+                disabled={!submissionEnabled}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add to Cart ({formatGHS(modalPrice)})</span>
+              </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── PAYSTACK CART DRAWER ───────────────────────────────────────────── */}
+      {cartOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-end bg-black/60 backdrop-blur-xs"
+          onClick={() => !submitting && setCartOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-md h-[85vh] sm:h-full bg-white dark:bg-[#11141D] border-l border-[#E2E8F0] dark:border-[#252B3B] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] dark:border-[#252B3B]">
+              <div className="flex items-center gap-2">
+                <ShoppingCart className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" />
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                  Buy Now Cart ({cart.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCartOpen(false)}
+                className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:bg-[#1A1F2C]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {cart.length === 0 ? (
+                <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Your cart is empty. Tap any bundle to add it here.
+                </div>
+              ) : (
+                cart.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {item.network} · {item.gbAmount} GB
+                      </p>
+                      <p className="font-mono text-[#475569] dark:text-[#94A3B8]">{item.phoneNumber}</p>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-bold font-mono text-[#0F172A] dark:text-[#F8FAFC]">
+                        {formatGHS(item.price)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCart((prev) => prev.filter((x) => x.id !== item.id))}
+                        className="rounded p-1 text-rose-500 hover:bg-rose-500/10"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {cart.length > 0 && (
+              <div className="p-4 border-t border-[#E2E8F0] dark:border-[#252B3B] space-y-3">
+                <div className="flex items-center justify-between text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                  <span>Total (Paystack)</span>
+                  <span className="font-mono">{formatGHS(cartTotal)}</span>
+                </div>
+                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  Paid directly via Paystack. Your Paystack reference and order reference will match for tracking.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setCart([])}
+                    className="h-11 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting || !submissionEnabled}
+                    onClick={handlePaystackCheckout}
+                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Redirecting to Paystack...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="h-4 w-4" />
+                        <span>Pay {formatGHS(cartTotal)} with Paystack</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -588,7 +726,7 @@ export default function BuyNowPage() {
         onConfirmPorted={() => {
           const target = portedWarning?.phone;
           setPortedWarning(null);
-          if (target) void executeBuyNow(target);
+          if (target) addItemToCart(target);
         }}
       />
     </div>

@@ -101,11 +101,38 @@ export function mapTopUpGhStatus(
   rawStatus?: string | null
 ): "PENDING" | "PROCESSING" | "SUCCESS" | "FAILED" | "CANCELLED" | "REFUNDED" {
   const s = (rawStatus || "").trim().toLowerCase();
-  if (["completed", "delivered", "sent", "success"].includes(s)) return "SUCCESS";
-  if (["refunded", "refund", "reversed"].includes(s)) return "REFUNDED";
-  if (["failed", "rejected", "error", "unsuccessful", "not delivered"].includes(s)) return "FAILED";
-  if (["cancelled", "canceled"].includes(s)) return "CANCELLED";
-  if (["processing", "retrying", "in_progress", "submitted", "queued"].includes(s)) return "PROCESSING";
+  if (!s) return "PENDING";
+  // Check negative/reversal phrases BEFORE positive substrings (e.g. "not delivered" before "delivered")
+  if (s.includes("refund") || s.includes("revers")) return "REFUNDED";
+  if (s.includes("cancel")) return "CANCELLED";
+  if (
+    s.includes("not delivered") ||
+    s.includes("undelivered") ||
+    s.includes("unsuccessful") ||
+    s.includes("fail") ||
+    s.includes("reject") ||
+    s.includes("error")
+  ) {
+    return "FAILED";
+  }
+  if (
+    s.includes("delivered") ||
+    s.includes("completed") ||
+    s.includes("success") ||
+    s === "sent"
+  ) {
+    return "SUCCESS";
+  }
+  if (
+    s.includes("processing") ||
+    s.includes("retrying") ||
+    s.includes("retry") ||
+    s.includes("in_progress") ||
+    s.includes("submitted") ||
+    s.includes("queued")
+  ) {
+    return "PROCESSING";
+  }
   return "PENDING";
 }
 

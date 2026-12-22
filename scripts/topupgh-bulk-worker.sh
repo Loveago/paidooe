@@ -10,6 +10,8 @@ PORT="${PORT:-3000}"
 INTERVAL_SECONDS="${TOPUPGH_WORKER_INTERVAL:-12}"
 URL="http://127.0.0.1:${PORT}/api/admin/mtn-verification/bulk-check/tick"
 QUEUE_FLUSH_URL="http://127.0.0.1:${PORT}/api/admin/provider-apis/topupgh-queue"
+STATUS_SYNC_URL="http://127.0.0.1:${PORT}/api/admin/provider-apis/topupgh-sync"
+SYNC_COUNTER=0
 
 while true; do
   SECRET=""
@@ -23,11 +25,22 @@ while true; do
       -H "x-internal-cron-secret: ${SECRET}" \
       -d '{}' >/dev/null 2>&1 || true
 
-    # Auto-dispatch any TopUpGH timer-queued orders once their timer expires
+    # Auto-dispatch any TopUpGH timer-queued orders once their timer expires (or reaches 50)
     curl -sS --max-time 60 -X POST "$QUEUE_FLUSH_URL" \
       -H "Content-Type: application/json" \
       -H "x-internal-cron-secret: ${SECRET}" \
       -d '{}' >/dev/null 2>&1 || true
+
+    # Every ~120s (10 x 12s), sync delivery status for any PROCESSING TopUpGH orders
+    # in case a webhook was missed or delayed.
+    SYNC_COUNTER=$((SYNC_COUNTER + 1))
+    if [ "$SYNC_COUNTER" -ge 10 ]; then
+      SYNC_COUNTER=0
+      curl -sS --max-time 60 -X POST "$STATUS_SYNC_URL" \
+        -H "Content-Type: application/json" \
+        -H "x-internal-cron-secret: ${SECRET}" \
+        -d '{}' >/dev/null 2>&1 || true
+    fi
   fi
 
   sleep "$INTERVAL_SECONDS"

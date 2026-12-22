@@ -155,15 +155,19 @@ export function BatchDetailSheet({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ network: detail.batch.network, batchIds: [detail.batch.id] }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        toast(json.error ?? "Export failed", "error");
+      if (res.ok) {
+        const json = await res.json();
+        downloadBase64(json.fileName, json.fileBase64);
+        toast(`Export ${json.exportCode} created — ${json.count} recipient(s)`, "success");
+        await load();
+        onChanged();
         return;
       }
-      downloadBase64(json.fileName, json.fileBase64);
-      toast(`Export ${json.exportCode} created — ${json.count} recipient(s)`, "success");
-      await load();
-      onChanged();
+
+      // If there are no pending orders left (already processed batch),
+      // fall back to direct download containing all orders in this batch.
+      window.open(`/api/admin/batches/${detail.batch.id}/download`, "_blank");
+      toast("Downloading batch Excel file (all orders)", "success");
     } finally {
       setBusy(false);
     }

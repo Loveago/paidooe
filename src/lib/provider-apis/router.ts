@@ -357,7 +357,7 @@ export async function dispatchOrder(
     }
 
     const batchRes = await dispatchTopUpGhOrdersGroup(topupghQueue.slice(0, 300), config, {
-      allowUnderMin: true,
+      allowUnderMin: Boolean(options.force),
     });
     const mine = batchRes.find((r) => r.orderId === order.id);
     return (
@@ -705,7 +705,7 @@ export async function splitMultiDispatchBatches(): Promise<void> {
   }
 }
 
-const TOPUPGH_MAX_BATCH_SIZE = 300;
+const TOPUPGH_MAX_BATCH_SIZE = 50;
 
 function getTopUpGhOldestOrderTime(orders: Array<{ createdAt?: Date | string }>): number {
   let oldest = Date.now();
@@ -722,6 +722,8 @@ function isTopUpGhBatchDue(
   delayMinutes: number
 ): boolean {
   if (orders.length === 0) return false;
+  // Auto-dispatch immediately once the queue reaches the max batch size (50 orders)
+  if (orders.length >= TOPUPGH_MAX_BATCH_SIZE) return true;
   if (delayMinutes <= 0) return true;
   const oldestMs = getTopUpGhOldestOrderTime(orders);
   return Date.now() - oldestMs >= delayMinutes * 60_000;
@@ -734,7 +736,7 @@ function formatTopUpGhTimerMessage(
   const oldestMs = getTopUpGhOldestOrderTime(orders);
   const remainingMs = Math.max(0, delayMinutes * 60_000 - (Date.now() - oldestMs));
   const remainingMins = Math.max(1, Math.ceil(remainingMs / 60_000));
-  return `Queued for TopUpGH timer dispatch (sends in ~${remainingMins} min; ${orders.length} order(s) waiting, ${delayMinutes} min timer).`;
+  return `Queued for TopUpGH batch dispatch (${orders.length}/${TOPUPGH_MAX_BATCH_SIZE}; sends at ${TOPUPGH_MAX_BATCH_SIZE} orders or in ~${remainingMins} min).`;
 }
 
 async function dispatchTopUpGhOrdersGroup(
@@ -756,6 +758,22 @@ async function dispatchTopUpGhOrdersGroup(
 
   for (let i = 0; i < orders.length; i += TOPUPGH_MAX_BATCH_SIZE) {
     const candidateChunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+    // If more than 50 orders are queued, only auto-send full 50-order batches immediately
+    // and leave the remainder in the queue until it hits 50 or the timer expires.
+    if (
+      !options.allowUnderMin &&
+      candidateChunk.length < TOPUPGH_MAX_BATCH_SIZE &&
+      !isTopUpGhBatchDue(candidateChunk, config.topupgh.dispatchDelayMinutes)
+    ) {
+      const queueMsg = formatTopUpGhTimerMessage(candidateChunk, config.topupgh.dispatchDelayMinutes);
+      for (const o of candidateChunk) {
+        results.push({
+          orderId: o.id,
+          result: { success: true, provider: "TOPUPGH", status: "PENDING", error: queueMsg },
+        });
+      }
+      continue;
+    }
     const candidateIds = candidateChunk.map((o) => o.id);
     const lockRef = `TOPUPGH_LOCK:${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
 
@@ -1164,7 +1182,7 @@ export async function dispatchOrdersBatch(orderIds: number[]): Promise<{
         }
       } else {
         const batchResults = await dispatchTopUpGhOrdersGroup(combined, config, {
-          allowUnderMin: true,
+          allowUnderMin: false,
         });
         for (const br of batchResults) {
           results.push(br);
@@ -1284,7 +1302,7 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
     }
   }
 
-  const res = await dispatchTopUpGhOrdersGroup(queued, config, { allowUnderMin: true });
+  const res = await dispatchTopUpGhOrdersGroup(queued, config, { allowUnderMin: Boolean(options.force) });
   let dispatched = 0;
   let failed = 0;
   for (const r of res) {
@@ -1293,6 +1311,90 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
   }
 
   return { flushed: true, count: queued.length, dispatched, failed };
+}
+
+/**
+ * Polls GET /orders/{order_id}/delivery-status for all PROCESSING TopUpGH orders
+ * (grouped by providerReference so 1 API call checks an entire batch of up to 50 orders).
+ */
+export async function syncProcessingTopUpGhOrders(): Promise<{
+  checkedBatches: number;
+  updated: number;
+  errors: number;
+}> {
+  const config = await getProviderRoutingConfig();
+  if (!config.enabled || !isTopUpGhActive(config.topupgh)) {
+    return { checkedBatches: 0, updated: 0, errors: 0 };
+  }
+
+  const inFlight = await prisma.order.findMany({
+    where: {
+      provider: "TOPUPGH",
+      status: "PROCESSING",
+      providerReference: { startsWith: "TOPUPGH:" },
+    },
+    select: { id: true, phoneNumber: true, status: true, providerReference: true },
+    orderBy: { createdAt: "asc" },
+    take: 300,
+  });
+
+  if (inFlight.length === 0) {
+    return { checkedBatches: 0, updated: 0, errors: 0 };
+  }
+
+  const groups = new Map<string, typeof inFlight>();
+  for (const o of inFlight) {
+    const rawId = (o.providerReference || "").replace(/^TOPUPGH:/, "").trim();
+    if (!rawId || !/^\d+$/.test(rawId)) continue;
+    const list = groups.get(rawId) || [];
+    list.push(o);
+    groups.set(rawId, list);
+  }
+
+  const client = new TopUpGhClient(config.topupgh);
+  let checkedBatches = 0;
+  let updated = 0;
+  let errors = 0;
+
+  for (const [providerOrderId, orders] of groups.entries()) {
+    checkedBatches += 1;
+    try {
+      const res: any = await client.getOrderDeliveryStatus(providerOrderId);
+      const orderObj = res?.order || res?.delivery_status || {};
+      const items: Array<{
+        beneficiary_number?: string;
+        _beneficiary_number?: string;
+        final_status?: string;
+        delivery_status?: string;
+        status?: string;
+      }> = Array.isArray(orderObj.items) ? orderObj.items : [];
+
+      for (const o of orders) {
+        const norm = normalizeGhanaPhoneNumber(o.phoneNumber);
+        const match = items.find(
+          (it) => normalizeGhanaPhoneNumber(it.beneficiary_number || it._beneficiary_number || "") === norm
+        );
+        const rawStatus =
+          match?.final_status || match?.delivery_status || match?.status || orderObj.status || "";
+        const mapped = mapTopUpGhStatus(rawStatus);
+
+        if (mapped !== o.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+          await changeOrderStatus(
+            o.id,
+            mapped,
+            `Synced from TopUpGH (#${providerOrderId}): ${rawStatus}`,
+            { id: "system", label: "TopUpGH Status Sync" },
+            { force: true }
+          );
+          updated += 1;
+        }
+      }
+    } catch {
+      errors += 1;
+    }
+  }
+
+  return { checkedBatches, updated, errors };
 }
 
 /**

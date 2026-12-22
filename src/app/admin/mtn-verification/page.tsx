@@ -123,6 +123,7 @@ export default function AdminMtnVerificationPage() {
   const [requests, setRequests] = React.useState<any[]>([]);
   const [reqTotal, setReqTotal] = React.useState(0);
   const [reqPage, setReqPage] = React.useState(1);
+  const [reqPageSize, setReqPageSize] = React.useState(20);
   const [reqSearch, setReqSearch] = React.useState("");
   const [reqStatus, setReqStatus] = React.useState("SUBMITTED");
   const [selectedReqIds, setSelectedReqIds] = React.useState<Set<string>>(new Set());
@@ -132,6 +133,7 @@ export default function AdminMtnVerificationPage() {
   const [accepted, setAccepted] = React.useState<any[]>([]);
   const [accTotal, setAccTotal] = React.useState(0);
   const [accPage, setAccPage] = React.useState(1);
+  const [accPageSize, setAccPageSize] = React.useState(20);
   const [accSearch, setAccSearch] = React.useState("");
   const [accSource, setAccSource] = React.useState("ALL");
   const [selectedAccIds, setSelectedAccIds] = React.useState<Set<string>>(new Set());
@@ -141,6 +143,7 @@ export default function AdminMtnVerificationPage() {
   const [batches, setBatches] = React.useState<any[]>([]);
   const [batchTotal, setBatchTotal] = React.useState(0);
   const [batchPage, setBatchPage] = React.useState(1);
+  const [batchPageSize, setBatchPageSize] = React.useState(20);
   const [batchStatus, setBatchStatus] = React.useState("ALL");
   const [batchSearch, setBatchSearch] = React.useState("");
   const [loadingBatches, setLoadingBatches] = React.useState(false);
@@ -149,6 +152,7 @@ export default function AdminMtnVerificationPage() {
   const [blocked, setBlocked] = React.useState<any[]>([]);
   const [blockTotal, setBlockTotal] = React.useState(0);
   const [blockPage, setBlockPage] = React.useState(1);
+  const [blockPageSize, setBlockPageSize] = React.useState(20);
   const [blockSearch, setBlockSearch] = React.useState("");
   const [blockStatus, setBlockStatus] = React.useState("ALL");
   const [loadingBlocked, setLoadingBlocked] = React.useState(false);
@@ -183,7 +187,7 @@ export default function AdminMtnVerificationPage() {
     try {
       const params = new URLSearchParams({
         page: String(reqPage),
-        pageSize: "20",
+        pageSize: String(reqPageSize),
       });
       if (reqStatus !== "ALL") params.set("status", reqStatus);
       if (reqSearch.trim()) params.set("q", reqSearch.trim());
@@ -199,7 +203,7 @@ export default function AdminMtnVerificationPage() {
     } finally {
       setLoadingRequests(false);
     }
-  }, [reqPage, reqStatus, reqSearch]);
+  }, [reqPage, reqPageSize, reqStatus, reqSearch]);
 
   // Fetch Accepted
   const fetchAccepted = React.useCallback(async () => {
@@ -207,7 +211,7 @@ export default function AdminMtnVerificationPage() {
     try {
       const params = new URLSearchParams({
         page: String(accPage),
-        pageSize: "20",
+        pageSize: String(accPageSize),
       });
       if (accSource !== "ALL") params.set("source", accSource);
       if (accSearch.trim()) params.set("q", accSearch.trim());
@@ -223,7 +227,7 @@ export default function AdminMtnVerificationPage() {
     } finally {
       setLoadingAccepted(false);
     }
-  }, [accPage, accSource, accSearch]);
+  }, [accPage, accPageSize, accSource, accSearch]);
 
   // Fetch Batches
   const fetchBatches = React.useCallback(async () => {
@@ -231,7 +235,7 @@ export default function AdminMtnVerificationPage() {
     try {
       const params = new URLSearchParams({
         page: String(batchPage),
-        pageSize: "20",
+        pageSize: String(batchPageSize),
       });
       if (batchStatus !== "ALL") params.set("status", batchStatus);
       if (batchSearch.trim()) params.set("q", batchSearch.trim());
@@ -247,7 +251,7 @@ export default function AdminMtnVerificationPage() {
     } finally {
       setLoadingBatches(false);
     }
-  }, [batchPage, batchStatus, batchSearch]);
+  }, [batchPage, batchPageSize, batchStatus, batchSearch]);
 
   // Fetch Blocked
   const fetchBlocked = React.useCallback(async () => {
@@ -255,7 +259,7 @@ export default function AdminMtnVerificationPage() {
     try {
       const params = new URLSearchParams({
         page: String(blockPage),
-        pageSize: "20",
+        pageSize: String(blockPageSize),
       });
       if (blockStatus !== "ALL") params.set("status", blockStatus);
       if (blockSearch.trim()) params.set("q", blockSearch.trim());
@@ -271,7 +275,7 @@ export default function AdminMtnVerificationPage() {
     } finally {
       setLoadingBlocked(false);
     }
-  }, [blockPage, blockStatus, blockSearch]);
+  }, [blockPage, blockPageSize, blockStatus, blockSearch]);
 
   React.useEffect(() => {
     fetchStats();
@@ -1029,11 +1033,28 @@ export default function AdminMtnVerificationPage() {
             )}
 
             {/* Requests Pagination */}
-            {reqTotal > 20 && (
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
-                <span>
-                  Showing {(reqPage - 1) * 20 + 1} to {Math.min(reqPage * 20, reqTotal)} of {reqTotal} requests
-                </span>
+            {reqTotal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span>
+                    Showing {(reqPage - 1) * reqPageSize + 1} to {Math.min(reqPage * reqPageSize, reqTotal)} of {reqTotal} requests
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      value={reqPageSize}
+                      onChange={(e) => {
+                        setReqPageSize(Number(e.target.value));
+                        setReqPage(1);
+                      }}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      {[10, 50, 100, 200, 500, 1000].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <div className="flex gap-1.5">
                   <Button
                     variant="outline"
@@ -1046,7 +1067,7 @@ export default function AdminMtnVerificationPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={reqPage * 20 >= reqTotal}
+                    disabled={reqPage * reqPageSize >= reqTotal}
                     onClick={() => setReqPage((p) => p + 1)}
                   >
                     Next
@@ -1246,11 +1267,28 @@ export default function AdminMtnVerificationPage() {
             )}
 
             {/* Pagination */}
-            {accTotal > 20 && (
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
-                <span>
-                  Showing {(accPage - 1) * 20 + 1} to {Math.min(accPage * 20, accTotal)} of {accTotal} numbers
-                </span>
+            {accTotal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span>
+                    Showing {(accPage - 1) * accPageSize + 1} to {Math.min(accPage * accPageSize, accTotal)} of {accTotal} numbers
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      value={accPageSize}
+                      onChange={(e) => {
+                        setAccPageSize(Number(e.target.value));
+                        setAccPage(1);
+                      }}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      {[10, 50, 100, 200, 500, 1000].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <div className="flex gap-1.5">
                   <Button
                     variant="outline"
@@ -1263,7 +1301,7 @@ export default function AdminMtnVerificationPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={accPage * 20 >= accTotal}
+                    disabled={accPage * accPageSize >= accTotal}
                     onClick={() => setAccPage((p) => p + 1)}
                   >
                     Next
@@ -1435,11 +1473,28 @@ export default function AdminMtnVerificationPage() {
             )}
 
             {/* Pagination */}
-            {batchTotal > 20 && (
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
-                <span>
-                  Showing {(batchPage - 1) * 20 + 1} to {Math.min(batchPage * 20, batchTotal)} of {batchTotal} batches
-                </span>
+            {batchTotal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span>
+                    Showing {(batchPage - 1) * batchPageSize + 1} to {Math.min(batchPage * batchPageSize, batchTotal)} of {batchTotal} batches
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      value={batchPageSize}
+                      onChange={(e) => {
+                        setBatchPageSize(Number(e.target.value));
+                        setBatchPage(1);
+                      }}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      {[10, 50, 100, 200, 500, 1000].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <div className="flex gap-1.5">
                   <Button
                     variant="outline"
@@ -1452,7 +1507,7 @@ export default function AdminMtnVerificationPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={batchPage * 20 >= batchTotal}
+                    disabled={batchPage * batchPageSize >= batchTotal}
                     onClick={() => setBatchPage((p) => p + 1)}
                   >
                     Next
@@ -1685,11 +1740,28 @@ export default function AdminMtnVerificationPage() {
             )}
 
             {/* Pagination */}
-            {blockTotal > 20 && (
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
-                <span>
-                  Showing {(blockPage - 1) * 20 + 1} to {Math.min(blockPage * 20, blockTotal)} of {blockTotal} records
-                </span>
+            {blockTotal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span>
+                    Showing {(blockPage - 1) * blockPageSize + 1} to {Math.min(blockPage * blockPageSize, blockTotal)} of {blockTotal} records
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      value={blockPageSize}
+                      onChange={(e) => {
+                        setBlockPageSize(Number(e.target.value));
+                        setBlockPage(1);
+                      }}
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      {[10, 50, 100, 200, 500, 1000].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <div className="flex gap-1.5">
                   <Button
                     variant="outline"
@@ -1702,7 +1774,7 @@ export default function AdminMtnVerificationPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={blockPage * 20 >= blockTotal}
+                    disabled={blockPage * blockPageSize >= blockTotal}
                     onClick={() => setBlockPage((p) => p + 1)}
                   >
                     Next

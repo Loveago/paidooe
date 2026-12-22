@@ -35,6 +35,7 @@ export function SingleOrdersTable({
   onToggleSelectRow,
   onToggleSelectAll,
   onChangeStatus,
+  onSelectOrder,
 }: {
   orders: AdminOrderRow[];
   loading: boolean;
@@ -42,6 +43,7 @@ export function SingleOrdersTable({
   onToggleSelectRow?: (id: number) => void;
   onToggleSelectAll?: () => void;
   onChangeStatus?: (orderId: number, status: string) => void;
+  onSelectOrder?: (orderId: number) => void;
 }) {
   if (loading) {
     return (
@@ -90,9 +92,13 @@ export function SingleOrdersTable({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {orders.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <tr
+                  key={o.id}
+                  onClick={() => onSelectOrder?.(o.id)}
+                  className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 ${onSelectOrder ? "cursor-pointer" : ""}`}
+                >
                   {onToggleSelectRow && (
-                    <td className="px-3 py-3">
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         checked={selectedIds?.has(o.id)}
@@ -160,7 +166,7 @@ export function SingleOrdersTable({
                     )}
                   </td>
                   {onChangeStatus && (
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <select
                         defaultValue=""
                         onChange={(ev) => {
@@ -172,9 +178,9 @@ export function SingleOrdersTable({
                         className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-800 outline-none transition hover:border-brand-500 dark:border-white/10 dark:bg-[#11141D] dark:text-slate-100 [&>option]:bg-white [&>option]:text-slate-900 dark:[&>option]:bg-[#11141D] dark:[&>option]:text-slate-100 cursor-pointer"
                       >
                         <option value="" disabled>Change Status ▾</option>
-                        <option value="Pending">Pending</option>
+                        <option value="Pending">Undelivered</option>
                         <option value="Processing">Processing</option>
-                        <option value="Processed">Processed</option>
+                        <option value="Processed">Delivered</option>
                         <option value="Refund">Refund</option>
                       </select>
                     </td>

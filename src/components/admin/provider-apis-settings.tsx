@@ -803,7 +803,7 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
               Order Dispatch Timer (minutes)
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Replaces the 5-order minimum. All queued TopUpGH orders are sent together in one batch once the oldest order has waited this many minutes. Set to <strong>0</strong> to send immediately.
+              Max <strong>50 orders per batch</strong>. Once queued orders hit 50, that batch dispatches immediately; smaller queues wait until the oldest order reaches this timer. Set to <strong>0</strong> to send immediately.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

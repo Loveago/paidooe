@@ -19,34 +19,59 @@ export async function POST(request: NextRequest) {
     }
 
     const event = String(payload.event);
-    const orderObj = payload.order || {};
-    const rawOrderId = String(orderObj.order_id ?? orderObj.reference ?? "").trim();
+    const orderObj = payload.order || payload.data || {};
+    const rawOrderId = String(
+      orderObj.retryOf ??
+        orderObj.order_id ??
+        orderObj.order_number ??
+        orderObj.reference ??
+        payload.retryOf ??
+        payload.order_id ??
+        payload.order_number ??
+        payload.reference ??
+        ""
+    ).trim();
     if (!rawOrderId) {
+      console.warn("[TopUpGH webhook] Missing order_id/reference:", JSON.stringify(payload).slice(0, 500));
       return NextResponse.json({ ok: true, ignored: "Missing order_id/reference" });
     }
 
     const providerRef = `TOPUPGH:${rawOrderId}`;
     const matchingOrders = await prisma.order.findMany({
-      where: { providerReference: providerRef },
+      where: {
+        OR: [{ providerReference: providerRef }, { externalReference: rawOrderId, provider: "TOPUPGH" }],
+      },
       select: { id: true, phoneNumber: true, status: true },
     });
 
     if (matchingOrders.length === 0) {
+      console.warn(`[TopUpGH webhook] No order found for ${providerRef} (event=${event})`);
       return NextResponse.json({ ok: true, ignored: `No order found for ${providerRef}` });
     }
 
     if (event === "delivery_status_updated") {
       const items: Array<{
         beneficiary_number?: string;
+        _beneficiary_number?: string;
+        final_status?: string;
         delivery_status?: string;
+        status?: string;
       }> = Array.isArray(orderObj.items) ? orderObj.items : [];
 
       for (const order of matchingOrders) {
         const ordNorm = normalizeGhanaPhoneNumber(order.phoneNumber);
         const matchedItem = items.find(
-          (item) => normalizeGhanaPhoneNumber(item.beneficiary_number || "") === ordNorm
+          (item) => normalizeGhanaPhoneNumber(item.beneficiary_number || item._beneficiary_number || "") === ordNorm
         );
-        const mapped = mapTopUpGhStatus(matchedItem?.delivery_status || orderObj.status);
+        const rawStatus =
+          matchedItem?.final_status ||
+          matchedItem?.delivery_status ||
+          matchedItem?.status ||
+          orderObj.final_status ||
+          orderObj.delivery_status ||
+          orderObj.status ||
+          "";
+        const mapped = mapTopUpGhStatus(rawStatus);
 
         if (mapped !== order.status && ["SUCCESS", "FAILED", "PROCESSING", "CANCELLED", "REFUNDED"].includes(mapped)) {
           await changeOrderStatus(
