@@ -362,6 +362,7 @@ export const settingsSchema = z.object({
   signup_fee_amount: z.string().max(20).optional(),
   signup_fee_description: z.string().max(120).optional(),
   support_whatsapp: z.string().max(40).optional(),
+  support_whatsapp_channel_url: z.string().max(500).optional(),
   site_name: z.string().max(80).optional(),
   site_announcement: z.string().max(300).optional(),
   popup_announcement_enabled: z.enum(["true", "false"]).optional(),

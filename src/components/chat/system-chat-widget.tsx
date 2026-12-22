@@ -17,6 +17,8 @@ import {
   Minimize2,
   ExternalLink,
   ArrowDown,
+  MessageCircle,
+  Megaphone,
 } from "lucide-react";
 import type { AuthUser } from "@/lib/types";
 
@@ -42,7 +44,50 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
   const pathname = usePathname();
   const isStaff = user.role === "ADMIN" || user.role === "MANAGER" || user.role === "SECRETARY";
   const [open, setOpen] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [supportLinks, setSupportLinks] = React.useState<{
+    whatsappNumber: string;
+    whatsappChannelUrl: string;
+  }>({ whatsappNumber: "", whatsappChannelUrl: "" });
+  const menuRef = React.useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = React.useState(false);
+
+  React.useEffect(() => {
+    if (isStaff) return;
+    fetch("/api/chat/support-links")
+      .then((r) => r.json())
+      .then((d) => {
+        setSupportLinks({
+          whatsappNumber: String(d?.whatsappNumber || "").trim(),
+          whatsappChannelUrl: String(d?.whatsappChannelUrl || "").trim(),
+        });
+      })
+      .catch(() => {});
+  }, [isStaff]);
+
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [menuOpen]);
+
+  const cleanWaDigits = (() => {
+    const d = supportLinks.whatsappNumber.replace(/\D/g, "");
+    if (!d) return "";
+    if (d.startsWith("0") && d.length === 10) return `233${d.slice(1)}`;
+    return d;
+  })();
+  const waChatUrl = cleanWaDigits ? `https://wa.me/${cleanWaDigits}` : "";
+  const waChannelUrl = supportLinks.whatsappChannelUrl
+    ? /^https?:\/\//i.test(supportLinks.whatsappChannelUrl)
+      ? supportLinks.whatsappChannelUrl
+      : `https://${supportLinks.whatsappChannelUrl}`
+    : "";
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [input, setInput] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -299,24 +344,135 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
 
   return (
     <>
-      {/* Floating Chat Trigger Button */}
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Open support chat"
-        className="fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-40 flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white shadow-lg transition-all duration-200 hover:from-[#4338CA] hover:to-[#4F46E5] hover:scale-105 active:scale-95 dark:from-[#6366F1] dark:to-[#818CF8] cursor-pointer"
-      >
-        <div className="relative flex items-center justify-center">
-          <MessageSquare className="h-6 w-6" />
-          <span className="absolute -top-1 -right-1 flex h-3 w-3">
-            <span className="relative inline-flex h-3 w-3 rounded-full border-2 border-white bg-[#14B8A6] dark:border-[#090B10]" />
-          </span>
-        </div>
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -left-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1.5 text-[11px] font-bold text-white ring-2 ring-white dark:ring-[#090B10]">
-            {unreadCount}
-          </span>
+      {/* Floating Chat Trigger Button (+ User Support Menu) */}
+      <div ref={menuRef} className="fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-40">
+        {!isStaff && menuOpen && !open && (
+          <div className="mb-3 w-64 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl dark:border-[#252B3B] dark:bg-[#11141D]">
+            <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 dark:border-[#252B3B] dark:bg-[#090B10]">
+              <p className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">How can we help?</p>
+              <p className="text-[10px] text-[#64748B] dark:text-[#94A3B8]">Choose how you&apos;d like to connect</p>
+            </div>
+            <div className="p-1.5 space-y-1">
+              {waChannelUrl ? (
+                <a
+                  href={waChannelUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#0F172A] transition hover:bg-emerald-50 dark:text-[#F8FAFC] dark:hover:bg-emerald-500/10"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <Megaphone className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">Join WhatsApp Channel</span>
+                    <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                      Updates &amp; announcements
+                    </span>
+                  </span>
+                </a>
+              ) : (
+                <div className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-slate-400 opacity-60 cursor-not-allowed">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
+                    <Megaphone className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">Join WhatsApp Channel</span>
+                    <span className="block text-[10px] font-normal">Link not configured yet</span>
+                  </span>
+                </div>
+              )}
+
+              {waChatUrl ? (
+                <a
+                  href={waChatUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#0F172A] transition hover:bg-emerald-50 dark:text-[#F8FAFC] dark:hover:bg-emerald-500/10"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#25D366]/15 text-[#16A34A] dark:text-[#4ADE80]">
+                    <MessageCircle className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">Chat us on WhatsApp</span>
+                    <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                      Direct WhatsApp support
+                    </span>
+                  </span>
+                </a>
+              ) : (
+                <div className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-slate-400 opacity-60 cursor-not-allowed">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
+                    <MessageCircle className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">Chat us on WhatsApp</span>
+                    <span className="block text-[10px] font-normal">Number not configured yet</span>
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#0F172A] transition hover:bg-indigo-50 dark:text-[#F8FAFC] dark:hover:bg-indigo-500/10 cursor-pointer"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                  <Headphones className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">Live Chat</span>
+                  <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    Chat with us on the site
+                  </span>
+                </span>
+                {unreadCount > 0 && (
+                  <span className="rounded-full bg-[#DC2626] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
         )}
-      </button>
+
+        <div className="flex justify-end">
+          <button
+            onClick={() => {
+              if (isStaff) {
+                setOpen((v) => !v);
+              } else if (open) {
+                setOpen(false);
+                setMenuOpen(false);
+              } else {
+                setMenuOpen((v) => !v);
+              }
+            }}
+            aria-label="Open support options"
+            className="flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white shadow-lg transition-all duration-200 hover:from-[#4338CA] hover:to-[#4F46E5] hover:scale-105 active:scale-95 dark:from-[#6366F1] dark:to-[#818CF8] cursor-pointer relative"
+          >
+            <div className="relative flex items-center justify-center">
+              {menuOpen && !open && !isStaff ? (
+                <X className="h-6 w-6" />
+              ) : (
+                <MessageSquare className="h-6 w-6" />
+              )}
+              <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                <span className="relative inline-flex h-3 w-3 rounded-full border-2 border-white bg-[#14B8A6] dark:border-[#090B10]" />
+              </span>
+            </div>
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -left-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1.5 text-[11px] font-bold text-white ring-2 ring-white dark:ring-[#090B10]">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
 
       {/* Chat Box Modal Window */}
       {open && (

@@ -1587,7 +1587,20 @@ export default function AdminSettingsPage() {
                   placeholder="233XXXXXXXXX"
                 />
                 <p className="text-[11px] text-slate-400">
-                  Target for the floating support WhatsApp bubble on the bottom right.
+                  Used for the &ldquo;Chat us on WhatsApp&rdquo; option in the user chat bubble menu (include country code, e.g. 233XXXXXXXXX).
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>WhatsApp Channel Link</Label>
+                <Input
+                  value={settings.support_whatsapp_channel_url ?? ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, support_whatsapp_channel_url: e.target.value }))
+                  }
+                  placeholder="https://whatsapp.com/channel/..."
+                />
+                <p className="text-[11px] text-slate-400">
+                  Used for the &ldquo;Join WhatsApp Channel&rdquo; option in the user chat bubble menu.
                 </p>
               </div>
               <div className="space-y-1.5">
