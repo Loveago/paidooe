@@ -137,6 +137,7 @@ export async function GET(request: NextRequest) {
         { name: { contains: q } },
         { username: { contains: q } },
         { phone: { contains: q } },
+        { whatsappNumber: { contains: q } },
         { walletTransactions: { some: { type: "SIGNUP_FEE", reference: { contains: q } } } },
       ];
     }
@@ -156,6 +157,7 @@ export async function GET(request: NextRequest) {
           status: true,
           balance: true,
           phone: true,
+          whatsappNumber: true,
           pricingProfileId: true,
           lastLoginAt: true,
           createdAt: true,
@@ -206,6 +208,7 @@ export async function GET(request: NextRequest) {
         status: u.status,
         balance: u.balance,
         phone: u.phone,
+        whatsappNumber: u.whatsappNumber,
         pricingProfileId: u.pricingProfileId,
         lastLoginAt: u.lastLoginAt,
         createdAt: u.createdAt,

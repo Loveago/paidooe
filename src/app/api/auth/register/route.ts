@@ -12,6 +12,7 @@ import { getSignupCodeMode, applySignupCodeInTx, validateSignupCode } from "@/li
 import { isPaystackConfigured, initializeTransaction } from "@/lib/paystack";
 import { ensureUserAffiliateCode } from "@/lib/affiliate";
 import { isArkeselSmsVerificationActive, createAndSendPhoneOtp } from "@/lib/arkesel";
+import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 
 export async function POST(request: NextRequest) {
   try {
@@ -81,12 +82,40 @@ export async function POST(request: NextRequest) {
       return apiError(409, "An account with this email already exists");
     }
 
-    const existingUsername = await prisma.user.findUnique({
-      where: { username: input.username },
+    const existingUsername = await prisma.user.findFirst({
+      where: { username: { equals: input.username, mode: "insensitive" } },
       select: { id: true, status: true },
     });
     if (existingUsername && existingUsername.id !== existing?.id) {
       return apiError(409, "This username is already taken. Please choose another.");
+    }
+
+    const normalizedPhone = normalizeGhanaPhoneNumber(input.phone);
+    const phoneDigits = input.phone.replace(/\D/g, "");
+    const phoneVariants = Array.from(
+      new Set(
+        [
+          input.phone.trim(),
+          phoneDigits,
+          normalizedPhone,
+          normalizedPhone.startsWith("0") && normalizedPhone.length === 10
+            ? `233${normalizedPhone.slice(1)}`
+            : "",
+          normalizedPhone.startsWith("0") && normalizedPhone.length === 10
+            ? `+233${normalizedPhone.slice(1)}`
+            : "",
+        ].filter(Boolean)
+      )
+    );
+    const existingPhone = await prisma.user.findFirst({
+      where: {
+        phone: { in: phoneVariants },
+        status: { not: "PENDING_PAYMENT" },
+      },
+      select: { id: true },
+    });
+    if (existingPhone && existingPhone.id !== existing?.id) {
+      return apiError(409, "This phone number is already registered to another account.");
     }
 
     const fullName = `${input.firstName} ${input.lastName}`.trim();

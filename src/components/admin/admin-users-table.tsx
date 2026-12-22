@@ -20,6 +20,8 @@ import {
   Check,
   Wallet,
   TrendingUp,
+  Phone,
+  MessageCircle,
 } from "lucide-react";
 
 function CopyRefButton({ text }: { text: string }) {
@@ -95,6 +97,8 @@ export interface UserRow {
   name: string;
   username?: string | null;
   email: string;
+  phone?: string | null;
+  whatsappNumber?: string | null;
   role: string;
   status: string;
   balance: number;
@@ -228,6 +232,22 @@ export function AdminUsersTable({
                           </p>
                         )}
                         <p className="text-xs text-slate-500 truncate mt-0.5">{u.email}</p>
+                        {(u.phone || u.whatsappNumber) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] font-mono">
+                            {u.phone && (
+                              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">
+                                <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                                {u.phone}
+                              </span>
+                            )}
+                            {u.whatsappNumber && (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                                <MessageCircle className="h-3 w-3 text-emerald-500 shrink-0" />
+                                {u.whatsappNumber}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -482,6 +502,22 @@ export function AdminUsersTable({
                               </p>
                             )}
                             <p className="text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
+                            {(u.phone || u.whatsappNumber) && (
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[11px] font-mono">
+                                {u.phone && (
+                                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300" title="Phone number">
+                                    <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                                    {u.phone}
+                                  </span>
+                                )}
+                                {u.whatsappNumber && (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400" title="WhatsApp number">
+                                    <MessageCircle className="h-3 w-3 text-emerald-500 shrink-0" />
+                                    {u.whatsappNumber}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>

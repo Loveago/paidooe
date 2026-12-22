@@ -73,6 +73,72 @@ export function AgentRegisterForm({
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendingOtp, setResendingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [newPhoneInput, setNewPhoneInput] = useState("");
+  const [changingPhone, setChangingPhone] = useState(false);
+  const [availabilityErrors, setAvailabilityErrors] = useState<{
+    username?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  }>({});
+
+  const checkAvailability = async (field: "username" | "email" | "phone", value: string) => {
+    const clean = value.trim();
+    if (!clean || (field === "username" && clean.length < 3) || (field === "phone" && clean.replace(/\D/g, "").length < 9) || (field === "email" && !clean.includes("@"))) {
+      setAvailabilityErrors((prev) => ({ ...prev, [field]: null }));
+      return;
+    }
+    try {
+      const res = await fetch("/api/auth/check-availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ field, value: clean }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setAvailabilityErrors((prev) => ({
+          ...prev,
+          [field]: json.available ? null : json.message || `This ${field} is already taken.`,
+        }));
+      }
+    } catch {}
+  };
+
+  const handleChangeSignupPhone = async () => {
+    if (!smsVerification) return;
+    const clean = normalizeSignupPhone(newPhoneInput);
+    if (clean.replace(/\D/g, "").length < 9) {
+      setServerError("Enter a valid 10-digit Ghana phone number.");
+      return;
+    }
+    setServerError(null);
+    setChangingPhone(true);
+    try {
+      const res = await fetch("/api/auth/change-signup-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: smsVerification.userId,
+          oldPhone: smsVerification.phone,
+          newPhone: clean,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setServerError(json.error || "Failed to update phone number.");
+        return;
+      }
+      setSmsVerification({ userId: smsVerification.userId, phone: json.phone || clean });
+      setEditingPhone(false);
+      setOtpCode("");
+      setResendCooldown(60);
+      toast(`Verification code sent to ${json.phone || clean}`, "success");
+    } catch {
+      setServerError("Connection error while updating phone number.");
+    } finally {
+      setChangingPhone(false);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -434,7 +500,7 @@ export function AgentRegisterForm({
                   )}
                 </button>
 
-                <div className="flex items-center justify-center pt-1">
+                <div className="flex flex-col items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={handleResendOtp}
@@ -447,6 +513,51 @@ export function AgentRegisterForm({
                       ? `Resend SMS in ${resendCooldown}s`
                       : "Resend verification code"}
                   </button>
+
+                  {!editingPhone ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewPhoneInput(smsVerification.phone);
+                        setServerError(null);
+                        setEditingPhone(true);
+                      }}
+                      className="text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer"
+                    >
+                      &larr; Wrong number? Go back and change phone number
+                    </button>
+                  ) : (
+                    <div className="w-full mt-2 space-y-2 rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#07110E] p-3 text-left">
+                      <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                        Enter new phone number
+                      </label>
+                      <input
+                        type="tel"
+                        value={newPhoneInput}
+                        onChange={(e) => setNewPhoneInput(normalizeSignupPhone(e.target.value))}
+                        placeholder="0551234567"
+                        className="w-full h-9 rounded-lg border border-slate-200 dark:border-emerald-900/70 bg-white dark:bg-[#0B1714] px-3 text-sm font-mono text-slate-900 dark:text-white outline-none focus:border-[#059669]"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={changingPhone}
+                          onClick={handleChangeSignupPhone}
+                          className="h-9 flex-1 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          {changingPhone ? "Updating..." : "Update & Send Code"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={changingPhone}
+                          onClick={() => setEditingPhone(false)}
+                          className="h-9 px-3 rounded-lg border border-slate-200 dark:border-emerald-900/70 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </form>
             ) : (
@@ -603,6 +714,10 @@ export function AgentRegisterForm({
                             onChange: (e) => {
                               const normalized = e.target.value.toLowerCase().replace(/\s+/g, "");
                               setValue("username", normalized, { shouldValidate: true });
+                              setAvailabilityErrors((prev) => ({ ...prev, username: null }));
+                            },
+                            onBlur: (e) => {
+                              void checkAvailability("username", e.target.value);
                             },
                           })}
                           type="text"
@@ -612,8 +727,10 @@ export function AgentRegisterForm({
                           className={`${inputCls} lowercase font-mono`}
                         />
                       </div>
-                      {errors.username && (
-                        <p className="text-[11px] text-red-600 dark:text-red-400">{errors.username.message}</p>
+                      {(errors.username || availabilityErrors.username) && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400">
+                          {errors.username?.message || availabilityErrors.username}
+                        </p>
                       )}
                     </div>
 
@@ -626,15 +743,24 @@ export function AgentRegisterForm({
                         <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           id="email"
-                          {...register("email")}
+                          {...register("email", {
+                            onChange: () => {
+                              setAvailabilityErrors((prev) => ({ ...prev, email: null }));
+                            },
+                            onBlur: (e) => {
+                              void checkAvailability("email", e.target.value);
+                            },
+                          })}
                           type="email"
                           autoComplete="email"
                           placeholder="you@example.com"
                           className={inputCls}
                         />
                       </div>
-                      {errors.email && (
-                        <p className="text-[11px] text-red-600 dark:text-red-400">{errors.email.message}</p>
+                      {(errors.email || availabilityErrors.email) && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400">
+                          {errors.email?.message || availabilityErrors.email}
+                        </p>
                       )}
                     </div>
 
@@ -652,6 +778,10 @@ export function AgentRegisterForm({
                               onChange: (e) => {
                                 const normalized = normalizeSignupPhone(e.target.value);
                                 setValue("phone", normalized, { shouldValidate: true });
+                                setAvailabilityErrors((prev) => ({ ...prev, phone: null }));
+                              },
+                              onBlur: (e) => {
+                                void checkAvailability("phone", e.target.value);
                               },
                             })}
                             type="tel"
@@ -660,8 +790,10 @@ export function AgentRegisterForm({
                             className={`${inputCls} font-mono`}
                           />
                         </div>
-                        {errors.phone && (
-                          <p className="text-[11px] text-red-600 dark:text-red-400">{errors.phone.message}</p>
+                        {(errors.phone || availabilityErrors.phone) && (
+                          <p className="text-[11px] text-red-600 dark:text-red-400">
+                            {errors.phone?.message || availabilityErrors.phone}
+                          </p>
                         )}
                       </div>
 
