@@ -10,6 +10,8 @@ import { getSetting } from "@/lib/orders";
 import { generateLoginOtp, verifyLoginOtp } from "@/lib/otp";
 import { isArkeselSmsVerificationActive, createAndSendPhoneOtp } from "@/lib/arkesel";
 import { sendLoginOtpEmail } from "@/lib/email";
+import { cleanDomain } from "@/lib/storefront-utils";
+import { AGENT_DOMAIN } from "@/lib/affiliate-level";
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,6 +22,17 @@ export async function POST(request: NextRequest) {
     if (!rl.allowed) return apiError(429, `Too many login attempts. Try again in ${lockoutMins} minutes.`);
 
     const body = await request.json();
+
+    const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
+    const host = cleanDomain(rawHost, "");
+    const configuredAgentDomain = cleanDomain(
+      process.env.AGENT_DOMAIN || process.env.NEXT_PUBLIC_AGENT_DOMAIN,
+      AGENT_DOMAIN
+    );
+    const isAgentPortal =
+      body.portal === "agent" ||
+      host === AGENT_DOMAIN ||
+      (Boolean(configuredAgentDomain) && host === configuredAgentDomain);
 
     // Support direct OTP verification payload: { ticket, code }
     if (body.ticket && body.code) {
@@ -35,6 +48,10 @@ export async function POST(request: NextRequest) {
 
       if (!user || user.status !== "ACTIVE") {
         return apiError(403, "Account is disabled or not found.");
+      }
+
+      if (isAgentPortal && !user.referredById) {
+        return apiError(403, "This portal is for Sub-Agents only. Please sign in at topit9.com.");
       }
 
       await prisma.user.update({
@@ -110,6 +127,10 @@ export async function POST(request: NextRequest) {
     }
     if (user.status !== "ACTIVE") {
       return apiError(403, "This account has been disabled. Contact support.");
+    }
+
+    if (isAgentPortal && !user.referredById) {
+      return apiError(403, "This portal is for Sub-Agents only. Please sign in at topit9.com.");
     }
 
     const loginPhoneOtpEnabled = (await getSetting("login_phone_otp_enabled", "false")) === "true";

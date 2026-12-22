@@ -174,9 +174,8 @@ export default function AffiliateDashboardPage() {
     loadData();
   }, []);
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
   const affiliateUrl = overview?.affiliateCode
-    ? `${origin}/register?ref=${overview.affiliateCode}`
+    ? `https://agent.topiphy.com/${overview.affiliateCode}`
     : "";
 
   const handleCopyLink = () => {

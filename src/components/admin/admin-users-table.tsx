@@ -63,6 +63,33 @@ function formatJoinDate(createdAt?: string | null): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+function AffiliateLevelBadge({
+  level = 0,
+  label = "Main Agent",
+}: {
+  level?: number;
+  label?: string;
+}) {
+  const styles =
+    level === 0
+      ? "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/20"
+      : level === 1
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/20"
+      : level === 2
+      ? "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/20"
+      : level === 3
+      ? "bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/20"
+      : "bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-500/10 dark:text-violet-300 dark:border-violet-500/20";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${styles}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 export interface UserRow {
   id: string;
   name: string;
@@ -72,6 +99,9 @@ export interface UserRow {
   status: string;
   balance: number;
   pricingProfileId: string | null;
+  affiliateLevel?: number;
+  affiliateLevelLabel?: string;
+  isSubAgent?: boolean;
   _count: { orders: number };
   lastLoginAt: string | null;
   createdAt?: string | null;
@@ -187,6 +217,10 @@ export function AdminUsersTable({
                           <span className="rounded-full bg-slate-100 px-2 py-0.2 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             {u.role}
                           </span>
+                          <AffiliateLevelBadge
+                            level={u.affiliateLevel}
+                            label={u.affiliateLevelLabel}
+                          />
                         </div>
                         {u.username && (
                           <p className="text-xs font-mono font-semibold text-[#4F46E5] dark:text-[#818CF8] truncate mt-0.5">
@@ -433,9 +467,15 @@ export function AdminUsersTable({
                             {u.name.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
-                            <p className="font-semibold text-slate-900 dark:text-white leading-tight">
-                              {u.name}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-semibold text-slate-900 dark:text-white leading-tight">
+                                {u.name}
+                              </p>
+                              <AffiliateLevelBadge
+                                level={u.affiliateLevel}
+                                label={u.affiliateLevelLabel}
+                              />
+                            </div>
                             {u.username && (
                               <p className="text-[11px] font-mono font-semibold text-[#4F46E5] dark:text-[#818CF8]">
                                 @{u.username}

@@ -44,6 +44,7 @@ export default function AdminUsersPage() {
   const [hasOrders, setHasOrders] = React.useState("");
   const [hasSignupCode, setHasSignupCode] = React.useState("");
   const [registrationPayment, setRegistrationPayment] = React.useState("");
+  const [affiliateLevel, setAffiliateLevel] = React.useState("");
 
   // Counts for tabs/badges
   const [counts, setCounts] = React.useState({
@@ -111,6 +112,7 @@ export default function AdminUsersPage() {
     if (hasOrders) params.set("hasOrders", hasOrders);
     if (hasSignupCode) params.set("hasSignupCode", hasSignupCode);
     if (registrationPayment) params.set("registrationPayment", registrationPayment);
+    if (affiliateLevel) params.set("affiliateLevel", affiliateLevel);
 
     try {
       const res = await fetch(`/api/admin/users?${params}`);
@@ -126,7 +128,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, toast]);
+  }, [page, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, toast]);
 
   React.useEffect(() => {
     const t = setTimeout(load, 250);
@@ -247,7 +249,8 @@ export default function AdminUsersPage() {
     Boolean(pricingProfileId) ||
     Boolean(hasOrders) ||
     Boolean(hasSignupCode) ||
-    Boolean(registrationPayment);
+    Boolean(registrationPayment) ||
+    Boolean(affiliateLevel);
 
   const clearAllFilters = () => {
     setQ("");
@@ -258,6 +261,7 @@ export default function AdminUsersPage() {
     setHasOrders("");
     setHasSignupCode("");
     setRegistrationPayment("");
+    setAffiliateLevel("");
     setPage(1);
   };
 
@@ -530,6 +534,23 @@ export default function AdminUsersPage() {
           <option value="paid">Registration Paid</option>
           <option value="pending">Payment Pending</option>
           <option value="exempt">Fee Exempt / Free</option>
+        </Select>
+
+        {/* Agent Level Filter */}
+        <Select
+          value={affiliateLevel}
+          onChange={(e) => {
+            setAffiliateLevel(e.target.value);
+            setPage(1);
+          }}
+          className="w-40 h-9 text-xs font-medium"
+        >
+          <option value="">All Levels</option>
+          <option value="MAIN">Main Agents</option>
+          <option value="SUB">All Sub-Agents</option>
+          <option value="L1">Sub-Agent L1</option>
+          <option value="L2">Sub-Agent L2</option>
+          <option value="L3">Sub-Agent L3</option>
         </Select>
 
         {hasActiveFilters && (

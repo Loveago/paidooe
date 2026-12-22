@@ -6,6 +6,54 @@ import { createUserSchema } from "@/lib/validation";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 
+const MAX_AFFILIATE_DEPTH = 10;
+
+function computeAffiliateLevels(
+  relations: Array<{ id: string; referredById: string | null }>
+): Map<string, { affiliateLevel: number; affiliateLevelLabel: string; isSubAgent: boolean }> {
+  const parentMap = new Map<string, string | null>();
+  for (const r of relations) {
+    parentMap.set(r.id, r.referredById);
+  }
+
+  const levelMap = new Map<
+    string,
+    { affiliateLevel: number; affiliateLevelLabel: string; isSubAgent: boolean }
+  >();
+
+  for (const r of relations) {
+    let depth = 0;
+    let currentParentId = r.referredById;
+    const visited = new Set<string>([r.id]);
+
+    while (currentParentId && depth < MAX_AFFILIATE_DEPTH) {
+      if (visited.has(currentParentId)) break;
+      visited.add(currentParentId);
+      depth += 1;
+      currentParentId = parentMap.get(currentParentId) ?? null;
+    }
+
+    const label =
+      depth === 0
+        ? "Main Agent"
+        : depth === 1
+        ? "Sub-Agent L1"
+        : depth === 2
+        ? "Sub-Agent L2"
+        : depth === 3
+        ? "Sub-Agent L3"
+        : `Sub-Agent L${depth}`;
+
+    levelMap.set(r.id, {
+      affiliateLevel: depth,
+      affiliateLevelLabel: label,
+      isSubAgent: depth > 0,
+    });
+  }
+
+  return levelMap;
+}
+
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
@@ -19,12 +67,39 @@ export async function GET(request: NextRequest) {
     const hasOrders = searchParams.get("hasOrders");
     const hasSignupCode = searchParams.get("hasSignupCode");
     const registrationPayment = searchParams.get("registrationPayment");
+    const affiliateLevelFilter = searchParams.get("affiliateLevel");
     const q = searchParams.get("q");
+
+    const allRelations = await prisma.user.findMany({
+      select: { id: true, referredById: true },
+    });
+    const affiliateLevelMap = computeAffiliateLevels(allRelations);
 
     const where: Record<string, unknown> = {};
     if (role) where.role = role;
     if (status) where.status = status;
     if (pricingProfileId) where.pricingProfileId = pricingProfileId;
+
+    if (affiliateLevelFilter) {
+      const normalized = affiliateLevelFilter.toUpperCase();
+      const matchingIds: string[] = [];
+      for (const [id, info] of affiliateLevelMap.entries()) {
+        if (normalized === "MAIN" && info.affiliateLevel === 0) {
+          matchingIds.push(id);
+        } else if (normalized === "L1" && info.affiliateLevel === 1) {
+          matchingIds.push(id);
+        } else if (normalized === "L2" && info.affiliateLevel === 2) {
+          matchingIds.push(id);
+        } else if (normalized === "L3" && info.affiliateLevel === 3) {
+          matchingIds.push(id);
+        } else if (normalized === "SUB" && info.isSubAgent) {
+          matchingIds.push(id);
+        }
+      }
+      if (["MAIN", "L1", "L2", "L3", "SUB"].includes(normalized)) {
+        where.id = { in: matchingIds };
+      }
+    }
 
     if (balance === "zero") {
       where.balance = { equals: 0 };
@@ -117,6 +192,11 @@ export async function GET(request: NextRequest) {
 
     const users = data.map((u) => {
       const regTx = u.walletTransactions?.[0] ?? null;
+      const levelInfo = affiliateLevelMap.get(u.id) ?? {
+        affiliateLevel: 0,
+        affiliateLevelLabel: "Main Agent",
+        isSubAgent: false,
+      };
       return {
         id: u.id,
         name: u.name,
@@ -131,6 +211,9 @@ export async function GET(request: NextRequest) {
         createdAt: u.createdAt,
         _count: u._count,
         signupCodeUsage: u.signupCodeUsage,
+        affiliateLevel: levelInfo.affiliateLevel,
+        affiliateLevelLabel: levelInfo.affiliateLevelLabel,
+        isSubAgent: levelInfo.isSubAgent,
         registrationPayment: regTx
           ? {
               id: regTx.id,
