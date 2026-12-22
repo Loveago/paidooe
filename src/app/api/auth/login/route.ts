@@ -50,8 +50,8 @@ export async function POST(request: NextRequest) {
         return apiError(403, "Account is disabled or not found.");
       }
 
-      if (isAgentPortal && !user.referredById) {
-        return apiError(403, "This portal is for Sub-Agents only. Please sign in at topit9.com.");
+      if (isAgentPortal && (user.role === "ADMIN" || user.role === "MANAGER")) {
+        return apiError(403, "This account is not authorized to sign in on this partner portal.");
       }
 
       await prisma.user.update({
@@ -129,8 +129,8 @@ export async function POST(request: NextRequest) {
       return apiError(403, "This account has been disabled. Contact support.");
     }
 
-    if (isAgentPortal && !user.referredById) {
-      return apiError(403, "This portal is for Sub-Agents only. Please sign in at topit9.com.");
+    if (isAgentPortal && (user.role === "ADMIN" || user.role === "MANAGER")) {
+      return apiError(403, "This account is not authorized to sign in on this partner portal.");
     }
 
     const loginPhoneOtpEnabled = (await getSetting("login_phone_otp_enabled", "false")) === "true";

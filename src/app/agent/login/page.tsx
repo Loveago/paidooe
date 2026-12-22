@@ -191,17 +191,10 @@ export default function AgentLoginPage() {
             <div className="relative rounded-2xl bg-white/10 p-4 backdrop-blur-xs text-xs text-emerald-50/95 space-y-1.5">
               <p className="font-bold text-white flex items-center gap-1.5">
                 <Info className="h-3.5 w-3.5 text-emerald-200" />
-                <span>Main Agent or Admin?</span>
+                <span>Partner Portal Access</span>
               </p>
               <p className="leading-relaxed text-emerald-50/85">
-                This portal is exclusively for referred Sub-Agents. Main Agents should sign in at{" "}
-                <a
-                  href="https://topit9.com/login"
-                  className="font-bold text-white underline underline-offset-4"
-                >
-                  topit9.com
-                </a>
-                .
+                Sign in with your partner account to manage orders, storefronts, and affiliate earnings.
               </p>
             </div>
           </div>
@@ -343,19 +336,6 @@ export default function AgentLoginPage() {
                 </button>
               </div>
             )}
-
-            {/* Mobile Notice for Main Agents */}
-            <div className="mt-5 md:hidden rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-xs text-slate-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-slate-300">
-              Main Agents should sign in at{" "}
-              <a
-                href="https://topit9.com/login"
-                className="inline-flex items-center gap-1 font-bold text-[#059669] dark:text-[#10B981] hover:underline"
-              >
-                topit9.com
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              .
-            </div>
 
             <div className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-500 dark:border-emerald-900/50 dark:text-slate-400">
               New Sub-Agent?{" "}
