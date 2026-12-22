@@ -570,7 +570,7 @@ export default function SendOrderPage() {
         `Skipped Line ${first.lineNumber} (${first.text}): ${first.reason}${
           skippedList.length > 1 ? ` (+${skippedList.length - 1} more)` : ""
         }`,
-        "warning"
+        "error"
       );
     }
   };
@@ -617,7 +617,7 @@ export default function SendOrderPage() {
           `Skipped Row ${first.lineNumber}: ${first.reason}${
             skippedList.length > 1 ? ` (+${skippedList.length - 1} more)` : ""
           }`,
-          "warning"
+          "error"
         );
       }
     } catch {
