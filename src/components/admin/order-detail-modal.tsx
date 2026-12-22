@@ -128,14 +128,41 @@ function resolveOrigin(order: OrderDetailData): {
 export function OrderDetailModal({
   orderId,
   onClose,
+  onStatusChanged,
 }: {
   orderId: number | null;
   onClose: () => void;
+  onStatusChanged?: () => void;
 }) {
   const { toast } = useToast();
   const [loading, setLoading] = React.useState(false);
+  const [updatingStatus, setUpdatingStatus] = React.useState(false);
   const [order, setOrder] = React.useState<OrderDetailData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const updateOrderStatus = async (nextStatus: string) => {
+    if (!order) return;
+    setUpdatingStatus(true);
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: [order.id], status: nextStatus, force: true }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(d?.error || "Failed to update order status", "error");
+        return;
+      }
+      setOrder((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      toast(`Order status updated to ${nextStatus.replaceAll("_", " ")}`, "success");
+      onStatusChanged?.();
+    } catch {
+      toast("Network error updating order status", "error");
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!orderId) {
@@ -349,6 +376,36 @@ export function OrderDetailModal({
                   </div>
                 </div>
               )}
+
+              {/* Quick Status Change Actions */}
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] p-3.5 space-y-2">
+                <p className="text-[10px] font-bold uppercase text-[#64748B] dark:text-[#94A3B8]">
+                  Change Order Status
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { value: "PENDING", label: "Undelivered" },
+                    { value: "AWAITING_VERIFICATION", label: "Awaiting Verification" },
+                    { value: "PROCESSING", label: "Processing" },
+                    { value: "SUCCESS", label: "Delivered" },
+                    { value: "REFUNDED", label: "Refund" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={updatingStatus || order.status === opt.value}
+                      onClick={() => updateOrderStatus(opt.value)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                        order.status === opt.value
+                          ? "border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                          : "border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] hover:border-indigo-400"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {/* Status Timeline */}
               {order.statusHistory && order.statusHistory.length > 0 && (

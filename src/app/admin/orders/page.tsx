@@ -730,6 +730,9 @@ export default function AdminOrdersPage() {
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Pending")}>
               Undelivered
             </Button>
+            <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("AWAITING_VERIFICATION")}>
+              Awaiting Verification
+            </Button>
             <Button size="sm" variant="outline" onClick={() => handleBulkSingleOrderStatus("Processing")}>
               Processing
             </Button>
@@ -871,6 +874,7 @@ export default function AdminOrdersPage() {
       <OrderDetailModal
         orderId={detailOrderId}
         onClose={() => setDetailOrderId(null)}
+        onStatusChanged={load}
       />
     </div>
   );
