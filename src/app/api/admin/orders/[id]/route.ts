@@ -55,12 +55,6 @@ export async function GET(
           select: {
             seq: true,
             paymentReference: true,
-            customerName: true,
-            customerPhone: true,
-            customerEmail: true,
-            sellingPriceGHS: true,
-            costPriceGHS: true,
-            profitGHS: true,
             storefront: {
               select: { name: true, slug: true },
             },
