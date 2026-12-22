@@ -10,6 +10,7 @@ import {
 } from "@/lib/paystack";
 import { isStorefrontReference, verifyAndSettleStorefrontOrder } from "@/lib/storefront";
 import { settleStorefrontAfaRegistration } from "@/lib/afa";
+import { settleBuyNowCheckout } from "@/lib/buy-now";
 
 /**
  * Paystack webhook (charge.success). Authenticated by the HMAC-SHA512
@@ -38,6 +39,37 @@ export async function POST(request: NextRequest) {
 
   const reference = event.data.reference;
   try {
+    // Buy Now cart checkout (BUY-...)
+    if (reference.startsWith("BUY-")) {
+      const verification = await verifyTransaction(reference);
+      if (verification.status !== "success") {
+        return NextResponse.json({ received: true, note: "buy-now verification not success" });
+      }
+      const buyNowResult = await settleBuyNowCheckout({
+        reference,
+        paidAmountPesewas: verification.amount,
+        paidCurrency: verification.currency,
+        metadataFallback: (verification as unknown as { metadata?: Record<string, unknown> }).metadata,
+      });
+      await recordAudit({
+        actorLabel: "paystack-webhook",
+        action: "buy_now.paystack_settled",
+        target: `buy-now:${reference}`,
+        newValue: JSON.stringify({
+          reference,
+          settled: buyNowResult.settled,
+          alreadySettled: buyNowResult.alreadySettled,
+          orderCount: buyNowResult.orders.length,
+          reason: buyNowResult.reason,
+        }),
+      });
+      return NextResponse.json({
+        received: true,
+        settled: buyNowResult.settled,
+        count: buyNowResult.orders.length,
+      });
+    }
+
     // Storefront AFA registration check
     if (reference.startsWith("AFA-")) {
       const afaResult = await settleStorefrontAfaRegistration(reference);

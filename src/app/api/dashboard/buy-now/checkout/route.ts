@@ -6,6 +6,7 @@ import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { resolveUserWholesalePrice } from "@/lib/orders";
 import { calculatePaystackFee, getPaystackFeePercentAsync } from "@/lib/paystack";
 import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
+import { savePendingBuyNowCheckout, deletePendingBuyNowCheckout } from "@/lib/buy-now";
 import { normalizeGhanaPhoneNumber, isValidGhanaPhoneNumber } from "@/lib/phone-utils";
 
 interface CartItemInput {
@@ -85,24 +86,42 @@ export async function POST(req: NextRequest) {
     const cleanOrigin = origin.replace(/\/+$/, "");
     const callbackUrl = `${cleanOrigin}/dashboard/buy-now?reference=${encodeURIComponent(reference)}`;
 
-    const auth = await initializeGatewayPayment({
-      email: user.email,
-      amountPesewas,
+    await savePendingBuyNowCheckout({
       reference,
-      callbackUrl,
-      webhookUrl: `${cleanOrigin}/api/webhooks/moolre`,
-      metadata: {
-        type: "BUY_NOW_CART",
-        reference,
-        userId: user.id,
-        subtotalGhs: totalGhs,
-        feePercent,
-        feeGhs: feeCalc.feeGhs,
-        totalWithFeeGhs: feeCalc.totalGhs,
-        items: validatedItems,
-      },
-      gatewayOverride: availability.gateway,
+      userId: user.id,
+      items: validatedItems,
+      subtotalGhs: totalGhs,
+      feePercent,
+      feeGhs: feeCalc.feeGhs,
+      totalWithFeeGhs: feeCalc.totalGhs,
+      gateway: availability.gateway,
+      createdAt: new Date().toISOString(),
     });
+
+    let auth: Awaited<ReturnType<typeof initializeGatewayPayment>>;
+    try {
+      auth = await initializeGatewayPayment({
+        email: user.email,
+        amountPesewas,
+        reference,
+        callbackUrl,
+        webhookUrl: `${cleanOrigin}/api/webhooks/moolre`,
+        metadata: {
+          type: "BUY_NOW_CART",
+          reference,
+          userId: user.id,
+          subtotalGhs: totalGhs,
+          feePercent,
+          feeGhs: feeCalc.feeGhs,
+          totalWithFeeGhs: feeCalc.totalGhs,
+          items: validatedItems,
+        },
+        gatewayOverride: availability.gateway,
+      });
+    } catch (initErr) {
+      await deletePendingBuyNowCheckout(reference);
+      throw initErr;
+    }
 
     return NextResponse.json({
       authorizationUrl: auth.authorization_url,

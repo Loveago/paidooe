@@ -5,6 +5,7 @@ import { verifyMoolreWebhookSignature, verifyMoolreTransaction } from "@/lib/moo
 import { settlePaystackTopup, getPaystackFeePercentAsync, PAYSTACK_CURRENCY } from "@/lib/paystack";
 import { isStorefrontReference, verifyAndSettleStorefrontOrder } from "@/lib/storefront";
 import { settleStorefrontAfaRegistration } from "@/lib/afa";
+import { settleBuyNowCheckout } from "@/lib/buy-now";
 
 /**
  * Moolre webhook / payment callback endpoint.
@@ -47,6 +48,34 @@ export async function POST(request: NextRequest) {
     const verification = await verifyMoolreTransaction(reference);
     if (verification.status !== "success" || verification.currency !== PAYSTACK_CURRENCY) {
       return NextResponse.json({ received: true, status: verification.status });
+    }
+
+    // Buy Now cart checkout (BUY-...)
+    if (reference.startsWith("BUY-")) {
+      const buyNowResult = await settleBuyNowCheckout({
+        reference,
+        paidAmountPesewas: verification.amount,
+        paidCurrency: verification.currency,
+        metadataFallback: payload?.data?.metadata,
+      });
+      await recordAudit({
+        actorLabel: "moolre-webhook",
+        action: "buy_now.moolre_settled",
+        target: `buy-now:${reference}`,
+        newValue: JSON.stringify({
+          reference,
+          settled: buyNowResult.settled,
+          alreadySettled: buyNowResult.alreadySettled,
+          orderCount: buyNowResult.orders.length,
+          reason: buyNowResult.reason,
+        }),
+      });
+      return NextResponse.json({
+        received: true,
+        settled: buyNowResult.settled,
+        count: buyNowResult.orders.length,
+        reason: buyNowResult.reason,
+      });
     }
 
     // Storefront AFA registration
