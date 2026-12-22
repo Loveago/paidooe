@@ -32,6 +32,10 @@ export function MomoSettingsCard() {
 
   const [copiedWebhook, setCopiedWebhook] = React.useState(false);
   const [forwarderSecret, setForwarderSecret] = React.useState("mycedinet_forwarder_secret_2026");
+  const [expiryInput, setExpiryInput] = React.useState("168");
+  const [minAmountInput, setMinAmountInput] = React.useState("5");
+  const [maxAmountInput, setMaxAmountInput] = React.useState("5000");
+
   const [copiedSecret, setCopiedSecret] = React.useState(false);
   const [copiedFullUrl, setCopiedFullUrl] = React.useState(false);
   const [copiedHeader, setCopiedHeader] = React.useState(false);
@@ -61,7 +65,13 @@ export function MomoSettingsCard() {
     try {
       const res = await fetch("/api/admin/momo/settings");
       const json = await res.json();
-      setSettings(json.settings ?? null);
+      const loaded = json.settings ?? null;
+      setSettings(loaded);
+      if (loaded) {
+        setExpiryInput(String(loaded.claimExpiryHours ?? ""));
+        setMinAmountInput(String(loaded.minimumAmount ?? ""));
+        setMaxAmountInput(String(loaded.maximumAmount ?? ""));
+      }
       if (json.webhookUrl) setServerWebhookUrl(json.webhookUrl);
       if (json.forwarderSecret) setForwarderSecret(json.forwarderSecret);
     } catch {
@@ -90,9 +100,9 @@ export function MomoSettingsCard() {
           momoNumber: settings.momoNumber,
           accountName: settings.accountName,
           instructions: settings.instructions,
-          minimumAmount: Number(settings.minimumAmount),
-          maximumAmount: Number(settings.maximumAmount),
-          claimExpiryHours: Number(settings.claimExpiryHours),
+          minimumAmount: Number(minAmountInput),
+          maximumAmount: Number(maxAmountInput),
+          claimExpiryHours: Number(expiryInput),
         }),
       });
 
@@ -102,6 +112,11 @@ export function MomoSettingsCard() {
         return;
       }
       setSettings(json.settings);
+      if (json.settings) {
+        setExpiryInput(String(json.settings.claimExpiryHours ?? ""));
+        setMinAmountInput(String(json.settings.minimumAmount ?? ""));
+        setMaxAmountInput(String(json.settings.maximumAmount ?? ""));
+      }
       toast("Send & Claim settings updated successfully", "success");
     } catch {
       toast("Error saving settings", "error");
@@ -203,11 +218,10 @@ export function MomoSettingsCard() {
             <Label htmlFor="expiryHours">Claim Expiry (Hours)</Label>
             <Input
               id="expiryHours"
-              type="number"
-              min="1"
-              max="720"
-              value={settings.claimExpiryHours}
-              onChange={(e) => setSettings({ ...settings, claimExpiryHours: Number(e.target.value) })}
+              type="text"
+              inputMode="numeric"
+              value={expiryInput}
+              onChange={(e) => setExpiryInput(e.target.value.replace(/[^\d]/g, ""))}
               placeholder="168 (7 days)"
               required
             />
@@ -219,11 +233,11 @@ export function MomoSettingsCard() {
             <Label htmlFor="minAmount">Minimum Claim Amount (GHS)</Label>
             <Input
               id="minAmount"
-              type="number"
-              step="0.01"
-              min="0.10"
-              value={settings.minimumAmount}
-              onChange={(e) => setSettings({ ...settings, minimumAmount: Number(e.target.value) })}
+              type="text"
+              inputMode="decimal"
+              value={minAmountInput}
+              onChange={(e) => setMinAmountInput(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="e.g. 5"
               required
             />
           </div>
@@ -232,11 +246,11 @@ export function MomoSettingsCard() {
             <Label htmlFor="maxAmount">Maximum Claim Amount (GHS)</Label>
             <Input
               id="maxAmount"
-              type="number"
-              step="0.01"
-              min="1"
-              value={settings.maximumAmount}
-              onChange={(e) => setSettings({ ...settings, maximumAmount: Number(e.target.value) })}
+              type="text"
+              inputMode="decimal"
+              value={maxAmountInput}
+              onChange={(e) => setMaxAmountInput(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="e.g. 5000"
               required
             />
           </div>
