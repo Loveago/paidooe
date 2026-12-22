@@ -434,9 +434,9 @@ export default function AdminReportsPage() {
               <option value="ALL">All Statuses</option>
               <option value="SUCCESS">Completed (Success)</option>
               <option value="PROCESSING">Processing</option>
-              <option value="PENDING">Pending</option>
-              <option value="FAILED">Failed</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="PENDING">Undelivered</option>
+              <option value="FAILED">Failed and Refunded</option>
+              <option value="CANCELLED">Cancel and Refund</option>
               <option value="REFUNDED">Refunded</option>
             </select>
           </div>
@@ -634,7 +634,7 @@ export default function AdminReportsPage() {
                 },
                 {
                   key: "PENDING",
-                  label: "Pending",
+                  label: "Undelivered",
                   count: safeData.pendingOrders,
                   amount: safeData.statusDetails?.PENDING?.amount ?? 0,
                   color: "amber",

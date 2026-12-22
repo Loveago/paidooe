@@ -519,9 +519,9 @@ export function UserTrackerModal({ userId, onClose }: UserTrackerModalProps) {
                       >
                         <option value="ALL">All Statuses</option>
                         <option value="SUCCESS">Success</option>
-                        <option value="PENDING">Pending</option>
+                        <option value="PENDING">Undelivered</option>
                         <option value="PROCESSING">Processing</option>
-                        <option value="FAILED">Failed</option>
+                        <option value="FAILED">Failed and Refunded</option>
                       </select>
                     </div>
                   </div>
@@ -671,7 +671,7 @@ export function UserTrackerModal({ userId, onClose }: UserTrackerModalProps) {
                       >
                         <option value="ALL">All Statuses</option>
                         <option value="APPROVED">Approved</option>
-                        <option value="PENDING">Pending</option>
+                        <option value="PENDING">Undelivered</option>
                         <option value="REJECTED">Rejected</option>
                       </select>
                     </div>

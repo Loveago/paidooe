@@ -488,49 +488,64 @@ export const BATCH_STATUS_META: Record<string, { label: string; className: strin
     dot: "bg-blue-500",
   },
   COMPLETED: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   SUCCESS: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   PROCESSED: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   Processed: {
-    label: "Processed",
+    label: "Delivered",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20",
     dot: "bg-emerald-500",
   },
   FAILED: {
-    label: "Failed",
+    label: "Failed and Refunded",
     className: "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20",
     dot: "bg-red-500",
   },
   CANCELLED: {
-    label: "Refund",
-    className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
-    dot: "bg-violet-500",
+    label: "Cancel and Refund",
+    className: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/10 dark:text-slate-400 dark:border-slate-500/20",
+    dot: "bg-slate-400",
   },
   REFUNDED: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
   },
   REFUND: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
   },
   Refund: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
+  },
+  AWAITING_VERIFICATION: {
+    label: "Awaits Verification",
+    className: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20",
+    dot: "bg-orange-500",
+  },
+  AWAITING_DELIVERY: {
+    label: "Awaits Delivery",
+    className: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-400 dark:border-sky-500/20",
+    dot: "bg-sky-500",
+  },
+  MANUAL_IN_PROGRESS: {
+    label: "Manual In-Progress",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20",
+    dot: "bg-indigo-500",
   },
 };
 
