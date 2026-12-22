@@ -41,9 +41,11 @@ function fmt(iso: string) {
 export function StorefrontOrdersTable({
   orders,
   loading,
+  displayStyle = "table",
 }: {
   orders: StorefrontOrderRow[];
   loading: boolean;
+  displayStyle?: "cards" | "table";
 }) {
   if (loading) {
     return (
@@ -61,6 +63,49 @@ export function StorefrontOrdersTable({
           title="No storefront orders found"
           description="Storefront sales from your resellers will appear here once buyers start purchasing."
         />
+      ) : displayStyle === "cards" ? (
+        <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {orders.map((o) => (
+            <div
+              key={o.id}
+              className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0B0E14] p-3.5 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-bold text-violet-600 dark:text-violet-400">
+                    {o.code}
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-400 truncate">{o.paymentReference}</p>
+                </div>
+                <StatusBadge status={o.status} />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{o.customerPhone}</p>
+                <span
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    NETWORK_CLS[o.network] || "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  }`}
+                >
+                  {o.network}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs border-t border-slate-200/60 dark:border-slate-800 pt-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{o.gbAmount} GB</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{ghs(o.sellingPrice)}</span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1 truncate font-medium text-emerald-700 dark:text-emerald-300">
+                  <Store className="h-3 w-3 shrink-0" />
+                  {o.storeName}
+                </span>
+                <span className="whitespace-nowrap text-[10px]">{fmt(o.createdAt)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[950px] text-sm text-left">

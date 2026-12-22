@@ -633,36 +633,34 @@ export default function AdminOrdersPage() {
           </div>
 
           {/* Grid (Cards) vs Line (Table) Layout Switcher */}
-          {viewMode === "single" && (
-            <div className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#11141D] p-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => changeDisplayStyle("cards")}
-                className={`p-1.5 rounded-lg transition cursor-pointer ${
-                  displayStyle === "cards"
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
-                title="Grid / Card View"
-                aria-label="Grid / Card View"
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => changeDisplayStyle("table")}
-                className={`p-1.5 rounded-lg transition cursor-pointer ${
-                  displayStyle === "table"
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
-                title="Line / Table View"
-                aria-label="Line / Table View"
-              >
-                <List className="h-4 w-4" />
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#11141D] p-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => changeDisplayStyle("cards")}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                displayStyle === "cards"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              }`}
+              title="Grid / Card View"
+              aria-label="Grid / Card View"
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => changeDisplayStyle("table")}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                displayStyle === "table"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              }`}
+              title="Line / Table View"
+              aria-label="Line / Table View"
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
 
           {/* Sync Paystack button for storefront */}
           {viewMode === "storefront" && (
@@ -769,11 +767,12 @@ export default function AdminOrdersPage() {
 
       {/* Tables */}
       {viewMode === "storefront" ? (
-        <StorefrontOrdersTable orders={sfOrders} loading={loading} />
+        <StorefrontOrdersTable orders={sfOrders} loading={loading} displayStyle={displayStyle} />
       ) : viewMode === "api" ? (
         <ApiOrdersTable
           orders={apiOrders}
           loading={loading}
+          displayStyle={displayStyle}
           selectedIds={selectedOrderIds}
           onToggleSelectRow={(id) => {
             setSelectedOrderIds((prev) => {
@@ -820,6 +819,7 @@ export default function AdminOrdersPage() {
         <BatchesTable
           data={batches}
           loading={loading}
+          displayStyle={displayStyle}
           onOpen={(b) => { setDetailId(b.id); setSheetOpen(true); }}
           selectedIds={selectedBatchIds}
           onToggleSelectRow={(id) => {

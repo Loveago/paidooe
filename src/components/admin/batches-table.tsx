@@ -28,6 +28,7 @@ export function BatchesTable({
   onToggleSelectRow,
   onToggleSelectAll,
   onChangeStatus,
+  displayStyle = "table",
 }: {
   data: BatchRow[];
   loading: boolean;
@@ -36,6 +37,7 @@ export function BatchesTable({
   onToggleSelectRow?: (id: string) => void;
   onToggleSelectAll?: () => void;
   onChangeStatus?: (batchId: string, action: string) => void;
+  displayStyle?: "cards" | "table";
 }) {
   if (loading) {
     return (
@@ -55,6 +57,94 @@ export function BatchesTable({
           title="No batches found"
           description="Batches group orders per network. Adjust the filters or wait for new orders."
         />
+      ) : displayStyle === "cards" ? (
+        <div className="p-3 sm:p-4 space-y-3">
+          {onToggleSelectRow && (
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                className="rounded border-slate-300 dark:border-white/20"
+              />
+              <span>Select all on this page ({data.length})</span>
+            </label>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.map((b) => (
+              <div
+                key={b.id}
+                onClick={() => onOpen(b)}
+                className={`rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0B0E14] p-3.5 space-y-2.5 cursor-pointer hover:border-indigo-400/60 transition ${
+                  selectedIds?.has(b.id) ? "ring-2 ring-indigo-500/60 border-indigo-500/60" : ""
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    {onToggleSelectRow && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds?.has(b.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => onToggleSelectRow(b.id)}
+                        className="mt-0.5 rounded border-slate-300 dark:border-white/20"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-brand-600 dark:text-brand-400">
+                        {b.batchCode}
+                      </p>
+                      <p className="text-[11px] text-slate-400">{formatDateTime(b.createdAt)}</p>
+                    </div>
+                  </div>
+                  <BatchStatusBadge status={b.status} />
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    {b.network} · {b.totalRecipients} recipient(s)
+                  </span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    {formatGHS(b.totalAmount)}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <ProgressBar value={b.stats.completed + b.stats.cancelled} total={b.stats.total} />
+                    <span className="text-[11px] font-semibold text-slate-500 shrink-0">{b.progress}%</span>
+                  </div>
+                  <BatchStatsChips stats={b.stats} />
+                </div>
+
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate border-t border-slate-200/60 dark:border-slate-800 pt-2">
+                  {b.user?.name || b.user?.email || "—"}
+                </div>
+
+                {onChangeStatus && (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <select
+                      defaultValue=""
+                      onChange={(ev) => {
+                        if (ev.target.value) {
+                          onChangeStatus(b.id, ev.target.value);
+                          ev.target.value = "";
+                        }
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none dark:border-white/10 dark:bg-[#11141D] dark:text-slate-100 cursor-pointer"
+                    >
+                      <option value="" disabled>Change Status ▾</option>
+                      <option value="Pending">Undelivered</option>
+                      <option value="Processing">Processing</option>
+                      <option value="Processed">Delivered</option>
+                      <option value="Refund">Refund</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-sm text-left">
