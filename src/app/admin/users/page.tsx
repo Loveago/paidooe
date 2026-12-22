@@ -78,6 +78,34 @@ export default function AdminUsersPage() {
     isDestructive?: boolean;
   } | null>(null);
   const [bulkProcessing, setBulkProcessing] = React.useState(false);
+  const [bulkProfileId, setBulkProfileId] = React.useState("");
+
+  const handleBulkSetProfile = async () => {
+    if (!selectedIds.length || !bulkProfileId) return;
+    setBulkProcessing(true);
+    try {
+      const targetProfileId = bulkProfileId === "__DEFAULT__" ? null : bulkProfileId;
+      const res = await fetch("/api/admin/users/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SET_PROFILE",
+          userIds: selectedIds,
+          data: { pricingProfileId: targetProfileId },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) return toast(json.error ?? "Failed to update pricing profiles", "error");
+      toast(json.message ?? `Pricing profile updated for ${selectedIds.length} user(s)`, "success");
+      setBulkProfileId("");
+      setSelectedIds([]);
+      load();
+    } catch {
+      toast("Failed to update pricing profiles", "error");
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
 
   React.useEffect(() => {
     fetch("/api/auth/me")
@@ -587,6 +615,32 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Bulk Pricing Profile Change */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2 py-1 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+              <Select
+                value={bulkProfileId}
+                onChange={(e) => setBulkProfileId(e.target.value)}
+                disabled={bulkProcessing}
+                className="h-7 w-40 text-xs bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-500/30"
+              >
+                <option value="">Select Profile…</option>
+                <option value="__DEFAULT__">Default / None</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                onClick={handleBulkSetProfile}
+                disabled={bulkProcessing || !bulkProfileId}
+                className="h-7 px-2.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+              >
+                {bulkProcessing ? "Applying…" : "Apply Profile"}
+              </Button>
+            </div>
+
             {/* Bulk Activate */}
             <Button
               size="sm"
