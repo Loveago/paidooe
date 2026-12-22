@@ -60,7 +60,7 @@ export async function GET(
             },
           },
         },
-        statusHistory: {
+        history: {
           orderBy: { createdAt: "desc" },
           take: 15,
           select: {
@@ -91,7 +91,12 @@ export async function GET(
 
     if (!order) return apiError(404, "Order not found");
 
-    return NextResponse.json({ order });
+    return NextResponse.json({
+      order: {
+        ...order,
+        statusHistory: order.history,
+      },
+    });
   } catch (err) {
     return handleRouteError(err);
   }
