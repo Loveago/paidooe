@@ -77,7 +77,10 @@ export async function POST(req: NextRequest) {
     const feePercent = availability.gateway === "moolre" ? 0 : await getPaystackFeePercentAsync();
     const feeCalc = calculatePaystackFee(totalGhs, feePercent);
     const amountPesewas = feeCalc.totalPesewas;
-    const reference = `BUY-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const now = new Date();
+    const datePart = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}${String(now.getUTCDate()).padStart(2, "0")}`;
+    const randPart = crypto.randomInt(10000, 100000);
+    const reference = `BUY-${datePart}-${randPart}`;
 
     const origin =
       req.headers.get("origin") ||
