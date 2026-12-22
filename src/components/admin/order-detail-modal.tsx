@@ -4,7 +4,7 @@ import * as React from "react";
 import { X, Clock, User, Store, Code2, Globe, Layers, AlertTriangle, CheckCircle2, XCircle, Copy } from "lucide-react";
 import { Spinner } from "@/components/shared";
 import { StatusBadge } from "@/components/status-badge";
-import { formatDateTime, formatGHS } from "@/lib/types";
+import { formatDateTime, formatGHS, getOrderPaymentStatusLabel } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 
@@ -229,6 +229,11 @@ export function OrderDetailModal({
                 {orderCode(orderId)}
               </h2>
               {order && <StatusBadge status={order.status} />}
+              {order && getOrderPaymentStatusLabel(order.status) && (
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                  Payment: {getOrderPaymentStatusLabel(order.status)}
+                </span>
+              )}
               {order?.isSandbox && (
                 <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
                   SANDBOX
@@ -385,10 +390,14 @@ export function OrderDetailModal({
                 <div className="flex flex-wrap items-center gap-2">
                   {[
                     { value: "PENDING", label: "Undelivered" },
-                    { value: "AWAITING_VERIFICATION", label: "Awaiting Verification" },
                     { value: "PROCESSING", label: "Processing" },
                     { value: "SUCCESS", label: "Delivered" },
-                    { value: "REFUNDED", label: "Refund" },
+                    { value: "CANCELLED", label: "Cancel and Refund" },
+                    { value: "FAILED", label: "Failed and Refunded" },
+                    { value: "REFUNDED", label: "Refunded and Re-imbursed" },
+                    { value: "AWAITING_VERIFICATION", label: "Awaits Verification" },
+                    { value: "AWAITING_DELIVERY", label: "Awaits Delivery" },
+                    { value: "MANUAL_IN_PROGRESS", label: "Manual In-Progress" },
                   ].map((opt) => (
                     <button
                       key={opt.value}

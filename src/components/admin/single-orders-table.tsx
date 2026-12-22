@@ -162,10 +162,14 @@ export function SingleOrdersTable({
                       >
                         <option value="" disabled>Change Status ▾</option>
                         <option value="Pending">Undelivered</option>
-                        <option value="AWAITING_VERIFICATION">Awaiting Verification</option>
                         <option value="Processing">Processing</option>
                         <option value="Processed">Delivered</option>
-                        <option value="Refund">Refund</option>
+                        <option value="CANCELLED">Cancel and Refund</option>
+                        <option value="FAILED">Failed and Refunded</option>
+                        <option value="REFUNDED">Refunded and Re-imbursed</option>
+                        <option value="AWAITING_VERIFICATION">Awaits Verification</option>
+                        <option value="AWAITING_DELIVERY">Awaits Delivery</option>
+                        <option value="MANUAL_IN_PROGRESS">Manual In-Progress</option>
                       </select>
                     </div>
                   )}
@@ -290,10 +294,14 @@ export function SingleOrdersTable({
                       >
                         <option value="" disabled>Change Status ▾</option>
                         <option value="Pending">Undelivered</option>
-                        <option value="AWAITING_VERIFICATION">Awaiting Verification</option>
                         <option value="Processing">Processing</option>
                         <option value="Processed">Delivered</option>
-                        <option value="Refund">Refund</option>
+                        <option value="CANCELLED">Cancel and Refund</option>
+                        <option value="FAILED">Failed and Refunded</option>
+                        <option value="REFUNDED">Refunded and Re-imbursed</option>
+                        <option value="AWAITING_VERIFICATION">Awaits Verification</option>
+                        <option value="AWAITING_DELIVERY">Awaits Delivery</option>
+                        <option value="MANUAL_IN_PROGRESS">Manual In-Progress</option>
                       </select>
                     </td>
                   )}

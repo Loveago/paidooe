@@ -24,24 +24,28 @@ export type NetworkProvider = "MTN" | "TELECEL" | "AIRTELTIGO" | "AIRTELTIGO_BIG
 
 export type OrderStatus =
   | "PENDING"
-  | "AWAITING_VERIFICATION"
   | "PROCESSING"
   | "SUCCESS"
-  | "FAILED"
   | "CANCELLED"
-  | "REFUNDED";
+  | "FAILED"
+  | "REFUNDED"
+  | "AWAITING_VERIFICATION"
+  | "AWAITING_DELIVERY"
+  | "MANUAL_IN_PROGRESS";
 
 /** Display alias — COMPLETED is stored as SUCCESS in the database. */
 export type OrderStatusOrCompleted = OrderStatus | "COMPLETED";
 
 export const ORDER_STATUSES: OrderStatus[] = [
   "PENDING",
-  "AWAITING_VERIFICATION",
   "PROCESSING",
   "SUCCESS",
-  "FAILED",
   "CANCELLED",
+  "FAILED",
   "REFUNDED",
+  "AWAITING_VERIFICATION",
+  "AWAITING_DELIVERY",
+  "MANUAL_IN_PROGRESS",
 ];
 
 export const NETWORKS: NetworkProvider[] = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"];
@@ -125,26 +129,38 @@ export function deliveryReportCode(seq: number | null | undefined): string {
 
 /** Allowed order status transitions (§16). `true` = allowed without override, "OVERRIDE" = admin override required. */
 export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, true | "OVERRIDE">>> = {
-  PENDING: { AWAITING_VERIFICATION: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true },
-  AWAITING_VERIFICATION: { PENDING: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
-  PROCESSING: { AWAITING_VERIFICATION: true, SUCCESS: true, PENDING: "OVERRIDE", FAILED: true, CANCELLED: true },
-  SUCCESS: { REFUNDED: "OVERRIDE", FAILED: "OVERRIDE" },
-  FAILED: { AWAITING_VERIFICATION: true, PROCESSING: true, PENDING: true, SUCCESS: "OVERRIDE", REFUNDED: "OVERRIDE" },
-  CANCELLED: { REFUNDED: "OVERRIDE", SUCCESS: "OVERRIDE" },
-  REFUNDED: {},
+  PENDING: { AWAITING_VERIFICATION: true, AWAITING_DELIVERY: true, MANUAL_IN_PROGRESS: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
+  PROCESSING: { AWAITING_VERIFICATION: true, AWAITING_DELIVERY: true, MANUAL_IN_PROGRESS: true, SUCCESS: true, PENDING: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
+  SUCCESS: { REFUNDED: "OVERRIDE", FAILED: "OVERRIDE", CANCELLED: "OVERRIDE", MANUAL_IN_PROGRESS: "OVERRIDE" },
+  FAILED: { AWAITING_VERIFICATION: true, AWAITING_DELIVERY: true, MANUAL_IN_PROGRESS: true, PROCESSING: true, PENDING: true, SUCCESS: "OVERRIDE", REFUNDED: "OVERRIDE", CANCELLED: "OVERRIDE" },
+  CANCELLED: { AWAITING_VERIFICATION: true, AWAITING_DELIVERY: true, MANUAL_IN_PROGRESS: true, PENDING: "OVERRIDE", PROCESSING: "OVERRIDE", REFUNDED: "OVERRIDE", SUCCESS: "OVERRIDE", FAILED: "OVERRIDE" },
+  REFUNDED: { PENDING: "OVERRIDE", PROCESSING: "OVERRIDE", MANUAL_IN_PROGRESS: "OVERRIDE", AWAITING_VERIFICATION: "OVERRIDE", AWAITING_DELIVERY: "OVERRIDE" },
+  AWAITING_VERIFICATION: { PENDING: true, AWAITING_DELIVERY: true, MANUAL_IN_PROGRESS: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
+  AWAITING_DELIVERY: { PENDING: true, AWAITING_VERIFICATION: true, MANUAL_IN_PROGRESS: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
+  MANUAL_IN_PROGRESS: { PENDING: true, AWAITING_VERIFICATION: true, AWAITING_DELIVERY: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
 };
 
 /** Normalize a status coming from the UI/API — COMPLETED/PROCESSED is stored as SUCCESS, REFUND as REFUNDED. */
 export function normalizeOrderStatus(status: string): OrderStatus {
-  const upper = (status || "").toUpperCase().trim().replace(/\s+/g, "_");
-  if (upper === "COMPLETED" || upper === "PROCESSED" || upper === "SUCCESS") return "SUCCESS";
-  if (upper === "REFUND" || upper === "REFUNDED") return "REFUNDED";
-  if (upper === "AWAITING_VERIFICATION") return "AWAITING_VERIFICATION";
-  if (upper === "PENDING") return "PENDING";
+  const upper = (status || "").toUpperCase().trim().replace(/[\s-]+/g, "_");
+  if (upper === "COMPLETED" || upper === "PROCESSED" || upper === "DELIVERED" || upper === "SUCCESS") return "SUCCESS";
+  if (upper === "REFUND" || upper === "REFUNDED" || upper === "REFUNDED_AND_RE_IMBURSED" || upper === "REFUNDED_AND_REIMBURSED") return "REFUNDED";
+  if (upper === "AWAITING_VERIFICATION" || upper === "AWAITS_VERIFICATION") return "AWAITING_VERIFICATION";
+  if (upper === "AWAITING_DELIVERY" || upper === "AWAITS_DELIVERY") return "AWAITING_DELIVERY";
+  if (upper === "MANUAL_IN_PROGRESS") return "MANUAL_IN_PROGRESS";
+  if (upper === "PENDING" || upper === "UNDELIVERED") return "PENDING";
   if (upper === "PROCESSING") return "PROCESSING";
-  if (upper === "FAILED") return "FAILED";
-  if (upper === "CANCELLED" || upper === "CANCELED") return "CANCELLED";
+  if (upper === "FAILED" || upper === "FAILED_AND_REFUNDED") return "FAILED";
+  if (upper === "CANCELLED" || upper === "CANCELED" || upper === "CANCEL_AND_REFUND") return "CANCELLED";
   return status as OrderStatus;
+}
+
+/** Optional secondary payment status shown for refund-related order statuses. */
+export function getOrderPaymentStatusLabel(status: string): string | null {
+  const norm = normalizeOrderStatus(status);
+  if (norm === "CANCELLED" || norm === "FAILED") return "Refunded";
+  if (norm === "REFUNDED") return "Re-imbursed";
+  return null;
 }
 
 export function canTransition(from: string, to: string): { allowed: boolean; override: boolean } {
@@ -208,9 +224,19 @@ export const STATUS_META: Record<
     dot: "bg-slate-400",
   },
   AWAITING_VERIFICATION: {
-    label: "Awaiting Verification",
+    label: "Awaits Verification",
     className: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20",
     dot: "bg-orange-500",
+  },
+  AWAITING_DELIVERY: {
+    label: "Awaits Delivery",
+    className: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-400 dark:border-sky-500/20",
+    dot: "bg-sky-500",
+  },
+  MANUAL_IN_PROGRESS: {
+    label: "Manual In-Progress",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20",
+    dot: "bg-indigo-500",
   },
   PENDING: {
     label: "Undelivered",
@@ -253,27 +279,27 @@ export const STATUS_META: Record<
     dot: "bg-emerald-500",
   },
   FAILED: {
-    label: "Failed",
+    label: "Failed and Refunded",
     className: "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20",
     dot: "bg-red-500",
   },
   CANCELLED: {
-    label: "Cancelled",
+    label: "Cancel and Refund",
     className: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/10 dark:text-slate-400 dark:border-slate-500/20",
     dot: "bg-slate-400",
   },
   REFUNDED: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
   },
   REFUND: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
   },
   Refund: {
-    label: "Refund",
+    label: "Refunded and Re-imbursed",
     className: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-400 dark:border-violet-500/20",
     dot: "bg-violet-500",
   },

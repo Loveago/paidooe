@@ -21,7 +21,17 @@ import { OrderDateFilter, getTodayRange, type DateFilterValue } from "@/componen
 import { useNavBadges } from "@/components/app-nav";
 
 const NETWORKS = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"] as const;
-const BATCH_STATUSES = ["PENDING", "AWAITING_VERIFICATION", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"];
+const BATCH_STATUSES = [
+  "PENDING",
+  "PROCESSING",
+  "COMPLETED",
+  "CANCELLED",
+  "FAILED",
+  "REFUNDED",
+  "AWAITING_VERIFICATION",
+  "AWAITING_DELIVERY",
+  "MANUAL_IN_PROGRESS",
+];
 const STOREFRONT_STATUSES = ["PENDING", "PROCESSING", "COMPLETED", "AWAITING_PAYMENT", "FAILED", "REFUNDED"];
 
 const selectCls =
@@ -569,13 +579,23 @@ export default function AdminOrdersPage() {
                   <option key={s} value={s}>
                     {s === "PENDING"
                       ? "Undelivered"
-                      : s === "AWAITING_VERIFICATION"
-                        ? "Awaiting Verification"
-                        : s === "PROCESSING"
-                          ? "Processing"
-                          : s === "COMPLETED" || s === "SUCCESS" || s === "PROCESSED"
-                            ? "Delivered"
-                            : s.replaceAll("_", " ")}
+                      : s === "PROCESSING"
+                        ? "Processing"
+                        : s === "COMPLETED" || s === "SUCCESS" || s === "PROCESSED"
+                          ? "Delivered"
+                          : s === "CANCELLED"
+                            ? "Cancel and Refund"
+                            : s === "FAILED"
+                              ? "Failed and Refunded"
+                              : s === "REFUNDED"
+                                ? "Refunded and Re-imbursed"
+                                : s === "AWAITING_VERIFICATION"
+                                  ? "Awaits Verification"
+                                  : s === "AWAITING_DELIVERY"
+                                    ? "Awaits Delivery"
+                                    : s === "MANUAL_IN_PROGRESS"
+                                      ? "Manual In-Progress"
+                                      : s.replaceAll("_", " ")}
                   </option>
                 ))}
           </select>

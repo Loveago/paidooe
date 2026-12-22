@@ -654,10 +654,13 @@ export async function changeOrderStatus(
   // refund/failure. No-op for ordinary orders.
   await syncCommissionForOrder(orderId, target);
 
-  // If order is REFUNDED, FAILED, or CANCELLED:
-  // Ordinary orders (WEB / API): refund to user's wallet balance if not already refunded.
-  // Storefront orders: DO NOT credit the agent's wallet — customer is refunded via Paystack/manual.
-  if (target === "REFUNDED" || target === "FAILED" || target === "CANCELLED") {
+  // Refund rules:
+  // - FAILED ("Failed and Refunded") and CANCELLED ("Cancel and Refund"):
+  //   Ordinary orders (WEB / API) refund to user's wallet balance if not already refunded.
+  //   Storefront orders: DO NOT credit the agent's wallet — customer is refunded via Paystack/manual.
+  // - REFUNDED ("Refunded and Re-imbursed"):
+  //   NO amount is refunded to the customer's wallet or payout.
+  if (target === "FAILED" || target === "CANCELLED") {
     if (order.source !== "STOREFRONT" && order.userId) {
       const existingRefund = await prisma.walletTransaction.findFirst({
         where: {
