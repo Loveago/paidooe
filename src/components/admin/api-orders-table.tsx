@@ -125,6 +125,7 @@ export function ApiOrdersTable({
                     >
                       <option value="" disabled>Change Status ▾</option>
                       <option value="Pending">Undelivered</option>
+                      <option value="AWAITING_VERIFICATION">Awaiting Verification</option>
                       <option value="Processing">Processing</option>
                       <option value="Processed">Delivered</option>
                       <option value="Refund">Refund</option>

@@ -24,6 +24,7 @@ export type NetworkProvider = "MTN" | "TELECEL" | "AIRTELTIGO" | "AIRTELTIGO_BIG
 
 export type OrderStatus =
   | "PENDING"
+  | "AWAITING_VERIFICATION"
   | "PROCESSING"
   | "SUCCESS"
   | "FAILED"
@@ -35,6 +36,7 @@ export type OrderStatusOrCompleted = OrderStatus | "COMPLETED";
 
 export const ORDER_STATUSES: OrderStatus[] = [
   "PENDING",
+  "AWAITING_VERIFICATION",
   "PROCESSING",
   "SUCCESS",
   "FAILED",
@@ -123,19 +125,21 @@ export function deliveryReportCode(seq: number | null | undefined): string {
 
 /** Allowed order status transitions (§16). `true` = allowed without override, "OVERRIDE" = admin override required. */
 export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, true | "OVERRIDE">>> = {
-  PENDING: { PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true },
-  PROCESSING: { SUCCESS: true, PENDING: "OVERRIDE", FAILED: true, CANCELLED: true },
+  PENDING: { AWAITING_VERIFICATION: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true },
+  AWAITING_VERIFICATION: { PENDING: true, PROCESSING: true, SUCCESS: "OVERRIDE", FAILED: true, CANCELLED: true, REFUNDED: "OVERRIDE" },
+  PROCESSING: { AWAITING_VERIFICATION: true, SUCCESS: true, PENDING: "OVERRIDE", FAILED: true, CANCELLED: true },
   SUCCESS: { REFUNDED: "OVERRIDE", FAILED: "OVERRIDE" },
-  FAILED: { PROCESSING: true, PENDING: true, SUCCESS: "OVERRIDE", REFUNDED: "OVERRIDE" },
+  FAILED: { AWAITING_VERIFICATION: true, PROCESSING: true, PENDING: true, SUCCESS: "OVERRIDE", REFUNDED: "OVERRIDE" },
   CANCELLED: { REFUNDED: "OVERRIDE", SUCCESS: "OVERRIDE" },
   REFUNDED: {},
 };
 
 /** Normalize a status coming from the UI/API — COMPLETED/PROCESSED is stored as SUCCESS, REFUND as REFUNDED. */
 export function normalizeOrderStatus(status: string): OrderStatus {
-  const upper = (status || "").toUpperCase().trim();
+  const upper = (status || "").toUpperCase().trim().replace(/\s+/g, "_");
   if (upper === "COMPLETED" || upper === "PROCESSED" || upper === "SUCCESS") return "SUCCESS";
   if (upper === "REFUND" || upper === "REFUNDED") return "REFUNDED";
+  if (upper === "AWAITING_VERIFICATION") return "AWAITING_VERIFICATION";
   if (upper === "PENDING") return "PENDING";
   if (upper === "PROCESSING") return "PROCESSING";
   if (upper === "FAILED") return "FAILED";
@@ -202,6 +206,11 @@ export const STATUS_META: Record<
     label: "Awaiting Payment",
     className: "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
     dot: "bg-slate-400",
+  },
+  AWAITING_VERIFICATION: {
+    label: "Awaiting Verification",
+    className: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20",
+    dot: "bg-orange-500",
   },
   PENDING: {
     label: "Undelivered",

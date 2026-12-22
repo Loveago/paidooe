@@ -21,7 +21,7 @@ import { OrderDateFilter, getTodayRange, type DateFilterValue } from "@/componen
 import { useNavBadges } from "@/components/app-nav";
 
 const NETWORKS = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"] as const;
-const BATCH_STATUSES = ["PENDING", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"];
+const BATCH_STATUSES = ["PENDING", "AWAITING_VERIFICATION", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"];
 const STOREFRONT_STATUSES = ["PENDING", "PROCESSING", "COMPLETED", "AWAITING_PAYMENT", "FAILED", "REFUNDED"];
 
 const selectCls =
@@ -569,11 +569,13 @@ export default function AdminOrdersPage() {
                   <option key={s} value={s}>
                     {s === "PENDING"
                       ? "Undelivered"
-                      : s === "PROCESSING"
-                        ? "Processing"
-                        : s === "COMPLETED" || s === "SUCCESS" || s === "PROCESSED"
-                          ? "Delivered"
-                          : s.replaceAll("_", " ")}
+                      : s === "AWAITING_VERIFICATION"
+                        ? "Awaiting Verification"
+                        : s === "PROCESSING"
+                          ? "Processing"
+                          : s === "COMPLETED" || s === "SUCCESS" || s === "PROCESSED"
+                            ? "Delivered"
+                            : s.replaceAll("_", " ")}
                   </option>
                 ))}
           </select>

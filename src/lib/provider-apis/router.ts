@@ -884,13 +884,13 @@ async function dispatchTopUpGhOrdersGroup(
         const wasSkipped = skippedPhones.has(normPhone);
 
         if (wasSkipped) {
-          // Rejected by provider (e.g. unverified / not allowed) — mark FAILED with generic message
+          // Rejected by provider (e.g. unverified / not allowed) — mark AWAITING_VERIFICATION
           await prisma.order.update({
             where: { id: o.id },
             data: {
               provider: "TOPUPGH",
               providerReference: null,
-              failureReason: "Order failed",
+              failureReason: "Awaiting Verification",
             },
           });
 
@@ -911,8 +911,8 @@ async function dispatchTopUpGhOrdersGroup(
           if (o.status === "PENDING") {
             await changeOrderStatus(
               o.id,
-              "FAILED",
-              "Order failed",
+              "AWAITING_VERIFICATION",
+              "Awaiting Verification",
               { id: "system", label: "TopUpGH Gateway" },
               { force: true }
             );
@@ -923,8 +923,8 @@ async function dispatchTopUpGhOrdersGroup(
             result: {
               success: false,
               provider: "TOPUPGH",
-              status: "FAILED",
-              error: "Order failed",
+              status: "AWAITING_VERIFICATION",
+              error: "Awaiting Verification",
             },
           });
           continue;
@@ -1012,7 +1012,7 @@ async function dispatchTopUpGhOrdersGroup(
         skippedPhones.size > 0 || rawMsg.toLowerCase().includes("no valid items");
 
       const baseErrMsg = isNoValidItems
-        ? "Order failed"
+        ? "Awaiting Verification"
         : sanitizeCustomerFacingText(rawMsg) || "Order failed";
 
       const errMsg = definiteRejection
@@ -1023,7 +1023,7 @@ async function dispatchTopUpGhOrdersGroup(
 
       for (const o of chunk) {
         const normPhone = normalizeGhanaPhoneNumber(o.phoneNumber);
-        const shouldFailOrder =
+        const shouldMarkAwaiting =
           isNoValidItems && (skippedPhones.size === 0 || skippedPhones.has(normPhone));
 
         await recordOrderApiLog({
@@ -1046,15 +1046,15 @@ async function dispatchTopUpGhOrdersGroup(
           where: { id: o.id, providerReference: lockRef },
           data: {
             providerReference: definiteRejection ? null : checkRef,
-            failureReason: shouldFailOrder ? "Order failed" : errMsg,
+            failureReason: shouldMarkAwaiting ? "Awaiting Verification" : errMsg,
           },
         });
 
-        if (shouldFailOrder && o.status === "PENDING") {
+        if (shouldMarkAwaiting && o.status === "PENDING") {
           await changeOrderStatus(
             o.id,
-            "FAILED",
-            "Order failed",
+            "AWAITING_VERIFICATION",
+            "Awaiting Verification",
             { id: "system", label: "TopUpGH Gateway" },
             { force: true }
           );
@@ -1065,8 +1065,8 @@ async function dispatchTopUpGhOrdersGroup(
           result: {
             success: false,
             provider: "TOPUPGH",
-            status: shouldFailOrder ? "FAILED" : undefined,
-            error: shouldFailOrder ? "Order failed" : errMsg,
+            status: shouldMarkAwaiting ? "AWAITING_VERIFICATION" : undefined,
+            error: shouldMarkAwaiting ? "Awaiting Verification" : errMsg,
           },
         });
       }
