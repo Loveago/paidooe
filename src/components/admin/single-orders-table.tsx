@@ -36,6 +36,7 @@ export function SingleOrdersTable({
   onToggleSelectAll,
   onChangeStatus,
   onSelectOrder,
+  displayStyle = "table",
 }: {
   orders: AdminOrderRow[];
   loading: boolean;
@@ -44,6 +45,7 @@ export function SingleOrdersTable({
   onToggleSelectAll?: () => void;
   onChangeStatus?: (orderId: number, status: string) => void;
   onSelectOrder?: (orderId: number) => void;
+  displayStyle?: "cards" | "table";
 }) {
   if (loading) {
     return (
@@ -63,6 +65,114 @@ export function SingleOrdersTable({
           title="No individual orders found"
           description="Try searching with a different phone number or adjust your status filters."
         />
+      ) : displayStyle === "cards" ? (
+        <div className="p-3 sm:p-4 space-y-3">
+          {onToggleSelectRow && (
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                className="rounded border-slate-300 dark:border-white/20"
+              />
+              <span>Select all on this page ({orders.length})</span>
+            </label>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {orders.map((o) => {
+              const netTone =
+                o.network === "MTN"
+                  ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300"
+                  : o.network === "TELECEL"
+                  ? "bg-red-100 text-red-800 border border-red-300 dark:bg-red-500/20 dark:text-red-300"
+                  : "bg-blue-100 text-blue-800 border border-blue-300 dark:bg-blue-500/20 dark:text-blue-300";
+
+              return (
+                <div
+                  key={o.id}
+                  onClick={() => onSelectOrder?.(o.id)}
+                  className={`rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0B0E14] p-3.5 space-y-2.5 transition ${
+                    onSelectOrder ? "cursor-pointer hover:border-indigo-400/60" : ""
+                  } ${selectedIds?.has(o.id) ? "ring-2 ring-indigo-500/60 border-indigo-500/60" : ""}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      {onToggleSelectRow && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds?.has(o.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => onToggleSelectRow(o.id)}
+                          className="mt-0.5 rounded border-slate-300 dark:border-white/20"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-bold text-brand-600 dark:text-brand-400">
+                          {orderCode(o.id)}
+                        </p>
+                        <p className="text-[11px] text-slate-400">{formatDateTime(o.createdAt)}</p>
+                      </div>
+                    </div>
+                    <StatusBadge status={o.status} />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                      {o.phoneNumber}
+                    </p>
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${netTone}`}>
+                      {o.network}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs border-t border-slate-200/60 dark:border-slate-800 pt-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {o.gbAmount} GB
+                    </span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      {formatGHS(o.amount)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">
+                      {o.user?.name || o.user?.email || "—"}
+                    </span>
+                    {o.storefrontOrder?.storefront?.name ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                        <Store className="h-2.5 w-2.5" />
+                        {o.storefrontOrder.storefront.name}
+                      </span>
+                    ) : o.batch?.batchCode ? (
+                      <span className="font-mono text-[10px] shrink-0">{o.batch.batchCode}</span>
+                    ) : null}
+                  </div>
+
+                  {onChangeStatus && (
+                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                      <select
+                        defaultValue=""
+                        onChange={(ev) => {
+                          if (ev.target.value) {
+                            onChangeStatus(o.id, ev.target.value);
+                            ev.target.value = "";
+                          }
+                        }}
+                        className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none transition hover:border-brand-500 dark:border-white/10 dark:bg-[#11141D] dark:text-slate-100 cursor-pointer"
+                      >
+                        <option value="" disabled>Change Status ▾</option>
+                        <option value="Pending">Undelivered</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Processed">Delivered</option>
+                        <option value="Refund">Refund</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[950px] text-sm text-left">

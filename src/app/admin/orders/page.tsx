@@ -15,7 +15,7 @@ import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
 import Link from "next/link";
-import { Layers, Search, Store, RefreshCw, Activity, Pause, Play, Clock, Code2, Send, X, Download } from "lucide-react";
+import { Layers, Search, Store, RefreshCw, Activity, Pause, Play, Clock, Code2, Send, X, Download, LayoutGrid, List } from "lucide-react";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { OrderDateFilter, getTodayRange, type DateFilterValue } from "@/components/orders/order-date-filter";
 import { useNavBadges } from "@/components/app-nav";
@@ -75,6 +75,21 @@ export default function AdminOrdersPage() {
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [detailOrderId, setDetailOrderId] = React.useState<number | null>(null);
+  const [displayStyle, setDisplayStyle] = React.useState<"cards" | "table">("table");
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("admin_orders_display_style");
+      if (saved === "cards" || saved === "table") setDisplayStyle(saved);
+    } catch {}
+  }, []);
+
+  const changeDisplayStyle = (next: "cards" | "table") => {
+    setDisplayStyle(next);
+    try {
+      window.localStorage.setItem("admin_orders_display_style", next);
+    } catch {}
+  };
   const [selectedBatchIds, setSelectedBatchIds] = React.useState<Set<string>>(new Set());
 
   // ── single orders state ──────────────────────────────────────
@@ -617,6 +632,38 @@ export default function AdminOrdersPage() {
             </select>
           </div>
 
+          {/* Grid (Cards) vs Line (Table) Layout Switcher */}
+          {viewMode === "single" && (
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#11141D] p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => changeDisplayStyle("cards")}
+                className={`p-1.5 rounded-lg transition cursor-pointer ${
+                  displayStyle === "cards"
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
+                title="Grid / Card View"
+                aria-label="Grid / Card View"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => changeDisplayStyle("table")}
+                className={`p-1.5 rounded-lg transition cursor-pointer ${
+                  displayStyle === "table"
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
+                title="Line / Table View"
+                aria-label="Line / Table View"
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {/* Sync Paystack button for storefront */}
           {viewMode === "storefront" && (
             <Button
@@ -767,6 +814,7 @@ export default function AdminOrdersPage() {
           }}
           onChangeStatus={handleSingleOrderStatusChange}
           onSelectOrder={(id) => setDetailOrderId(id)}
+          displayStyle={displayStyle}
         />
       ) : (
         <BatchesTable
