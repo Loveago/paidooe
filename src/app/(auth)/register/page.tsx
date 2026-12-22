@@ -177,6 +177,41 @@ function RegisterForm() {
   const watchedPassword = watch("password") || "";
   const watchedConfirm = watch("confirmPassword") || "";
   const watchedUsername = watch("username") || "";
+  const watchedEmail = watch("email") || "";
+  const watchedPhone = watch("phone") || "";
+  const hasAvailabilityError = Boolean(
+    availabilityErrors.username || availabilityErrors.email || availabilityErrors.phone
+  );
+
+  useEffect(() => {
+    const clean = watchedUsername.trim();
+    if (clean.length < 3) return;
+    const t = setTimeout(() => {
+      void checkAvailability("username", clean);
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedUsername]);
+
+  useEffect(() => {
+    const clean = watchedEmail.trim();
+    if (!clean.includes("@") || !clean.includes(".")) return;
+    const t = setTimeout(() => {
+      void checkAvailability("email", clean);
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedEmail]);
+
+  useEffect(() => {
+    const clean = watchedPhone.trim();
+    if (clean.replace(/\D/g, "").length < 10) return;
+    const t = setTimeout(() => {
+      void checkAvailability("phone", clean);
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedPhone]);
 
   const pwChecks = {
     length: watchedPassword.length >= 8,
@@ -838,7 +873,7 @@ function RegisterForm() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || hasAvailabilityError}
             className="w-full h-10 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer mt-1"
           >
             {isSubmitting ? (

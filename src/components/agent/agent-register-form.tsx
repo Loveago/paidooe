@@ -193,6 +193,41 @@ export function AgentRegisterForm({
   const enteredCode = watch("signupCode");
   const watchedPassword = watch("password") || "";
   const watchedUsername = watch("username") || "";
+  const watchedEmail = watch("email") || "";
+  const watchedPhone = watch("phone") || "";
+  const hasAvailabilityError = Boolean(
+    availabilityErrors.username || availabilityErrors.email || availabilityErrors.phone
+  );
+
+  useEffect(() => {
+    const clean = watchedUsername.trim();
+    if (clean.length < 3) return;
+    const t = setTimeout(() => {
+      void checkAvailability("username", clean);
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedUsername]);
+
+  useEffect(() => {
+    const clean = watchedEmail.trim();
+    if (!clean.includes("@") || !clean.includes(".")) return;
+    const t = setTimeout(() => {
+      void checkAvailability("email", clean);
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedEmail]);
+
+  useEffect(() => {
+    const clean = watchedPhone.trim();
+    if (clean.replace(/\D/g, "").length < 10) return;
+    const t = setTimeout(() => {
+      void checkAvailability("phone", clean);
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedPhone]);
 
   useEffect(() => {
     fetch("/api/auth/registration-settings")
@@ -957,7 +992,7 @@ export function AgentRegisterForm({
 
                     <button
                       type="submit"
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || hasAvailabilityError}
                       className="w-full h-11 rounded-xl bg-[#059669] hover:bg-[#047857] dark:bg-[#10B981] dark:hover:bg-[#059669] dark:text-[#042319] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm shadow-emerald-600/20 disabled:opacity-50 cursor-pointer mt-2"
                     >
                       {isSubmitting ? (
