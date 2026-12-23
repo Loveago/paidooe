@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { PageHeader, EmptyState, Spinner } from "@/components/shared";
-import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { formatDateTime } from "@/lib/types";
 import { ScrollText } from "lucide-react";
 
@@ -22,12 +22,13 @@ export default function AdminAuditLogsPage() {
   const [total, setTotal] = React.useState(0);
   const [pages, setPages] = React.useState(1);
   const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(30);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/admin/audit-logs?page=${page}&pageSize=30`)
+    fetch(`/api/admin/audit-logs?page=${page}&pageSize=${pageSize}`)
       .then((r) => r.json())
       .then((json) => {
         if (cancelled) return;
@@ -39,7 +40,7 @@ export default function AdminAuditLogsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, pageSize]);
 
   return (
     <div className="space-y-6">
@@ -77,19 +78,19 @@ export default function AdminAuditLogsPage() {
             ))}
           </ul>
         )}
-        {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
-            <span className="text-slate-500">Page {page} of {pages}</span>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                Previous
-              </Button>
-              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
-        )}
+        <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+          <Pagination
+            page={page}
+            pages={pages}
+            total={total}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </div>
       </div>
     </div>
   );

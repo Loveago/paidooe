@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { PAGE_SIZE_OPTIONS, formatPageSizeLabel } from "@/lib/pagination";
 
 export function Pagination({
   page,
@@ -6,7 +7,7 @@ export function Pagination({
   total,
   onPage,
   pageSize,
-  pageSizeOptions = [15, 25, 50, 100],
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
   onPageSizeChange,
 }: {
   page: number;
@@ -14,7 +15,7 @@ export function Pagination({
   total?: number;
   onPage: (page: number) => void;
   pageSize?: number;
-  pageSizeOptions?: number[];
+  pageSizeOptions?: readonly number[];
   onPageSizeChange?: (size: number) => void;
 }) {
   if (pages <= 0 && (!total || total === 0)) return null;
@@ -27,17 +28,17 @@ export function Pagination({
           Page {page} of {Math.max(1, pages)}
           {typeof total === "number" ? ` · ${total} total` : ""}
         </span>
-        {onPageSizeChange && pageSize && (
+        {onPageSizeChange && pageSize != null && (
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-[#475569] dark:text-[#94A3B8]">Show:</span>
+            <span className="text-[#475569] dark:text-[#94A3B8]">Show</span>
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-medium text-[#0F172A] shadow-sm transition hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] dark:border-[#252B3B] dark:bg-[#11141D] dark:text-[#F8FAFC] dark:hover:bg-[#1A1F2C] dark:focus-visible:ring-[#6366F1] cursor-pointer"
+              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] shadow-sm transition hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] dark:border-[#252B3B] dark:bg-[#11141D] dark:text-[#F8FAFC] dark:hover:bg-[#1A1F2C] dark:focus-visible:ring-[#6366F1] cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt} className="dark:bg-[#11141D]">
-                  {opt} / page
+                  {formatPageSizeLabel(opt)}
                 </option>
               ))}
             </select>

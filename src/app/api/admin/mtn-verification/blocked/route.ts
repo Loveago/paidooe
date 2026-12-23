@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { handleRouteError } from "@/lib/api-helpers";
+import { parsePageSize } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(1000, Math.max(1, Number(searchParams.get("pageSize") ?? 20)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 20);
     const q = searchParams.get("q")?.trim();
     const status = searchParams.get("status");
 

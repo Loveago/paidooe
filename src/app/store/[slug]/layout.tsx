@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { syncStorefrontProducts } from "@/lib/storefront";
 import { StoreChrome } from "@/components/store/store-chrome";
+import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 import { NETWORK_ORDER } from "@/components/store/brands";
 import type { NetworkProvider } from "@/lib/types";
 
@@ -79,6 +80,7 @@ export default async function StoreLayout({
         notice: true,
         status: true,
         isActive: true,
+        user: { select: { referredById: true } },
       },
     }),
     prisma.systemSetting.findUnique({ where: { key: "support_whatsapp" } }),
@@ -126,6 +128,9 @@ export default async function StoreLayout({
       networks={networks}
     >
       {children}
+      <BroadcastPopup
+        placement={storefront.user?.referredById ? "SUB_AGENT_STORE" : "AGENT_STORE"}
+      />
     </StoreChrome>
   );
 }

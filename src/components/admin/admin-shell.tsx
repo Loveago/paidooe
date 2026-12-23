@@ -110,7 +110,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/users", label: "User Management", icon: Users },
       { href: "/admin/affiliates", label: "Affiliate Network", icon: Share2 },
       { href: "/admin/users/signup-codes", label: "Invitation Codes", icon: Ticket },
-      { href: "/admin/storefronts", label: "Storefront Directory", icon: Store },
+      { href: "/admin/storefronts", label: "Storefront Directory", icon: Store, badgeKey: "/admin/storefronts" },
       { href: "/admin/afa", label: "AFA Registrations", icon: ShieldCheck },
       { href: "/admin/chat", label: "Support Live Desk", icon: MessageSquare },
     ],
@@ -119,7 +119,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: "SYSTEM & ENGINE",
     items: [
       { href: "/admin/settings", label: "Platform Settings", icon: Settings },
-      { href: "/admin/api", label: "Developer API Keys", icon: Code2 },
+      { href: "/admin/api", label: "Developer API Keys", icon: Code2, badgeKey: "/admin/api" },
     ],
   },
 ];
@@ -206,7 +206,9 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
     (badges["/admin/orders"]?.count ?? 0) +
     (badges["/admin/delivery-reports"]?.count ?? 0) +
     (badges["/admin/storefronts/withdrawals"]?.count ?? 0) +
-    (badges["/admin/mtn-verification"]?.count ?? 0);
+    (badges["/admin/mtn-verification"]?.count ?? 0) +
+    (badges["/admin/storefronts"]?.count ?? 0) +
+    (badges["/admin/api"]?.count ?? 0);
 
   const handleSignOut = async () => {
     try {
@@ -372,6 +374,32 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
                     </div>
                     <span className="font-bold text-[#4F46E5] dark:text-[#6366F1] font-mono tabular-nums">
                       {badges["/admin/storefronts/withdrawals"]?.count ?? 0}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/admin/storefronts"
+                    onClick={() => setAlertsDropdownOpen(false)}
+                    className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Store className="h-4 w-4 text-[#0D9488] dark:text-[#14B8A6]" />
+                      <span>Storefront Applications</span>
+                    </div>
+                    <span className="font-bold text-[#0D9488] dark:text-[#14B8A6] font-mono tabular-nums">
+                      {badges["/admin/storefronts"]?.count ?? 0}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/admin/api"
+                    onClick={() => setAlertsDropdownOpen(false)}
+                    className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Code2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      <span>API Applications</span>
+                    </div>
+                    <span className="font-bold text-sky-600 dark:text-sky-400 font-mono tabular-nums">
+                      {badges["/admin/api"]?.count ?? 0}
                     </span>
                   </Link>
                 </div>

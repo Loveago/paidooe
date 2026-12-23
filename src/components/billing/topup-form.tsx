@@ -6,6 +6,7 @@ import { Input, Label } from "@/components/ui/input";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import { CreditCard } from "lucide-react";
+import { PaymentUnavailableModal } from "@/components/billing/payment-unavailable-modal";
 
 export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
   const { toast } = useToast();
@@ -13,6 +14,7 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
   const [submitting, setSubmitting] = React.useState(false);
   const [feePercent, setFeePercent] = React.useState(2);
   const [gatewayName, setGatewayName] = React.useState("Paystack");
+  const [unavailableOpen, setUnavailableOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetch("/api/payments/config")
@@ -37,8 +39,18 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
         body: JSON.stringify({ amount: amt }),
       });
       const json = await res.json();
-      if (!res.ok) return toast(json.error ?? "Failed to start Paystack payment", "error");
-      toast("Redirecting to secure Paystack checkout…", "success");
+      if (!res.ok) {
+        const errMsg = String(json.error ?? "");
+        if (
+          res.status === 503 ||
+          /disabled|unavailable|not configured/i.test(errMsg)
+        ) {
+          setUnavailableOpen(true);
+          return;
+        }
+        return toast(errMsg || `Failed to start ${gatewayName} payment`, "error");
+      }
+      toast(`Redirecting to secure ${gatewayName} checkout…`, "success");
       window.location.href = json.authorizationUrl;
       return;
     } finally {
@@ -131,6 +143,12 @@ export function TopupForm({ onSuccess }: { onSuccess: () => void }) {
       <p className="text-center text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
         Protected with 256-bit SSL encryption. Instant automated wallet crediting.
       </p>
+
+      <PaymentUnavailableModal
+        open={unavailableOpen}
+        onClose={() => setUnavailableOpen(false)}
+        gatewayName={gatewayName}
+      />
     </form>
   );
 }

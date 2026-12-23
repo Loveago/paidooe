@@ -278,8 +278,13 @@ export function useNavBadges(admin?: boolean): Record<string, NavBadgeData> {
               variant: "warning",
             },
             "/admin/storefronts": {
-              count: typeof data.pendingWithdrawals === "number" ? data.pendingWithdrawals : 0,
-              label: "pending withdrawals",
+              count: typeof data.pendingStorefrontApps === "number" ? data.pendingStorefrontApps : 0,
+              label: "pending storefront applications",
+              variant: "warning",
+            },
+            "/admin/api": {
+              count: typeof data.pendingApiApps === "number" ? data.pendingApiApps : 0,
+              label: "pending API applications",
               variant: "warning",
             },
             "/admin/mtn-verification": {

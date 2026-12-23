@@ -9,6 +9,7 @@ import {
   quickDateRange,
 } from "@/lib/batches";
 import { handleRouteError } from "@/lib/api-helpers";
+import { parsePageSize } from "@/lib/pagination";
 
 /** Admin batch ops-center list (§4 filters + aggregates). */
 export async function GET(request: NextRequest) {
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     await requireStaff();
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") ?? 15)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 20);
     const quick = searchParams.get("quick");
     const range = quick ? quickDateRange(quick) : {};
     const from = searchParams.get("from") ?? range.from ?? null;

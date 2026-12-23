@@ -11,6 +11,7 @@ import { OrderDetailModal } from "@/components/admin/order-detail-modal";
 import { QuickExportPanel } from "@/components/admin/quick-export-panel";
 import { TopUpGhQueueBar } from "@/components/admin/topupgh-queue-bar";
 import { Pagination } from "@/components/ui/pagination";
+import { PAGE_SIZE_OPTIONS, formatPageSizeLabel } from "@/lib/pagination";
 import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
@@ -637,7 +638,7 @@ export default function AdminOrdersPage() {
 
           {/* Page size select */}
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-500 dark:text-slate-400">Show:</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">Show</span>
             <select
               className={selectCls}
               value={pageSize}
@@ -649,11 +650,11 @@ export default function AdminOrdersPage() {
               }}
               title="Items per page"
             >
-              <option value={15}>15 / page</option>
-              <option value={25}>25 / page</option>
-              <option value={50}>50 / page</option>
-              <option value={100}>100 / page</option>
-              <option value={200}>200 / page</option>
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {formatPageSizeLabel(opt)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -906,7 +907,6 @@ export default function AdminOrdersPage() {
           setSelectedBatchIds(new Set());
         }}
         pageSize={pageSize}
-        pageSizeOptions={[15, 25, 50, 100, 200]}
         onPageSizeChange={(newSize) => {
           setPageSize(newSize);
           setPage(1);

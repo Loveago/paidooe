@@ -7,6 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { normalizeOrderStatus } from "@/lib/types";
 import { parseOrderCode } from "@/lib/utils";
+import { parsePageSize } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(250, Math.max(1, Number(searchParams.get("pageSize") ?? 20)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 20);
     const status = searchParams.get("status");
     const network = searchParams.get("network");
     const q = searchParams.get("q");

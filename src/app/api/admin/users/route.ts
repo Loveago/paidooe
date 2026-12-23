@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createUserSchema } from "@/lib/validation";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
+import { parsePageSize } from "@/lib/pagination";
 
 const MAX_AFFILIATE_DEPTH = 10;
 
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
     await requireAdmin();
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") ?? 20)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 20);
     const role = searchParams.get("role");
     const status = searchParams.get("status");
     const balance = searchParams.get("balance");

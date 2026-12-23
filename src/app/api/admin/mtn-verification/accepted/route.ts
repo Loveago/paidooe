@@ -10,13 +10,14 @@ import {
 } from "@/lib/mtn-verification";
 import { mtnAcceptedAddSchema, mtnAcceptedBulkDeleteSchema } from "@/lib/validation";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
+import { parsePageSize } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(1000, Math.max(1, Number(searchParams.get("pageSize") ?? 20)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 20);
     const q = searchParams.get("q")?.trim();
     const source = searchParams.get("source");
     const batchId = searchParams.get("batchId");

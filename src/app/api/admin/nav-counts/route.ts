@@ -12,7 +12,14 @@ export async function GET() {
   try {
     await requireStaff();
 
-    const [pendingOrders, underReviewReports, pendingWithdrawals, pendingMtn] = await Promise.all([
+    const [
+      pendingOrders,
+      underReviewReports,
+      pendingWithdrawals,
+      pendingMtn,
+      pendingStorefrontApps,
+      pendingApiApps,
+    ] = await Promise.all([
       prisma.order.count({
         where: { status: "PENDING" },
       }),
@@ -25,6 +32,12 @@ export async function GET() {
       prisma.mtnVerificationRequest.count({
         where: { status: "SUBMITTED" },
       }),
+      prisma.storefront.count({
+        where: { status: "PENDING" },
+      }),
+      prisma.apiApplication.count({
+        where: { status: "PENDING" },
+      }),
     ]);
 
     return NextResponse.json({
@@ -32,6 +45,8 @@ export async function GET() {
       underReviewReports,
       pendingWithdrawals,
       pendingMtn,
+      pendingStorefrontApps,
+      pendingApiApps,
     });
   } catch (err) {
     return handleRouteError(err);

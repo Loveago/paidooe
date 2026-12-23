@@ -8,6 +8,7 @@ import {
   batchProgress,
 } from "@/lib/batches";
 import { handleRouteError } from "@/lib/api-helpers";
+import { parsePageSize } from "@/lib/pagination";
 
 /** The signed-in user's order batches (§2), newest first. */
 export async function GET(request: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
     const user = await requireUser();
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") ?? 10)));
+    const pageSize = parsePageSize(searchParams.get("pageSize"), 10);
 
     const where = buildBatchWhere({
       network: searchParams.get("network"),

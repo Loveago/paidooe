@@ -13,7 +13,7 @@ export default async function AdminStorefrontsPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.user.findMany({
-      select: { id: true, name: true, email: true, role: true },
+      select: { id: true, name: true, email: true, username: true, phone: true, role: true },
       where: { role: { not: "ADMIN" } },
       orderBy: { name: "asc" },
     }),
@@ -30,8 +30,20 @@ export default async function AdminStorefrontsPage() {
     prisma.systemSetting.findUnique({ where: { key: "storefront_feature_enabled" } }),
   ]);
 
-  const storefrontUserIds = new Set(storefronts.map((s) => s.userId));
-  const candidates = users.filter((u) => !storefrontUserIds.has(u.id));
+  const storefrontByUserId = new Map(storefronts.map((s) => [s.userId, s]));
+  const candidates = users.map((u) => {
+    const sf = storefrontByUserId.get(u.id);
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      username: u.username,
+      phone: u.phone,
+      label: `${u.name} (${u.email})`,
+      storeSlug: sf?.slug ?? null,
+      storeStatus: sf?.status ?? null,
+    };
+  });
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -102,7 +114,7 @@ export default async function AdminStorefrontsPage() {
           isActive: s.isActive,
           owner: `${s.user.name} (${s.user.email})`,
         }))}
-        candidates={candidates.map((u) => ({ id: u.id, label: `${u.name} (${u.email})` }))}
+        candidates={candidates}
         pendingWithdrawals={withdrawals.map((w) => ({
           id: w.id,
           owner: `${w.user.name} (${w.user.email})`,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { PageHeader, Spinner, StatCard, EmptyState } from "@/components/shared";
 import { Button } from "@/components/ui/button";
+import { PAGE_SIZE_OPTIONS, formatPageSizeLabel } from "@/lib/pagination";
 import { useToast } from "@/components/toast";
 import {
   ShieldCheck,
@@ -1076,8 +1077,8 @@ export default function AdminMtnVerificationPage() {
                       }}
                       className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
-                      {[10, 50, 100, 200, 500, 1000].map((n) => (
-                        <option key={n} value={n}>{n}</option>
+                      {[...PAGE_SIZE_OPTIONS].map((n) => (
+                        <option key={n} value={n}>{formatPageSizeLabel(n)}</option>
                       ))}
                     </select>
                   </label>
@@ -1310,8 +1311,8 @@ export default function AdminMtnVerificationPage() {
                       }}
                       className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
-                      {[10, 50, 100, 200, 500, 1000].map((n) => (
-                        <option key={n} value={n}>{n}</option>
+                      {[...PAGE_SIZE_OPTIONS].map((n) => (
+                        <option key={n} value={n}>{formatPageSizeLabel(n)}</option>
                       ))}
                     </select>
                   </label>
@@ -1516,8 +1517,8 @@ export default function AdminMtnVerificationPage() {
                       }}
                       className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
-                      {[10, 50, 100, 200, 500, 1000].map((n) => (
-                        <option key={n} value={n}>{n}</option>
+                      {[...PAGE_SIZE_OPTIONS].map((n) => (
+                        <option key={n} value={n}>{formatPageSizeLabel(n)}</option>
                       ))}
                     </select>
                   </label>
@@ -1814,8 +1815,8 @@ export default function AdminMtnVerificationPage() {
                       }}
                       className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
-                      {[10, 50, 100, 200, 500, 1000].map((n) => (
-                        <option key={n} value={n}>{n}</option>
+                      {[...PAGE_SIZE_OPTIONS].map((n) => (
+                        <option key={n} value={n}>{formatPageSizeLabel(n)}</option>
                       ))}
                     </select>
                   </label>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Sliders, CheckCircle2, AlertCircle, Package, ArrowUpRight, ShieldCheck, Zap, RefreshCw } from "lucide-react";
+import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent } from "lucide-react";
 
 interface Pkg {
   id: string;
@@ -50,6 +50,9 @@ export function PricingEditor({
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkMarkup, setBulkMarkup] = React.useState("");
   const [filter, setFilter] = React.useState<string>("MTN");
+  const [sizeFilter, setSizeFilter] = React.useState<"ALL" | "MICRO" | "STANDARD" | "LARGE">("ALL");
+  const [estimatorOpen, setEstimatorOpen] = React.useState(false);
+  const [estimatorPercent, setEstimatorPercent] = React.useState<number>(20);
   const [msg, setMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [bulkBusy, setBulkBusy] = React.useState(false);
   const [syncing, setSyncing] = React.useState(false);
@@ -110,16 +113,53 @@ export function PricingEditor({
     refreshData(false);
   }, [refreshData]);
 
+  const networkFiltered = React.useMemo(() => {
+    return packageList.filter((p) => filter === "ALL" || p.network === filter);
+  }, [packageList, filter]);
+
+  const sizeCounts = React.useMemo(() => {
+    let micro = 0;
+    let standard = 0;
+    let large = 0;
+    for (const p of networkFiltered) {
+      if (p.gbAmount <= 2) micro += 1;
+      else if (p.gbAmount <= 10) standard += 1;
+      else large += 1;
+    }
+    return { all: networkFiltered.length, micro, standard, large };
+  }, [networkFiltered]);
+
   const visible = React.useMemo(() => {
-    return [...packageList]
-      .filter((p) => filter === "ALL" || p.network === filter)
+    return [...networkFiltered]
+      .filter((p) => {
+        if (sizeFilter === "MICRO") return p.gbAmount <= 2;
+        if (sizeFilter === "STANDARD") return p.gbAmount >= 3 && p.gbAmount <= 10;
+        if (sizeFilter === "LARGE") return p.gbAmount > 10;
+        return true;
+      })
       .sort((a, b) => {
         if (filter === "ALL" && a.network !== b.network) {
           return a.network.localeCompare(b.network);
         }
         return a.gbAmount - b.gbAmount;
       });
-  }, [packageList, filter]);
+  }, [networkFiltered, filter, sizeFilter]);
+
+  function applyEstimateToVisibleInputs() {
+    if (visible.length === 0) return;
+    setPrices((prev) => {
+      const next = { ...prev };
+      for (const p of visible) {
+        const simulated = p.cost * (1 + estimatorPercent / 100);
+        next[p.id] = simulated.toFixed(2);
+      }
+      return next;
+    });
+    setMsg({
+      kind: "ok",
+      text: `Filled +${estimatorPercent}% estimated price into ${visible.length} visible bundle input${visible.length === 1 ? "" : "s"}. Click Save on a card to publish.`,
+    });
+  }
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -339,12 +379,132 @@ export function PricingEditor({
         })}
       </div>
 
+      {/* Size Filter Strip */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none -mx-1 px-1 sm:mx-0 sm:px-0">
+        {(
+          [
+            { key: "ALL", label: `All Sizes (${sizeCounts.all})` },
+            { key: "MICRO", label: "Micro (≤ 2GB)" },
+            { key: "STANDARD", label: "Standard (3GB–10GB)" },
+            { key: "LARGE", label: "Heavy (> 10GB)" },
+          ] as const
+        ).map((tab) => {
+          const isActive = sizeFilter === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSizeFilter(tab.key)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                isActive
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "border border-slate-200 dark:border-[#252B3B] bg-white dark:bg-[#11141D] text-slate-700 dark:text-slate-300 hover:border-indigo-400/60"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Reseller Profit Estimator Toggle & Simulator */}
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => setEstimatorOpen((prev) => !prev)}
+          className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition-all cursor-pointer ${
+            estimatorOpen
+              ? "border-indigo-500/70 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-900 dark:text-indigo-200 shadow-sm"
+              : "border-indigo-300/70 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-[#11141D] text-indigo-800 dark:text-indigo-300 hover:border-indigo-400 dark:hover:border-indigo-500/60"
+          }`}
+        >
+          <Calculator className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+          <span>Reseller Profit Estimator</span>
+          <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            {estimatorOpen ? `Active (+${estimatorPercent}%)` : `(+${estimatorPercent}%)`}
+          </span>
+        </button>
+
+        {estimatorOpen && (
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-950/20 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+              <div className="space-y-1">
+                <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  <Percent className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Simulate Your Storefront Retail Margin</span>
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Adjust the profit slider to preview your expected buyer pricing and retail profit per bundle.
+                </p>
+              </div>
+              <span className="self-start rounded-full bg-indigo-600 px-3 py-1 font-mono text-xs font-bold text-white shrink-0">
+                +{estimatorPercent}% Margin
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={estimatorPercent}
+                onChange={(e) => setEstimatorPercent(Number(e.target.value))}
+                aria-label="Simulate profit margin percentage"
+                className="w-full accent-indigo-600 cursor-pointer"
+              />
+              <div className="flex items-center justify-between font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>0%</span>
+                <span>25%</span>
+                <span>50%</span>
+                <span>75%</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {[10, 15, 20, 25, 30].map((pct) => {
+                  const isActive = estimatorPercent === pct;
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setEstimatorPercent(pct)}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "border border-slate-200 dark:border-[#252B3B] bg-white dark:bg-[#11141D] text-slate-800 dark:text-slate-200 hover:border-indigo-400"
+                      }`}
+                    >
+                      +{pct}%
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!disabled && visible.length > 0 && (
+                <button
+                  type="button"
+                  onClick={applyEstimateToVisibleInputs}
+                  className="rounded-xl border border-indigo-600/30 bg-white dark:bg-[#11141D] px-3.5 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                >
+                  Fill +{estimatorPercent}% into Shown ({visible.length})
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Product Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((p) => {
           const prod = byId.get(p.id);
           const price = parseFloat(prices[p.id] || "0");
           const markup = prod || price > 0 ? (price || prod?.sellingPrice || 0) - p.cost : null;
+          const estimatedPrice = estimatorOpen ? p.cost * (1 + estimatorPercent / 100) : null;
+          const estimatedProfit = estimatedPrice != null ? estimatedPrice - p.cost : null;
           return (
             <ProductCard
               key={p.id}
@@ -357,6 +517,14 @@ export function PricingEditor({
               checked={selected.has(p.id)}
               onSelect={() => toggle(p.id)}
               markup={markup}
+              estimatorPercent={estimatorOpen ? estimatorPercent : null}
+              estimatedPrice={estimatedPrice}
+              estimatedProfit={estimatedProfit}
+              onApplyEstimate={
+                estimatedPrice != null
+                  ? () => setPrices((s) => ({ ...s, [p.id]: estimatedPrice.toFixed(2) }))
+                  : undefined
+              }
               minMarkup={minMarkup}
               maxMarkup={maxMarkup}
               isSaving={savingId === p.id}
@@ -380,6 +548,10 @@ function ProductCard({
   checked,
   onSelect,
   markup,
+  estimatorPercent,
+  estimatedPrice,
+  estimatedProfit,
+  onApplyEstimate,
   minMarkup,
   maxMarkup,
   isSaving,
@@ -395,6 +567,10 @@ function ProductCard({
   checked: boolean;
   onSelect: () => void;
   markup: number | null;
+  estimatorPercent: number | null;
+  estimatedPrice: number | null;
+  estimatedProfit: number | null;
+  onApplyEstimate?: () => void;
   minMarkup: number;
   maxMarkup: number | null;
   isSaving: boolean;
@@ -433,6 +609,29 @@ function ProductCard({
           Wholesale: <strong className="text-slate-700 dark:text-slate-200">GHS {pkg.cost.toFixed(2)}</strong>
         </span>
       </div>
+
+      {estimatorPercent != null && estimatedPrice != null && estimatedProfit != null && (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/30 px-3 py-2 text-[11px]">
+          <div className="min-w-0">
+            <span className="font-semibold text-indigo-900 dark:text-indigo-200">
+              Preview (+{estimatorPercent}%):{" "}
+              <strong className="font-mono">GHS {estimatedPrice.toFixed(2)}</strong>
+            </span>
+            <span className="ml-2 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+              +GHS {estimatedProfit.toFixed(2)}
+            </span>
+          </div>
+          {!disabled && onApplyEstimate && (
+            <button
+              type="button"
+              onClick={onApplyEstimate}
+              className="shrink-0 rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-700 transition cursor-pointer"
+            >
+              Use
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 flex items-center gap-2">
         <div className="relative flex-1">

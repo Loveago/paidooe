@@ -4,6 +4,7 @@ import * as React from "react";
 import { PageHeader, EmptyState, Spinner } from "@/components/shared";
 import { SendClaimCard } from "@/components/billing/send-claim-card";
 import { ClaimHistory } from "@/components/billing/claim-history";
+import { PaymentUnavailableModal } from "@/components/billing/payment-unavailable-modal";
 import { useToast } from "@/components/toast";
 import { formatGHS, formatDateTime } from "@/lib/types";
 import {
@@ -70,6 +71,8 @@ export default function BillingPage() {
   const [submittingTopup, setSubmittingTopup] = React.useState(false);
   const [feePercent, setFeePercent] = React.useState(2);
   const [gatewayName, setGatewayName] = React.useState("Paystack");
+  const [unavailableOpen, setUnavailableOpen] = React.useState(false);
+  const [unavailableMessage, setUnavailableMessage] = React.useState<string | undefined>(undefined);
 
   React.useEffect(() => {
     fetch("/api/payments/config")
@@ -168,8 +171,21 @@ export default function BillingPage() {
         body: JSON.stringify({ amount: amt }),
       });
       const json = await res.json();
-      if (!res.ok) return toast(json.error ?? "Failed to initialize Paystack MoMo", "error");
-      toast("Redirecting to Paystack MoMo checkout…", "success");
+      if (!res.ok) {
+        const errMsg = String(json.error ?? "");
+        if (
+          res.status === 503 ||
+          /disabled|unavailable|not configured/i.test(errMsg)
+        ) {
+          setUnavailableMessage(
+            `${gatewayName} payment is currently disabled. Please contact the administrator for wallet top-up assistance.`
+          );
+          setUnavailableOpen(true);
+          return;
+        }
+        return toast(errMsg || `Failed to initialize ${gatewayName} payment`, "error");
+      }
+      toast(`Redirecting to ${gatewayName} checkout…`, "success");
       window.location.href = json.authorizationUrl;
     } finally {
       setSubmittingTopup(false);
@@ -517,6 +533,13 @@ export default function BillingPage() {
       ) : (
         <ClaimHistory />
       )}
+
+      <PaymentUnavailableModal
+        open={unavailableOpen}
+        onClose={() => setUnavailableOpen(false)}
+        gatewayName={gatewayName}
+        message={unavailableMessage}
+      />
     </div>
   );
 }

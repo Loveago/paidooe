@@ -10,6 +10,7 @@ import { ExportButtons } from "@/components/admin/export-buttons";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/toast";
 import {
   Users,
@@ -30,6 +31,7 @@ export default function AdminUsersPage() {
   const [total, setTotal] = React.useState(0);
   const [pages, setPages] = React.useState(1);
   const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(20);
   const [loading, setLoading] = React.useState(true);
 
   // Current logged in admin
@@ -131,7 +133,7 @@ export default function AdminUsersPage() {
 
   const load = React.useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page), pageSize: "20" });
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) params.set("q", q);
     if (role) params.set("role", role);
     if (status) params.set("status", status);
@@ -156,7 +158,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, toast]);
+  }, [page, pageSize, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, toast]);
 
   React.useEffect(() => {
     const t = setTimeout(load, 250);
@@ -745,31 +747,17 @@ export default function AdminUsersPage() {
       />
 
       {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-slate-500">
-            Page {page} of {pages} ({total} total)
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= pages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={page}
+        pages={pages}
+        total={total}
+        pageSize={pageSize}
+        onPage={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
 
       {/* Single User Deletion Confirmation Dialog */}
       <Dialog

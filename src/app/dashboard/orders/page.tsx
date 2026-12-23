@@ -7,6 +7,7 @@ import { BatchStatusBadge, BatchStatsChips, type BatchStats } from "@/components
 import { ProgressBar } from "@/components/ui/progress";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/toast";
 import { formatDateTime, formatGHS, sanitizeCustomerRefundNote } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
@@ -109,6 +110,7 @@ export default function OrdersPage() {
   const [q, setQ] = React.useState("");
   const [dateFilter, setDateFilter] = React.useState<DateFilterValue>(getTodayRange());
   const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(15);
   const [pages, setPages] = React.useState(1);
   const [loading, setLoading] = React.useState(true);
 
@@ -141,7 +143,7 @@ export default function OrdersPage() {
     setLoading(true);
     const params = new URLSearchParams({
       page: String(page),
-      pageSize: viewMode === "batches" ? "12" : "15",
+      pageSize: String(pageSize),
     });
     if (network) params.set("network", network);
     if (status) params.set("status", status);
@@ -179,7 +181,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, network, status, q, dateFilter, viewMode]);
+  }, [page, pageSize, network, status, q, dateFilter, viewMode]);
 
   React.useEffect(() => {
     const t = setTimeout(load, 250);
@@ -1103,19 +1105,17 @@ export default function OrdersPage() {
         </>
       )}
 
-      {pages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-slate-500">Page {page} of {pages}</span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={page}
+        pages={pages}
+        total={viewMode === "api" ? apiTotal : viewMode === "single" ? singleTotal : undefined}
+        pageSize={pageSize}
+        onPage={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
 
       <Dialog
         open={!!detail || detailLoading}

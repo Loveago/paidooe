@@ -16,6 +16,12 @@ interface StorefrontRow {
 interface Candidate {
   id: string;
   label: string;
+  name?: string;
+  email?: string;
+  username?: string | null;
+  phone?: string | null;
+  storeSlug?: string | null;
+  storeStatus?: string | null;
 }
 interface WithdrawalRow {
   id: string;
@@ -56,8 +62,42 @@ export function AdminStorefrontPanel({
   const storefrontDomain = cleanDomain(process.env.NEXT_PUBLIC_STOREFRONT_DOMAIN, "localhost:3000");
   const [storefrontsActive, setStorefrontsActive] = React.useState(initialStorefrontEnabled);
   const [togglingMaster, setTogglingMaster] = React.useState(false);
-  const [userId, setUserId] = React.useState(candidates[0]?.id ?? "");
+  const [userId, setUserId] = React.useState("");
+  const [userQuery, setUserQuery] = React.useState("");
+  const [dropdownOpen, setDropdownOpen] = React.useState(false);
+  const [selectedCandidate, setSelectedCandidate] = React.useState<Candidate | null>(null);
   const [slug, setSlug] = React.useState("");
+  const pickerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  const filteredCandidates = React.useMemo(() => {
+    const q = userQuery.trim().toLowerCase();
+    if (!q) return candidates.slice(0, 15);
+    return candidates
+      .filter((c) =>
+        [c.name, c.email, c.username, c.phone, c.storeSlug, c.label]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      )
+      .slice(0, 20);
+  }, [candidates, userQuery]);
+
+  const pickCandidate = (c: Candidate) => {
+    setSelectedCandidate(c);
+    setUserId(c.id);
+    setUserQuery(`${c.name || c.label}${c.email ? ` (${c.email})` : ""}`);
+    setSlug(c.storeSlug || "");
+    setDropdownOpen(false);
+  };
   const [notes, setNotes] = React.useState<Record<string, string>>({});
   const [approveSlugs, setApproveSlugs] = React.useState<Record<string, string>>({});
   const [msg, setMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -113,10 +153,20 @@ export function AdminStorefrontPanel({
 
   async function enable(e: React.FormEvent) {
     e.preventDefault();
-    const ok = await call("/api/admin/storefronts", { userId, action: "ENABLE", slug: slug || undefined }, "Storefront enabled.");
+    if (!userId) {
+      setMsg({ kind: "err", text: "Search and select a customer first." });
+      return;
+    }
+    const ok = await call(
+      "/api/admin/storefronts",
+      { userId, action: "ENABLE", slug: slug || undefined },
+      selectedCandidate?.storeSlug ? "Storefront re-enabled." : "Storefront enabled."
+    );
     if (ok) {
       setSlug("");
-      setUserId(candidates.filter((c) => c.id !== userId)[0]?.id ?? "");
+      setUserId("");
+      setUserQuery("");
+      setSelectedCandidate(null);
     }
   }
 
@@ -286,29 +336,101 @@ export function AdminStorefrontPanel({
         </div>
       </section>
 
-      {/* Enable form */}
-      <form onSubmit={enable} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Enable storefront</h2>
-        <select value={userId} onChange={(e) => setUserId(e.target.value)} className={`${inputCls} max-w-xs dark:bg-[#11141D]`} required>
-          {candidates.length === 0 && <option value="">No eligible users</option>}
-          {candidates.map((c) => (
-            <option key={c.id} value={c.id}>{c.label}</option>
-          ))}
-        </select>
-        <div className="relative flex-1 min-w-56">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">/store/</span>
-          <input
-            value={slug}
-            onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
-            placeholder="store-address e.g. kofi-data"
-            pattern="[a-z0-9][a-z0-9-]{2,31}"
-            required
-            className={`${inputCls} pl-16`}
-          />
+      {/* Enable form with searchable customer picker */}
+      <form onSubmit={enable} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Enable storefront</h2>
+          {selectedCandidate?.storeStatus && (
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                selectedCandidate.storeStatus === "ENABLED"
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  : selectedCandidate.storeStatus === "REJECTED"
+                  ? "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                  : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+              }`}
+            >
+              Existing store: {selectedCandidate.storeStatus}
+            </span>
+          )}
         </div>
-        <button type="submit" disabled={busy || candidates.length === 0} className="h-10 rounded-lg bg-violet-600 px-5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50">
-          Enable
-        </button>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div ref={pickerRef} className="relative flex-1 min-w-60">
+            <input
+              type="text"
+              value={userQuery}
+              onFocus={() => setDropdownOpen(true)}
+              onChange={(e) => {
+                setUserQuery(e.target.value);
+                setUserId("");
+                setSelectedCandidate(null);
+                setDropdownOpen(true);
+              }}
+              placeholder="Search phone, email, username, or name..."
+              className={`${inputCls} dark:bg-[#11141D]`}
+            />
+            {dropdownOpen && (
+              <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-[#11141D]">
+                {filteredCandidates.length === 0 ? (
+                  <p className="px-3 py-3 text-xs text-slate-400">No matching users found.</p>
+                ) : (
+                  filteredCandidates.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => pickCandidate(c)}
+                      className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs transition hover:bg-violet-50 dark:border-slate-800 dark:hover:bg-violet-500/10 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-white truncate">
+                          {c.name || c.label}
+                          {c.username ? (
+                            <span className="ml-1.5 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+                              @{c.username}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {[c.email, c.phone].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                      {c.storeSlug ? (
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {c.storeStatus}: /{c.storeSlug}
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                          No store
+                        </span>
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="relative flex-1 min-w-56">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">/store/</span>
+            <input
+              value={slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+              placeholder="store-address e.g. kofi-data"
+              pattern="[a-z0-9][a-z0-9-]{2,31}"
+              required
+              className={`${inputCls} pl-16`}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || !userId}
+            className="h-10 rounded-lg bg-violet-600 px-5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50 cursor-pointer"
+          >
+            {selectedCandidate?.storeSlug ? "Enable / Update" : "Enable"}
+          </button>
+        </div>
       </form>
 
       {/* Storefront list */}

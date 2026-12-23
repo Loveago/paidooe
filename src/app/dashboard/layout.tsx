@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
 import { BundlePortalShell } from "@/components/bundle-portal-shell";
+import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 
 export default async function DashboardLayout({
   children,
@@ -62,6 +63,7 @@ export default async function DashboardLayout({
       popupAnnouncement={popupAnnouncement}
     >
       {children}
+      <BroadcastPopup placement="AGENT_DASHBOARD" />
     </BundlePortalShell>
   );
 }
