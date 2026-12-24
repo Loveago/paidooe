@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Globe, ExternalLink, Copy, Check, AlertTriangle, Loader2, Megaphone, Sparkles, Building2, Wallet, Star, Upload, Trash2, ShieldCheck } from "lucide-react";
 import { cleanDomain, buildStorefrontUrl } from "@/lib/storefront-utils";
 import { useToast } from "@/components/toast";
+import { SavedMomoPicker } from "@/components/wallet/saved-momo-picker";
 
 interface Initial {
   slug: string;
@@ -663,50 +664,27 @@ export function StorefrontSettingsForm({
         </button>
       </form>
 
-      {/* Default MoMo Payout Form */}
-      <form onSubmit={savePayout} className="space-y-4 rounded-3xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-6 shadow-xl">
+      {/* Default MoMo Payout Accounts (Saved & OTP-Verified) */}
+      <div className="space-y-4 rounded-3xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-6 shadow-xl">
         <div className="flex items-center gap-3 border-b border-slate-200 dark:border-[#162740] pb-4">
           <div className="rounded-lg border border-indigo-600/25 dark:border-indigo-500/30 bg-indigo-600/10 dark:bg-indigo-500/15 p-2.5 text-indigo-600 dark:text-indigo-400">
             <Wallet className="h-5 w-5" />
           </div>
           <div>
             <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Default MoMo Settlement Coordinates</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">These details auto-fill whenever you submit a profit cash-out request.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Verify and save your MoMo accounts via SMS OTP — they auto-fill across Storefront and Affiliate cash-out requests.
+            </p>
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Mobile Money Provider</label>
-            <select
-              value={form.payoutNetwork}
-              onChange={set("payoutNetwork")}
-              className="h-10 w-full rounded-xl border border-slate-200 dark:border-[#162740] bg-slate-50 dark:bg-[#070d18] px-3.5 text-xs font-bold text-slate-900 dark:text-white focus:border-indigo-600 dark:focus:border-indigo-500 focus:outline-none [&>option]:bg-white dark:[&>option]:bg-[#070d18] [&>option]:text-slate-900 dark:[&>option]:text-white"
-            >
-              <option value="MTN">MTN MoMo</option>
-              <option value="TELECEL">Telecel Cash</option>
-              <option value="AIRTELTIGO">AirtelTigo Money</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Subscriber MoMo Number</label>
-            <input value={form.payoutNumber} onChange={set("payoutNumber")} placeholder="0241234567" inputMode="tel" maxLength={10} className={inputCls} />
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Registered Account Name</label>
-          <input value={form.payoutAccountName} onChange={set("payoutAccountName")} placeholder="Official Account Name" className={inputCls} />
-        </div>
-
-        <button
-          type="submit"
+        <SavedMomoPicker
           disabled={busy}
-          className="h-10 rounded-lg bg-indigo-600 px-6 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 dark:hover:bg-indigo-500 disabled:opacity-40 transition"
-        >
-          {busy ? "Saving Coordinates…" : "Save Settlement Account"}
-        </button>
-      </form>
+          onSelect={() => {
+            // SavedMomoPicker persists default/extra accounts directly via /api/wallet/momo-accounts
+          }}
+        />
+      </div>
     </div>
   );
 }

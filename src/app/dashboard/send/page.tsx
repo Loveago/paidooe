@@ -1286,20 +1286,21 @@ export default function SendOrderPage() {
                     <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-slate-50/70 dark:bg-[#090B10] overflow-hidden">
                       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D]">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                          <span className="text-rose-600 dark:text-rose-400">
-                            🔴 {taggedLines.filter((l) => l.status === "blocked").length} Blocked
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-2 py-0.5 text-rose-600 dark:text-rose-400">
+                            <span className="h-2 w-2 rounded-full bg-rose-500" />
+                            {taggedLines.filter((l) => l.status === "blocked").length} Blocked
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="text-amber-600 dark:text-amber-400">
-                            🟡 {taggedLines.filter((l) => l.status === "unverified").length} Unverified
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-amber-700 dark:text-amber-400">
+                            <span className="h-2 w-2 rounded-full bg-amber-400" />
+                            {taggedLines.filter((l) => l.status === "unverified").length} Unverified
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="text-amber-600 dark:text-amber-400">
-                            🟡 {taggedLines.filter((l) => l.status === "unknown").length} Unknown
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-amber-700 dark:text-amber-400">
+                            <span className="h-2 w-2 rounded-full bg-amber-400" />
+                            {taggedLines.filter((l) => l.status === "unknown").length} Unknown
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            🟢 {taggedLines.filter((l) => l.status === "verified").length} Verified
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-emerald-700 dark:text-emerald-400">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            {taggedLines.filter((l) => l.status === "verified").length} Verified
                           </span>
                         </div>
                         <button
@@ -1315,12 +1316,16 @@ export default function SendOrderPage() {
                         {taggedLines.map((row) => {
                           const isBlocked = row.status === "blocked";
                           const isVerified = row.status === "verified";
-                          const dot = isBlocked ? "🔴" : isVerified ? "🟢" : "🟡";
+                          const dotClass = isBlocked
+                            ? "bg-rose-500"
+                            : isVerified
+                              ? "bg-emerald-500"
+                              : "bg-amber-400";
                           const textColor = isBlocked
                             ? "text-rose-600 dark:text-rose-400"
                             : isVerified
                               ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-amber-600 dark:text-amber-400";
+                              : "text-amber-700 dark:text-amber-400";
                           const label =
                             row.origin === "unknown"
                               ? "unknown verification"
@@ -1333,7 +1338,7 @@ export default function SendOrderPage() {
                               className="flex items-center justify-between gap-2 px-3 py-2"
                             >
                               <div className={`flex flex-1 flex-wrap items-center gap-1.5 min-w-0 font-semibold ${textColor}`}>
-                                <span>{dot}</span>
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
                                 <input
                                   type="tel"
                                   value={row.phoneNumber}
@@ -1438,7 +1443,7 @@ export default function SendOrderPage() {
                     return (
                   <div className="space-y-2 pb-1">
                   <div className="relative rounded-2xl border border-slate-200/90 bg-slate-50/50 shadow-inner dark:border-white/10 dark:bg-white/[0.03] overflow-hidden focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/20 dark:focus-within:bg-[#070c14]">
-                    {/* Scroll-synced backdrop: red highlight for invalid lines, inline green/yellow tick for live MTN verification */}
+                    {/* Scroll-synced backdrop: red highlight for invalid lines, clean right-aligned status pills for live MTN verification */}
                     {showBackdrop && (
                       <div
                         ref={backdropRef}
@@ -1451,21 +1456,24 @@ export default function SendOrderPage() {
                           return (
                             <div
                               key={idx}
-                              className={
-                                isInvalid
-                                  ? "rounded bg-rose-500/20 dark:bg-rose-500/25 -mx-1 px-1"
-                                  : ""
-                              }
+                              className={cn(
+                                "relative rounded -mx-1 px-1",
+                                isInvalid && "bg-rose-500/15 dark:bg-rose-500/20",
+                                !isInvalid && vStatus === "verified" && "bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08]",
+                                !isInvalid && vStatus === "unverified" && "bg-amber-400/[0.08] dark:bg-amber-400/[0.1]"
+                              )}
                             >
-                              {ln || " "}
+                              <span>{ln || " "}</span>
                               {!isInvalid && vStatus === "verified" && (
-                                <span className="ml-2 inline-block align-baseline font-sans text-[11px] leading-none text-emerald-600 dark:text-emerald-400">
-                                  ✅
+                                <span className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 font-sans text-[10px] font-bold leading-none text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                  <CheckCircle2 className="h-2.5 w-2.5" />
+                                  Verified
                                 </span>
                               )}
                               {!isInvalid && vStatus === "unverified" && (
-                                <span className="ml-2 inline-block align-baseline font-sans text-[11px] leading-none text-amber-500 dark:text-amber-400">
-                                  🟡
+                                <span className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 font-sans text-[10px] font-bold leading-none text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                  Unverified
                                 </span>
                               )}
                             </div>
@@ -1475,6 +1483,9 @@ export default function SendOrderPage() {
                     )}
                     <textarea
                       rows={7}
+                      spellCheck={false}
+                      autoCorrect="off"
+                      autoCapitalize="off"
                       placeholder={
                         "0535308873 1gb\n0241234567, 5\n0507904981 10gb\n0257467983 2"
                       }
@@ -1559,13 +1570,13 @@ export default function SendOrderPage() {
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-                        <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                          <span>✅</span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Verified — {liveVerifiedCount}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                          <span>🟡</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                          <span className="h-2 w-2 rounded-full bg-amber-500" />
                           <span>Unverified — {liveUnverifiedCount}</span>
                         </span>
                       </div>
@@ -1872,21 +1883,21 @@ export default function SendOrderPage() {
             <div className="space-y-4">
               {/* 4-Category Verification Breakdown */}
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs font-semibold dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
-                  <span>🔴</span>
-                  <span>Blocked - {blockedLines.length}</span>
+                <div className="flex items-center gap-1.5 rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-rose-700 dark:text-rose-300">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                  <span>Blocked — {blockedLines.length}</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                  <span>🟡</span>
-                  <span>Unverified - {knownUnverifiedAllowedLines.length}</span>
+                <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+                  <span>Unverified — {knownUnverifiedAllowedLines.length}</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                  <span>🟡</span>
-                  <span>Unknown verification - {unknownAllowedLines.length}</span>
+                <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+                  <span>Unknown verification — {unknownAllowedLines.length}</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                  <span>🟢</span>
-                  <span>Verified - {verifiedCount}</span>
+                <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  <span>Verified — {verifiedCount}</span>
                 </div>
               </div>
 
