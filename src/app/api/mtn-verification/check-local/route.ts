@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
         verificationEnabled: false,
         verified: [],
         unverified: [],
+        unknown: [],
       });
     }
 
@@ -59,23 +60,37 @@ export async function POST(request: NextRequest) {
         verificationEnabled: true,
         verified: [],
         unverified: [],
+        unknown: [],
       });
     }
 
-    const acceptedRows = await prisma.acceptedMtnNumber.findMany({
-      where: { normalizedNumber: { in: canonicalList } },
-      select: { normalizedNumber: true },
-    });
+    const [acceptedRows, blockedRows] = await Promise.all([
+      prisma.acceptedMtnNumber.findMany({
+        where: { normalizedNumber: { in: canonicalList } },
+        select: { normalizedNumber: true },
+      }),
+      prisma.blockedMtnNumber.findMany({
+        where: {
+          normalizedNumber: { in: canonicalList },
+          status: { not: "ACCEPTED" },
+        },
+        select: { normalizedNumber: true },
+      }),
+    ]);
 
     const acceptedSet = new Set(acceptedRows.map((r) => r.normalizedNumber));
+    const blockedSet = new Set(blockedRows.map((r) => r.normalizedNumber));
     const verified: string[] = [];
     const unverified: string[] = [];
+    const unknown: string[] = [];
 
     for (const num of canonicalList) {
       if (acceptedSet.has(num)) {
         verified.push(num);
-      } else {
+      } else if (blockedSet.has(num)) {
         unverified.push(num);
+      } else {
+        unknown.push(num);
       }
     }
 
@@ -83,6 +98,7 @@ export async function POST(request: NextRequest) {
       verificationEnabled: true,
       verified,
       unverified,
+      unknown,
     });
   } catch (err) {
     return handleRouteError(err);

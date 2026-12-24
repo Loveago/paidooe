@@ -78,9 +78,9 @@ export default function SendOrderPage() {
   >([]);
   const backdropRef = React.useRef<HTMLDivElement | null>(null);
   const [mtnVerificationEnabled, setMtnVerificationEnabled] = React.useState<boolean | null>(null);
-  const [liveVerifyMap, setLiveVerifyMap] = React.useState<Record<string, "verified" | "unverified">>({});
+  const [liveVerifyMap, setLiveVerifyMap] = React.useState<Record<string, "verified" | "unverified" | "unknown">>({});
   const [liveVerifyChecking, setLiveVerifyChecking] = React.useState(false);
-  const liveVerifyCacheRef = React.useRef<Record<string, "verified" | "unverified">>({});
+  const liveVerifyCacheRef = React.useRef<Record<string, "verified" | "unverified" | "unknown">>({});
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
@@ -257,12 +257,15 @@ export default function SendOrderPage() {
             if (!cancelled) setMtnVerificationEnabled(false);
             return;
           }
-          const updates: Record<string, "verified" | "unverified"> = {};
+          const updates: Record<string, "verified" | "unverified" | "unknown"> = {};
           for (const v of (data.verified ?? []) as string[]) {
             updates[v] = "verified";
           }
           for (const u of (data.unverified ?? []) as string[]) {
             updates[u] = "unverified";
+          }
+          for (const k of (data.unknown ?? []) as string[]) {
+            updates[k] = "unknown";
           }
           liveVerifyCacheRef.current = { ...liveVerifyCacheRef.current, ...updates };
           if (!cancelled) {
@@ -1439,9 +1442,10 @@ export default function SendOrderPage() {
                     const rawTextareaLines = bulkText ? bulkText.split(/\r?\n/) : [];
                     const lineIssues: Array<{ lineNumber: number; text: string; reason: string }> = [];
                     const invalidLineSet = new Set<number>();
-                    const lineVerifyStatuses: Array<"verified" | "unverified" | null> = [];
+                    const lineVerifyStatuses: Array<"verified" | "unverified" | "unknown" | null> = [];
                     let liveVerifiedCount = 0;
                     let liveUnverifiedCount = 0;
+                    let liveUnknownCount = 0;
                     const showLiveVerify = activeNetwork === "MTN" && Boolean(mtnVerificationEnabled);
 
                     rawTextareaLines.forEach((rawLine, idx) => {
@@ -1461,6 +1465,7 @@ export default function SendOrderPage() {
                         lineVerifyStatuses.push(status);
                         if (status === "verified") liveVerifiedCount++;
                         else if (status === "unverified") liveUnverifiedCount++;
+                        else if (status === "unknown") liveUnknownCount++;
                       } else {
                         lineVerifyStatuses.push(null);
                       }
@@ -1468,7 +1473,7 @@ export default function SendOrderPage() {
                     const displayIssues = lineIssues.length > 0 ? lineIssues : skippedDetails;
                     const showBackdrop =
                       invalidLineSet.size > 0 ||
-                      (showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0));
+                      (showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0 || liveUnknownCount > 0));
 
                     return (
                   <div className="space-y-2 pb-1">
@@ -1490,7 +1495,8 @@ export default function SendOrderPage() {
                                 "relative rounded -mx-1 px-1",
                                 isInvalid && "bg-rose-500/15 dark:bg-rose-500/20",
                                 !isInvalid && vStatus === "verified" && "bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08]",
-                                !isInvalid && vStatus === "unverified" && "bg-amber-400/[0.08] dark:bg-amber-400/[0.1]"
+                                !isInvalid && vStatus === "unverified" && "bg-amber-400/[0.08] dark:bg-amber-400/[0.1]",
+                                !isInvalid && vStatus === "unknown" && "bg-slate-400/[0.08] dark:bg-slate-400/[0.1]"
                               )}
                             >
                               <span>{ln || " "}</span>
@@ -1504,6 +1510,12 @@ export default function SendOrderPage() {
                                 <span className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 font-sans text-[10px] font-bold leading-none text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                                   Unverified
+                                </span>
+                              )}
+                              {!isInvalid && vStatus === "unknown" && (
+                                <span className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 font-sans text-[10px] font-bold leading-none text-slate-600 dark:border-slate-500/30 dark:bg-slate-500/15 dark:text-slate-300">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                  Unknown
                                 </span>
                               )}
                             </div>
@@ -1587,7 +1599,7 @@ export default function SendOrderPage() {
                   )}
 
                   {/* Live MTN Verification Breakdown (DB-only, ignores package GB limits) */}
-                  {showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0 || liveVerifyChecking) && (
+                  {showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0 || liveUnknownCount > 0 || liveVerifyChecking) && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 pr-14 sm:pr-3 text-xs dark:border-white/10 dark:bg-white/[0.03] space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-bold text-slate-800 dark:text-slate-100">
@@ -1608,6 +1620,10 @@ export default function SendOrderPage() {
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                           <span className="h-2 w-2 rounded-full bg-amber-500" />
                           <span>Unverified — {liveUnverifiedCount}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-slate-100 px-2.5 py-1 text-slate-600 dark:border-slate-500/30 dark:bg-slate-500/15 dark:text-slate-300">
+                          <span className="h-2 w-2 rounded-full bg-slate-400" />
+                          <span>Unknown — {liveUnknownCount}</span>
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
