@@ -4,8 +4,10 @@ import { handleRouteError, apiError } from "@/lib/api-helpers";
 import {
   approveRefundRequestByAdmin,
   getRefundRequestMode,
+  isRefundButtonEnabled,
   listRefundRequests,
   rejectRefundRequestByAdmin,
+  setRefundButtonEnabled,
   setRefundRequestMode,
 } from "@/lib/refund-requests";
 
@@ -17,8 +19,9 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const statusFilter = (searchParams.get("status") || "PENDING").toUpperCase();
 
-    const [mode, all] = await Promise.all([
+    const [mode, buttonEnabled, all] = await Promise.all([
       getRefundRequestMode(),
+      isRefundButtonEnabled(),
       listRefundRequests(),
     ]);
 
@@ -37,7 +40,7 @@ export async function GET(request: NextRequest) {
           ? all.filter((r) => r.status === "CANCELLED_BY_USER")
           : all.filter((r) => r.status === statusFilter);
 
-    return NextResponse.json({ mode, counts, requests: filtered });
+    return NextResponse.json({ mode, buttonEnabled, counts, requests: filtered });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -47,9 +50,15 @@ export async function PATCH(request: NextRequest) {
   try {
     await requireAdmin();
     const body = await request.json().catch(() => ({}));
+
+    if (typeof body?.buttonEnabled === "boolean") {
+      const buttonEnabled = await setRefundButtonEnabled(body.buttonEnabled);
+      return NextResponse.json({ ok: true, buttonEnabled });
+    }
+
     const rawMode = String(body?.mode || "").toLowerCase();
     if (rawMode !== "auto" && rawMode !== "manual") {
-      return apiError(400, "Mode must be 'auto' or 'manual'");
+      return apiError(400, "Provide mode ('auto' | 'manual') or buttonEnabled (boolean)");
     }
     const mode = await setRefundRequestMode(rawMode);
     return NextResponse.json({ ok: true, mode });

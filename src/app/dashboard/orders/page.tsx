@@ -142,6 +142,7 @@ export default function OrdersPage() {
   const [submittingReportId, setSubmittingReportId] = React.useState<number | null>(null);
   const [refundingOrderId, setRefundingOrderId] = React.useState<number | null>(null);
   const [pendingRefundIds, setPendingRefundIds] = React.useState<Set<number>>(new Set());
+  const [refundButtonEnabled, setRefundButtonEnabled] = React.useState(true);
   const [selectedRefundIds, setSelectedRefundIds] = React.useState<Set<number>>(new Set());
   const [bulkRefunding, setBulkRefunding] = React.useState(false);
 
@@ -152,6 +153,9 @@ export default function OrdersPage() {
         const json = await res.json();
         if (Array.isArray(json.pendingOrderIds)) {
           setPendingRefundIds(new Set(json.pendingOrderIds));
+        }
+        if (typeof json.buttonEnabled === "boolean") {
+          setRefundButtonEnabled(json.buttonEnabled);
         }
       }
     } catch {}
@@ -299,10 +303,12 @@ export default function OrdersPage() {
 
   const eligibleAwaitingOrders = React.useMemo(
     () =>
-      singleOrders.filter(
-        (o) => o.status === "AWAITING_VERIFICATION" && !pendingRefundIds.has(o.id)
-      ),
-    [singleOrders, pendingRefundIds]
+      refundButtonEnabled
+        ? singleOrders.filter(
+            (o) => o.status === "AWAITING_VERIFICATION" && !pendingRefundIds.has(o.id)
+          )
+        : [],
+    [singleOrders, pendingRefundIds, refundButtonEnabled]
   );
 
   const allAwaitingSelected =
@@ -434,6 +440,7 @@ export default function OrdersPage() {
           </div>
         );
       }
+      if (!refundButtonEnabled) return null;
       return (
         <Button
           size="sm"
@@ -788,7 +795,9 @@ export default function OrdersPage() {
               const isTelecel = o.network.includes("TELECEL");
               const carrierColor = isMtn ? "#f59e0b" : isTelecel ? "#f43f5e" : "#38bdf8";
               const isEligibleRefund =
-                o.status === "AWAITING_VERIFICATION" && !pendingRefundIds.has(o.id);
+                refundButtonEnabled &&
+                o.status === "AWAITING_VERIFICATION" &&
+                !pendingRefundIds.has(o.id);
 
               return (
                 <div

@@ -42,6 +42,8 @@ export function RefundRequestsClient() {
   const { toast } = useToast();
   const [tab, setTab] = React.useState<StatusTab>("PENDING");
   const [mode, setMode] = React.useState<"manual" | "auto">("manual");
+  const [buttonEnabled, setButtonEnabled] = React.useState(true);
+  const [savingButton, setSavingButton] = React.useState(false);
   const [rows, setRows] = React.useState<RefundRequestRow[]>([]);
   const [counts, setCounts] = React.useState({
     pending: 0,
@@ -68,6 +70,7 @@ export function RefundRequestsClient() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load refund requests");
       setMode(json.mode === "auto" ? "auto" : "manual");
+      if (typeof json.buttonEnabled === "boolean") setButtonEnabled(json.buttonEnabled);
       setCounts(json.counts || counts);
       setRows(Array.isArray(json.requests) ? json.requests : []);
       setSelected(new Set());
@@ -81,6 +84,31 @@ export function RefundRequestsClient() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  const toggleButtonEnabled = async () => {
+    const next = !buttonEnabled;
+    setSavingButton(true);
+    try {
+      const res = await fetch("/api/admin/refund-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buttonEnabled: next }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update setting");
+      setButtonEnabled(next);
+      toast(
+        next
+          ? "User Refund button turned ON"
+          : "User Refund button turned OFF",
+        "success"
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to update setting", "error");
+    } finally {
+      setSavingButton(false);
+    }
+  };
 
   const toggleMode = async (next: "manual" | "auto") => {
     setSavingMode(true);
@@ -222,6 +250,39 @@ export function RefundRequestsClient() {
             Auto Approve
           </button>
         </div>
+      </div>
+
+      {/* User Refund Button ON/OFF Toggle */}
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div>
+          <p className="text-sm font-bold text-slate-900 dark:text-white">
+            User Refund Button (Awaiting Verification):{" "}
+            <span className={buttonEnabled ? "text-emerald-600" : "text-rose-500"}>
+              {buttonEnabled ? "ON" : "OFF"}
+            </span>
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {buttonEnabled
+              ? "Customers can see and click the Refund button (and Bulk Refund) on Awaiting Verification orders."
+              : "Refund buttons are hidden from customers and new refund requests are blocked."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={buttonEnabled}
+          disabled={savingButton}
+          onClick={toggleButtonEnabled}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+            buttonEnabled ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+              buttonEnabled ? "left-[22px]" : "left-0.5"
+            }`}
+          />
+        </button>
       </div>
 
       {/* Tabs + Bulk Bar */}

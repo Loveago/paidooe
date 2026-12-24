@@ -6,6 +6,7 @@ import { normalizeOrderStatus } from "@/lib/types";
 import {
   cancelRefundRequestByUser,
   createOrAutoApproveRefundRequest,
+  isRefundButtonEnabled,
 } from "@/lib/refund-requests";
 
 /**
@@ -20,6 +21,9 @@ export async function POST(
 ) {
   try {
     const user = await requireUser();
+    if (!(await isRefundButtonEnabled())) {
+      return apiError(403, "Refund requests are currently disabled by the administrator.");
+    }
     const { id } = await params;
     const orderId = Number(id);
     if (!Number.isInteger(orderId) || orderId <= 0) {

@@ -34,6 +34,25 @@ export interface RefundRequestRecord {
 
 const REQUESTS_KEY = "refund_requests_list";
 const MODE_KEY = "refund_request_mode";
+const BUTTON_ENABLED_KEY = "refund_button_enabled";
+
+export async function isRefundButtonEnabled(): Promise<boolean> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: BUTTON_ENABLED_KEY },
+    select: { value: true },
+  });
+  return row?.value?.trim().toLowerCase() !== "false";
+}
+
+export async function setRefundButtonEnabled(enabled: boolean): Promise<boolean> {
+  const val = enabled ? "true" : "false";
+  await prisma.systemSetting.upsert({
+    where: { key: BUTTON_ENABLED_KEY },
+    update: { value: val },
+    create: { key: BUTTON_ENABLED_KEY, value: val },
+  });
+  return enabled;
+}
 
 function parseList(raw: string | undefined | null): RefundRequestRecord[] {
   if (!raw) return [];

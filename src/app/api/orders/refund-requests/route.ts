@@ -6,6 +6,7 @@ import { normalizeOrderStatus } from "@/lib/types";
 import {
   createOrAutoApproveRefundRequest,
   getPendingRefundOrderIdsForUser,
+  isRefundButtonEnabled,
 } from "@/lib/refund-requests";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +14,11 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireUser();
-    const pendingOrderIds = await getPendingRefundOrderIdsForUser(user.id);
-    return NextResponse.json({ pendingOrderIds });
+    const [pendingOrderIds, buttonEnabled] = await Promise.all([
+      getPendingRefundOrderIdsForUser(user.id),
+      isRefundButtonEnabled(),
+    ]);
+    return NextResponse.json({ pendingOrderIds, buttonEnabled });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -28,6 +32,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
+    if (!(await isRefundButtonEnabled())) {
+      return apiError(403, "Refund requests are currently disabled by the administrator.");
+    }
     const body = await request.json().catch(() => ({}));
     const rawIds = Array.isArray(body?.orderIds) ? body.orderIds : [];
     const orderIds: number[] = Array.from(
