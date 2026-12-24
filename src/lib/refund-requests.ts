@@ -105,7 +105,8 @@ export async function sendRefundApprovedEmail(req: RefundRequestRecord): Promise
       to: req.userEmail,
       toName: req.userName,
       subject: `Refund Approved — Order ${code}`,
-      htmlContent: `
+      text: `Hi ${req.userName || "there"}, your refund request for order ${code} (${req.network} ${req.gbAmount}GB to ${req.phoneNumber}) has been approved. GHS ${req.refundAmount.toFixed(2)} has been credited to your ${dest}.`,
+      html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
           <h2 style="color: #059669; margin-top: 0;">Refund Approved</h2>
           <p>Hi ${req.userName || "there"},</p>
@@ -136,7 +137,8 @@ export async function sendRefundRejectedEmail(
       to: req.userEmail,
       toName: req.userName,
       subject: `Refund Request Declined — Order ${code}`,
-      htmlContent: `
+      text: `Hi ${req.userName || "there"}, your refund request for order ${code} (${req.network} ${req.gbAmount}GB to ${req.phoneNumber}) was rejected.${cleanReason ? ` Reason: ${cleanReason}` : ""} No funds were refunded and your order remains unchanged.`,
+      html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
           <h2 style="color: #dc2626; margin-top: 0;">Refund Request Rejected</h2>
           <p>Hi ${req.userName || "there"},</p>
