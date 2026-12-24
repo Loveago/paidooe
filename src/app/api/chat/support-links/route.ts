@@ -51,7 +51,7 @@ export async function GET() {
         storefront: {
           select: {
             whatsappGroupLink: true,
-            supportPhone: true,
+            whatsapp: true,
             phone: true,
           },
         },
@@ -60,7 +60,7 @@ export async function GET() {
 
     const rawContact =
       upline?.storefront?.whatsappGroupLink?.trim() ||
-      upline?.storefront?.supportPhone?.trim() ||
+      upline?.storefront?.whatsapp?.trim() ||
       upline?.storefront?.phone?.trim() ||
       upline?.phone?.trim() ||
       "";
