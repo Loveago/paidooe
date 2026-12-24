@@ -130,6 +130,102 @@ export default function AdminMtnVerificationPage() {
   const [selectedReqIds, setSelectedReqIds] = React.useState<Set<string>>(new Set());
   const [loadingRequests, setLoadingRequests] = React.useState(false);
 
+  // Auto-scan state (max 2 scans/min, up to 500 numbers/scan, defaults to ON)
+  const [autoScanEnabled, setAutoScanEnabled] = React.useState(true);
+  const [togglingAutoScan, setTogglingAutoScan] = React.useState(false);
+  const [scanningNow, setScanningNow] = React.useState(false);
+  const [lastScanSummary, setLastScanSummary] = React.useState<{
+    scanned: number;
+    verified: number;
+    stillPending: number;
+    scannedAt: string;
+  } | null>(null);
+
+  const fetchAutoScanStatus = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/mtn-verification/requests/scan", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const d = await res.json();
+      setAutoScanEnabled(d.enabled !== false);
+      if (d.lastResult && !d.lastResult.skipped) {
+        setLastScanSummary({
+          scanned: Number(d.lastResult.scanned || 0),
+          verified: Number(d.lastResult.verified || 0),
+          stillPending: Number(d.lastResult.stillPending || 0),
+          scannedAt: String(d.lastResult.scannedAt || ""),
+        });
+      }
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  const handleToggleAutoScan = async () => {
+    setTogglingAutoScan(true);
+    try {
+      const next = !autoScanEnabled;
+      const res = await fetch("/api/admin/mtn-verification/requests/scan", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) {
+        toast("Failed to update auto-scan setting", "error");
+        return;
+      }
+      const d = await res.json();
+      setAutoScanEnabled(d.enabled !== false);
+      toast(
+        d.enabled !== false
+          ? "Verification auto-scan turned ON (max 2 scans/min)"
+          : "Verification auto-scan turned OFF",
+        "success"
+      );
+    } catch {
+      toast("Network error updating auto-scan setting", "error");
+    } finally {
+      setTogglingAutoScan(false);
+    }
+  };
+
+  const handleScanNow = async () => {
+    setScanningNow(true);
+    try {
+      const res = await fetch("/api/admin/mtn-verification/requests/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(d?.error || "Scan failed", "error");
+        return;
+      }
+      if (d.skipped) {
+        toast(d.reason || "No pending numbers to scan", "info");
+      } else {
+        setLastScanSummary({
+          scanned: Number(d.scanned || 0),
+          verified: Number(d.verified || 0),
+          stillPending: Number(d.stillPending || 0),
+          scannedAt: String(d.scannedAt || ""),
+        });
+        toast(
+          `Scanned ${d.scanned} number(s): ${d.verified} verified, ${d.stillPending} still pending.`,
+          "success"
+        );
+        fetchStats();
+        fetchRequests();
+      }
+    } catch {
+      toast("Network error running scan", "error");
+    } finally {
+      setScanningNow(false);
+    }
+  };
+
   // Tab 2: Accepted Numbers state
   const [accepted, setAccepted] = React.useState<any[]>([]);
   const [accTotal, setAccTotal] = React.useState(0);
@@ -283,7 +379,10 @@ export default function AdminMtnVerificationPage() {
   }, [fetchStats]);
 
   React.useEffect(() => {
-    if (activeTab === "requests") fetchRequests();
+    if (activeTab === "requests") {
+      fetchRequests();
+      void fetchAutoScanStatus();
+    }
     else if (activeTab === "accepted") fetchAccepted();
     else if (activeTab === "batches") fetchBatches();
     else if (activeTab === "blocked") fetchBlocked();
@@ -599,7 +698,10 @@ export default function AdminMtnVerificationPage() {
               size="sm"
               onClick={() => {
                 fetchStats();
-                if (activeTab === "requests") fetchRequests();
+                if (activeTab === "requests") {
+      fetchRequests();
+      void fetchAutoScanStatus();
+    }
                 if (activeTab === "accepted") fetchAccepted();
                 if (activeTab === "batches") fetchBatches();
                 if (activeTab === "blocked") fetchBlocked();
@@ -856,6 +958,62 @@ export default function AdminMtnVerificationPage() {
         {/* TAB 1: REQUESTS */}
         {activeTab === "requests" && (
           <div className="space-y-4">
+            {/* Auto-Scan Controls Bar (defaults ON, max 2 scans/min, up to 500/scan) */}
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <span>Auto-Scan Pending Requests</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      autoScanEnabled
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-500/15 text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    {autoScanEnabled ? "ON · Max 2/min" : "OFF"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Scans up to 500 pending numbers per run via TopUpGH (leaves 3 of 5 req/min free for other tasks).
+                  {lastScanSummary
+                    ? ` Last run: ${lastScanSummary.verified}/${lastScanSummary.scanned} verified.`
+                    : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleScanNow}
+                  disabled={scanningNow}
+                >
+                  {scanningNow ? (
+                    <>
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      Scanning…
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                      Scan Now
+                    </>
+                  )}
+                </Button>
+                <Button
+                  variant={autoScanEnabled ? "outline" : "primary"}
+                  size="sm"
+                  onClick={handleToggleAutoScan}
+                  disabled={togglingAutoScan}
+                >
+                  {togglingAutoScan
+                    ? "Saving…"
+                    : autoScanEnabled
+                      ? "Turn Auto-Scan Off"
+                      : "Turn Auto-Scan On"}
+                </Button>
+              </div>
+            </div>
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
@@ -1918,7 +2076,10 @@ export default function AdminMtnVerificationPage() {
         phoneNumber={selectedNumberForDetails}
         onActionComplete={() => {
           fetchStats();
-          if (activeTab === "requests") fetchRequests();
+          if (activeTab === "requests") {
+      fetchRequests();
+      void fetchAutoScanStatus();
+    }
           else if (activeTab === "accepted") fetchAccepted();
           else if (activeTab === "blocked") fetchBlocked();
         }}

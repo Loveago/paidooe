@@ -9,6 +9,7 @@ APP_DIR="${APP_DIR:-/var/www/toppify}"
 PORT="${PORT:-3000}"
 INTERVAL_SECONDS="${TOPUPGH_WORKER_INTERVAL:-12}"
 URL="http://127.0.0.1:${PORT}/api/admin/mtn-verification/bulk-check/tick"
+REQ_SCAN_URL="http://127.0.0.1:${PORT}/api/admin/mtn-verification/requests/scan"
 QUEUE_FLUSH_URL="http://127.0.0.1:${PORT}/api/admin/provider-apis/topupgh-queue"
 STATUS_SYNC_URL="http://127.0.0.1:${PORT}/api/admin/provider-apis/topupgh-sync"
 SYNC_COUNTER=0
@@ -21,6 +22,12 @@ while true; do
 
   if [ -n "$SECRET" ]; then
     curl -sS --max-time 60 -X POST "$URL" \
+      -H "Content-Type: application/json" \
+      -H "x-internal-cron-secret: ${SECRET}" \
+      -d '{}' >/dev/null 2>&1 || true
+
+    # Auto-scan pending verification requests (server enforces max 2 scans/min, up to 500/scan)
+    curl -sS --max-time 60 -X POST "$REQ_SCAN_URL" \
       -H "Content-Type: application/json" \
       -H "x-internal-cron-secret: ${SECRET}" \
       -d '{}' >/dev/null 2>&1 || true
