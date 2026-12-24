@@ -401,7 +401,7 @@ export function NetworkBuyForm({
                 : "border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C]"
             }`}
           >
-            All Sizes ({products.length})
+            All Sizes ({liveProducts.length})
           </button>
           <button
             type="button"
