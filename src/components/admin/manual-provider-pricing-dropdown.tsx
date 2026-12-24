@@ -52,17 +52,19 @@ export function ManualProviderPricingDropdown({
     provider === "BIGWIN_TELECEL" ? "TELECEL" : "MTN"
   );
   // Rows keyed per network: { TELECEL: [{ id, gb, price }, ...], MTN: [...] }
-  const [rowsByNet, setRowsByNet] = React.useState<Record<string, PriceRow[]>>(() => {
-    if (provider === "BIGWIN_TELECEL") {
-      return { TELECEL: defaultRows() };
+  const [rowsByNet, setRowsByNet] = React.useState<Record<string, PriceRow[]>>(
+    (): Record<string, PriceRow[]> => {
+      if (provider === "BIGWIN_TELECEL") {
+        return { TELECEL: defaultRows() };
+      }
+      return {
+        MTN: defaultRows(),
+        TELECEL: defaultRows(),
+        AIRTELTIGO: defaultRows(),
+        AIRTELTIGO_BIGTIME: defaultRows(),
+      };
     }
-    return {
-      MTN: defaultRows(),
-      TELECEL: defaultRows(),
-      AIRTELTIGO: defaultRows(),
-      AIRTELTIGO_BIGTIME: defaultRows(),
-    };
-  });
+  );
   const [newGb, setNewGb] = React.useState("");
 
   const loadPrices = React.useCallback(async () => {
