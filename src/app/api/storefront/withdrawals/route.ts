@@ -7,12 +7,12 @@ import {
   requireStorefront,
   ensureWallet,
   nextStorefrontSeq,
-  MIN_WITHDRAWAL_P,
   toPesewas,
   fromPesewas,
   approveWithdrawal,
   rejectWithdrawal,
 } from "@/lib/storefront";
+import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
 
 const activeWithdrawalUsers = new Set<string>();
 
@@ -24,11 +24,9 @@ export async function POST(request: NextRequest) {
     const storefront = await requireStorefront(user.id);
     if (storefront.status !== "ENABLED") return apiError(403, "Storefront is not active");
     
-    // Check if withdrawals are enabled
-    const withdrawalsEnabled = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_withdrawal_enabled" },
-    });
-    if (withdrawalsEnabled?.value === "false") {
+    // Load unified Wallet & Withdrawal settings (percent fee, min, max, enabled, auto-approve)
+    const wdSettings = await getWithdrawalSettings();
+    if (!wdSettings.enabled) {
       return apiError(400, "Withdrawals are currently disabled by the administrator.");
     }
 
@@ -54,19 +52,8 @@ export async function POST(request: NextRequest) {
 
     const wallet = await ensureWallet(user.id);
 
-    const minWithdrawalSetting = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_min_withdrawal" },
-    });
-    const dynamicMinWithdrawalP = minWithdrawalSetting?.value
-      ? toPesewas(parseFloat(minWithdrawalSetting.value))
-      : MIN_WITHDRAWAL_P;
-
-    const maxWithdrawalSetting = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_max_withdrawal" },
-    });
-    const dynamicMaxWithdrawalP = maxWithdrawalSetting?.value
-      ? toPesewas(parseFloat(maxWithdrawalSetting.value))
-      : toPesewas(10000);
+    const dynamicMinWithdrawalP = toPesewas(wdSettings.minWithdrawalGHS);
+    const dynamicMaxWithdrawalP = toPesewas(wdSettings.maxWithdrawalGHS);
 
     const amount = toPesewas(input.amount);
     
@@ -77,14 +64,11 @@ export async function POST(request: NextRequest) {
       return apiError(400, `Maximum withdrawal is GHS ${fromPesewas(dynamicMaxWithdrawalP).toFixed(2)}`);
     }
 
-    // Apply 1 GHS (100 pesewas) fixed fee for withdrawals
-    const fixedFeeSetting = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_withdrawal_fee_fixed" },
-    });
-    const feeP = fixedFeeSetting?.value ? toPesewas(parseFloat(fixedFeeSetting.value)) : 100; // 100 pesewas = 1 GHS
+    // Apply percentage fee configured in Admin Settings -> Wallet & Withdrawals
+    const feeP = Math.round(amount * (wdSettings.feePercent / 100));
 
     if (amount <= feeP) {
-      return apiError(400, `Withdrawal amount must be greater than the GHS ${fromPesewas(feeP).toFixed(2)} fee`);
+      return apiError(400, `Withdrawal amount must be greater than the GHS ${fromPesewas(feeP).toFixed(2)} fee (${wdSettings.feePercent}%)`);
     }
 
     // We debit the full requested amount from the wallet, payout will be net of fee
@@ -118,23 +102,19 @@ export async function POST(request: NextRequest) {
           seq,
           userId: user.id,
           amount: totalDebitP, // Amount debited from wallet
-          fee: feeP, // 1 GHS fee
+          fee: feeP, // Percentage fee
           netAmount: payoutAmountP, // Net payout to user
           network: input.network,
           momoNumber: input.momoNumber,
           accountName: input.accountName,
           status: "PENDING",
-          note: `Withdrawal request of GHS ${fromPesewas(amount).toFixed(2)} (Fee: GHS ${fromPesewas(feeP).toFixed(2)}, Net Payout: GHS ${fromPesewas(payoutAmountP).toFixed(2)})`,
-          adminNote: `Net payout to send: GHS ${fromPesewas(payoutAmountP).toFixed(2)} (Fee: GHS ${fromPesewas(feeP).toFixed(2)})`,
+          note: `Withdrawal request of GHS ${fromPesewas(amount).toFixed(2)} (Fee ${wdSettings.feePercent}%: GHS ${fromPesewas(feeP).toFixed(2)}, Net Payout: GHS ${fromPesewas(payoutAmountP).toFixed(2)})`,
+          adminNote: `Net payout to send: GHS ${fromPesewas(payoutAmountP).toFixed(2)} (Fee ${wdSettings.feePercent}%: GHS ${fromPesewas(feeP).toFixed(2)})`,
         },
       });
     });
 
-    const autoApproveSetting = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_auto_approve_withdrawal" },
-    });
-    
-    if (autoApproveSetting?.value === "true") {
+    if (wdSettings.autoApprove) {
       await approveWithdrawal(withdrawal.id, withdrawal.adminNote || "Auto-approved", "SYSTEM");
       withdrawal.status = "APPROVED";
     }

@@ -22,11 +22,19 @@ export function WithdrawalForm({
   pending,
   pendingDetails,
   disabled,
+  feePercent = 0,
+  minWithdrawalGHS = 50,
+  maxWithdrawalGHS = 10000,
+  withdrawalsEnabled = true,
 }: {
   available: number; // pesewas
   pending: boolean;
   pendingDetails?: PendingWithdrawalInfo | null;
   disabled: boolean;
+  feePercent?: number;
+  minWithdrawalGHS?: number;
+  maxWithdrawalGHS?: number;
+  withdrawalsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -67,7 +75,16 @@ export function WithdrawalForm({
     }
   }
 
-  const isFormLocked = pending || disabled;
+  const isFormLocked = pending || disabled || !withdrawalsEnabled;
+  const numericAmount = parseFloat(amount || "0");
+  const feeAmount =
+    Number.isFinite(numericAmount) && numericAmount > 0
+      ? Math.round(numericAmount * (feePercent / 100) * 100) / 100
+      : 0;
+  const netPayout =
+    Number.isFinite(numericAmount) && numericAmount > 0
+      ? Math.max(0, Math.round((numericAmount - feeAmount) * 100) / 100)
+      : 0;
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-3xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-6 shadow-xl">
@@ -162,9 +179,24 @@ export function WithdrawalForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-        <p className="text-[11px] font-mono text-slate-500">
-          Flat processing fee: GHS 1.00 per disbursement. Funds transfer directly to your MoMo balance.
-        </p>
+        <div className="space-y-1 text-[11px] font-mono text-slate-500">
+          {!withdrawalsEnabled ? (
+            <p className="text-rose-600 dark:text-rose-400 font-semibold">
+              Withdrawals are currently disabled by the administrator.
+            </p>
+          ) : (
+            <>
+              <p>
+                Min: GHS {minWithdrawalGHS.toFixed(2)} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feePercent}%{feePercent === 0 ? " (No fee)" : ""}
+              </p>
+              {numericAmount > 0 && (
+                <p className="text-slate-700 dark:text-slate-300 font-semibold">
+                  Fee ({feePercent}%): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
+                </p>
+              )}
+            </>
+          )}
+        </div>
 
         <button
           type="submit"

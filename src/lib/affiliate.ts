@@ -412,9 +412,21 @@ export async function requestAffiliateWithdrawal(
     throw new Error("Invalid withdrawal amount.");
   }
 
-  const minWithdrawal = 5.0; // Minimum 5 GHS
-  if (amount < minWithdrawal) {
-    throw new Error(`Minimum withdrawal is GHS ${minWithdrawal.toFixed(2)}.`);
+  const { getWithdrawalSettings } = await import("@/lib/withdrawal-settings");
+  const wdSettings = await getWithdrawalSettings();
+
+  if (input.payoutMethod === "MOMO") {
+    if (!wdSettings.enabled) {
+      throw new Error("Withdrawals are currently disabled by the administrator.");
+    }
+    if (amount < wdSettings.minWithdrawalGHS) {
+      throw new Error(`Minimum MoMo withdrawal is GHS ${wdSettings.minWithdrawalGHS.toFixed(2)}.`);
+    }
+    if (amount > wdSettings.maxWithdrawalGHS) {
+      throw new Error(`Maximum MoMo withdrawal is GHS ${wdSettings.maxWithdrawalGHS.toFixed(2)}.`);
+    }
+  } else if (amount < 1) {
+    throw new Error("Minimum wallet transfer is GHS 1.00.");
   }
 
   return await prisma.$transaction(async (tx) => {
@@ -550,19 +562,24 @@ export async function requestAffiliateWithdrawal(
         data: { affiliateBalance: { decrement: amount } },
       });
 
+      const fee = Math.round(amount * (wdSettings.feePercent / 100) * 100) / 100;
+      const netAmount = Math.max(0, Math.round((amount - fee) * 100) / 100);
+
       const withdrawal = await tx.affiliateWithdrawal.create({
         data: {
           userId,
           amount,
-          fee: 0,
-          netAmount: amount,
+          fee,
+          netAmount,
           payoutMethod: "MOMO",
           network: input.network.toUpperCase(),
           momoNumber: input.momoNumber.trim(),
           accountName: input.accountName.trim(),
           status: "PENDING",
           reference: `AFF-WD-${Date.now().toString(36).toUpperCase()}`,
-          note: `MoMo withdrawal request to ${input.network} (${input.momoNumber})`,
+          note: `MoMo withdrawal request to ${input.network} (${input.momoNumber})${
+            fee > 0 ? ` · Fee ${wdSettings.feePercent}%: GHS ${fee.toFixed(2)} · Net: GHS ${netAmount.toFixed(2)}` : ""
+          }`,
         },
       });
 

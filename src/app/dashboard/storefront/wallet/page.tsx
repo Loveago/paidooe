@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { requireActiveStorefront, ensureWallet, fromPesewas } from "@/lib/storefront";
+import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
 import { WithdrawalForm } from "./withdrawal-form";
 import { WalletWithdrawalsView } from "@/components/storefront/wallet-withdrawals-view";
 import { WalletLedgerView } from "@/components/storefront/wallet-ledger-view";
@@ -31,6 +32,7 @@ export default async function StorefrontWalletPage({
     totalWithdrawals,
     approvedSum,
     pending,
+    wdSettings,
   ] = await Promise.all([
     prisma.storefrontWalletTransaction.findMany({
       where: { walletId: wallet.id },
@@ -55,6 +57,7 @@ export default async function StorefrontWalletPage({
       _sum: { amount: true },
     }),
     prisma.storefrontWithdrawal.findFirst({ where: { userId: user.id, status: "PENDING" } }),
+    getWithdrawalSettings(),
   ]);
 
   return (
@@ -104,6 +107,10 @@ export default async function StorefrontWalletPage({
             : null
         }
         disabled={storefront.status !== "ENABLED"}
+        feePercent={wdSettings.feePercent}
+        minWithdrawalGHS={wdSettings.minWithdrawalGHS}
+        maxWithdrawalGHS={wdSettings.maxWithdrawalGHS}
+        withdrawalsEnabled={wdSettings.enabled}
       />
 
       <section className="space-y-3">

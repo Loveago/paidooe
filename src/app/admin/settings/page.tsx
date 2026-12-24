@@ -2464,26 +2464,29 @@ export default function AdminSettingsPage() {
                     Withdrawal Feature Enabled
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Allow or block user withdrawals.
+                    Allow or block MoMo withdrawals across Storefront and Affiliate wallets.
                   </p>
                 </div>
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={settings.storefront_withdrawal_enabled === "true"}
+                  aria-checked={settings.storefront_withdrawal_enabled !== "false"}
                   onClick={() =>
                     setSettings((s) => ({
                       ...s,
-                      storefront_withdrawal_enabled: s.storefront_withdrawal_enabled === "true" ? "false" : "true",
+                      storefront_withdrawal_enabled:
+                        s.storefront_withdrawal_enabled === "false" ? "true" : "false",
                     }))
                   }
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                    settings.storefront_withdrawal_enabled === "true" ? "bg-brand-600" : "bg-slate-300 dark:bg-slate-700"
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+                    settings.storefront_withdrawal_enabled !== "false"
+                      ? "bg-brand-600"
+                      : "bg-slate-300 dark:bg-slate-700"
                   }`}
                 >
                   <span
                     className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                      settings.storefront_withdrawal_enabled === "true" ? "left-[22px]" : "left-0.5"
+                      settings.storefront_withdrawal_enabled !== "false" ? "left-[22px]" : "left-0.5"
                     }`}
                   />
                 </button>
@@ -2495,7 +2498,7 @@ export default function AdminSettingsPage() {
                     Auto-Approve Withdrawals
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Auto-approve withdrawals without admin action.
+                    Auto-approve storefront withdrawal requests without manual admin review.
                   </p>
                 </div>
                 <button
@@ -2508,7 +2511,7 @@ export default function AdminSettingsPage() {
                       storefront_auto_approve_withdrawal: s.storefront_auto_approve_withdrawal === "true" ? "false" : "true",
                     }))
                   }
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
                     settings.storefront_auto_approve_withdrawal === "true" ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
                   }`}
                 >
@@ -2520,26 +2523,74 @@ export default function AdminSettingsPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <div className="space-y-1.5">
                   <Label>Withdrawal Fee Percent (%)</Label>
                   <Input
                     type="number"
+                    min="0"
+                    max="99"
+                    step="0.1"
                     value={settings.storefront_withdrawal_fee_percent ?? "0"}
                     onChange={(e) => setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: e.target.value }))}
                     placeholder="0"
                   />
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {["0", "1", "1.5", "2", "2.5", "5"].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() =>
+                          setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: pct }))
+                        }
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                          (settings.storefront_withdrawal_fee_percent ?? "0") === pct
+                            ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                            : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Percentage deducted from MoMo withdrawals (0% = no fee).
+                  </p>
                 </div>
+
+                <div className="space-y-1.5">
+                  <Label>Min Withdrawal (GHS)</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={settings.storefront_min_withdrawal ?? "50"}
+                    onChange={(e) => setSettings((s) => ({ ...s, storefront_min_withdrawal: e.target.value }))}
+                    placeholder="50"
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    Minimum amount a user can request per MoMo withdrawal.
+                  </p>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label>Max Single Withdrawal (GHS)</Label>
                   <Input
                     type="number"
+                    min="1"
+                    step="0.01"
                     value={settings.storefront_max_withdrawal ?? "10000"}
                     onChange={(e) => setSettings((s) => ({ ...s, storefront_max_withdrawal: e.target.value }))}
                     placeholder="10000"
                   />
+                  <p className="text-[11px] text-slate-400">
+                    Maximum amount allowed in a single MoMo withdrawal request.
+                  </p>
                 </div>
               </div>
+              <p className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                These rules apply to both <strong>Storefront</strong> and <strong>Affiliate</strong> MoMo withdrawals. Instant transfers to Main/Storefront Wallet remain <strong>0% fee</strong>.
+              </p>
             </div>
           </div>
         )}
