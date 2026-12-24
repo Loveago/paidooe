@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { createdAt: "asc" },
       }),
-      loadProviderPricingStore(),
+      loadProviderPricingStore({ autoSyncStale: true }),
       prisma.dataPackage.findMany({
         select: { id: true, network: true, gbAmount: true },
       }),
@@ -160,13 +160,13 @@ export async function GET(request: NextRequest) {
       const rev = Number(o.amount) || 0;
       const gb = Number(o.gbAmount) || 0;
       const normNet = normalizePricingNetwork(o.network);
-      const normProv = normalizePricingProvider(o.provider);
       const comm = (o.affiliateCommissions || []).reduce(
         (sum, c) => sum + (Number(c.amount) || 0),
         0
       );
 
       const resolved = resolveOrderCostPrice(o, store, packageKeyFallback);
+      const normProv = resolved.effectiveProvider || normalizePricingProvider(o.provider);
 
       totalOrders += 1;
       totalGB += gb;

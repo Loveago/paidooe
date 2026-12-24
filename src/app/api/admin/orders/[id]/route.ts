@@ -132,7 +132,7 @@ export async function GET(
           ? order.storefrontOrder.productCost / 100
           : order.amount;
 
-    const pricingStore = await loadProviderPricingStore();
+    const pricingStore = await loadProviderPricingStore({ autoSyncStale: true });
     const resolvedCost = resolveOrderCostPrice(
       {
         provider: order.provider,

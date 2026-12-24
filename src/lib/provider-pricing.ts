@@ -26,6 +26,9 @@ export interface ProviderPricingStore {
   caches: Record<AutoPricedProvider, ProviderPriceCache | null>;
   manual: Record<ManualPricedProvider, Record<string, number>>; // key: "NETWORK:GB" or "GB"
   packageCosts: Record<string, number>; // key: packageId
+  networkRoutes?: Record<string, string>;
+  defaultProvider?: string;
+  routingEnabled?: boolean;
 }
 
 export const AUTO_PROVIDERS: AutoPricedProvider[] = [
@@ -67,6 +70,20 @@ export function normalizePricingProvider(provider?: string | null): string {
   return s;
 }
 
+function parseGb(val: unknown): number {
+  if (typeof val === "number") return val;
+  const s = String(val ?? "").trim().replace(/gb$/i, "").trim();
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function parsePrice(val: unknown): number {
+  if (typeof val === "number") return val;
+  const s = String(val ?? "").replace(/[^0-9.-]/g, "");
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 function gbKey(gb: number): string {
   const n = Number(gb);
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
@@ -81,16 +98,21 @@ function parseJsonSafe<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
-export async function loadProviderPricingStore(): Promise<ProviderPricingStore> {
+export async function loadProviderPricingStore(opts?: {
+  autoSyncStale?: boolean;
+}): Promise<ProviderPricingStore> {
   const keys = [
     ...AUTO_PROVIDERS.map(CACHE_KEY),
     ...MANUAL_PROVIDERS.map(MANUAL_KEY),
     PACKAGE_COSTS_KEY,
   ];
-  const rows = await prisma.systemSetting.findMany({
-    where: { key: { in: keys } },
-    select: { key: true, value: true },
-  });
+  const [rows, routingConfig] = await Promise.all([
+    prisma.systemSetting.findMany({
+      where: { key: { in: keys } },
+      select: { key: true, value: true },
+    }),
+    getProviderRoutingConfig().catch(() => null),
+  ]);
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
   const caches: Record<AutoPricedProvider, ProviderPriceCache | null> = {
@@ -106,7 +128,53 @@ export async function loadProviderPricingStore(): Promise<ProviderPricingStore> 
 
   const packageCosts = parseJsonSafe<Record<string, number>>(map.get(PACKAGE_COSTS_KEY), {});
 
-  return { caches, manual, packageCosts };
+  // Lazy auto-sync: if an enabled auto-priced provider has no cache yet (or >6h old),
+  // fetch it automatically so the Profit page works without manual syncing.
+  if (opts?.autoSyncStale && routingConfig) {
+    const staleMs = 6 * 60 * 60 * 1000;
+    const now = Date.now();
+    const toSync: AutoPricedProvider[] = [];
+    const activeFlags: Record<AutoPricedProvider, boolean> = {
+      TOPUPGH:
+        routingConfig.topupgh.enabled &&
+        Boolean(routingConfig.topupgh.apiKey && routingConfig.topupgh.apiSecret),
+      TSKCONNECT:
+        routingConfig.tskconnect.enabled && Boolean(routingConfig.tskconnect.apiKey),
+      BIGWINDATA:
+        routingConfig.bigwindata.enabled && Boolean(routingConfig.bigwindata.apiKey),
+    };
+    for (const p of AUTO_PROVIDERS) {
+      if (!activeFlags[p]) continue;
+      const cache = caches[p];
+      const ageMs = cache?.updatedAt ? now - Date.parse(cache.updatedAt) : Infinity;
+      if (!cache || !Array.isArray(cache.items) || cache.items.length === 0 || ageMs > staleMs) {
+        toSync.push(p);
+      }
+    }
+    if (toSync.length > 0) {
+      await Promise.allSettled(toSync.map((p) => syncAutoProviderPrices(p)));
+      const refreshed = await prisma.systemSetting.findMany({
+        where: { key: { in: toSync.map(CACHE_KEY) } },
+        select: { key: true, value: true },
+      });
+      for (const r of refreshed) {
+        for (const p of toSync) {
+          if (r.key === CACHE_KEY(p)) {
+            caches[p] = parseJsonSafe<ProviderPriceCache | null>(r.value, caches[p]);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    caches,
+    manual,
+    packageCosts,
+    networkRoutes: routingConfig?.networkRoutes ?? {},
+    defaultProvider: routingConfig?.defaultProvider,
+    routingEnabled: routingConfig?.enabled ?? false,
+  };
 }
 
 export async function saveManualProviderPrices(
@@ -226,6 +294,7 @@ function findInManual(
 
 export interface ResolvedCostPrice {
   costPrice: number | null;
+  effectiveProvider: string;
   source:
     | "TOPUPGH_API"
     | "TSKCONNECT_API"
@@ -237,8 +306,40 @@ export interface ResolvedCostPrice {
   sourceLabel: string;
 }
 
+export function resolveEffectiveProviderForOrder(
+  order: { provider?: string | null; network: string },
+  store: ProviderPricingStore
+): string {
+  const explicit = normalizePricingProvider(order.provider);
+  if (explicit && explicit !== "MANUAL") {
+    return explicit;
+  }
+
+  // Fallback to the currently active routed provider for this network
+  if (store.routingEnabled !== false && store.networkRoutes) {
+    const rawNet = (order.network || "").trim().toUpperCase();
+    const normNet = normalizePricingNetwork(rawNet);
+    const candidates = [rawNet, normNet];
+    if (normNet === "AIRTELTIGO") candidates.push("AIRTELTIGO_ISHARE");
+    if (rawNet === "AIRTELTIGO_ISHARE") candidates.push("AIRTELTIGO");
+
+    for (const key of candidates) {
+      const routed = store.networkRoutes[key];
+      if (routed && routed !== "MANUAL") {
+        return normalizePricingProvider(routed);
+      }
+    }
+    if (store.defaultProvider && store.defaultProvider !== "MANUAL") {
+      return normalizePricingProvider(store.defaultProvider);
+    }
+  }
+
+  return "MANUAL";
+}
+
 /**
  * Resolves the unit cost price (GHS) for an order according to configured rules:
+ * - Uses order.provider if set; otherwise uses the active routed provider for that network
  * - TOPUPGH / TSKCONNECT / BIGWINDATA: auto-fetched API cache -> fallback to package manual cost
  * - BIGWIN_TELECEL / GHCONNECT: manual per-provider cost table -> fallback to package manual cost
  * - MANUAL / other: package manual cost
@@ -253,13 +354,14 @@ export function resolveOrderCostPrice(
   store: ProviderPricingStore,
   packageKeyFallback?: Map<string, number>
 ): ResolvedCostPrice {
-  const provider = normalizePricingProvider(order.provider);
+  const provider = resolveEffectiveProviderForOrder(order, store);
 
   if (provider === "TOPUPGH" || provider === "TSKCONNECT" || provider === "BIGWINDATA") {
     const cached = findInCache(store.caches[provider], order.network, order.gbAmount);
     if (cached !== null) {
       return {
         costPrice: cached,
+        effectiveProvider: provider,
         source: `${provider}_API` as ResolvedCostPrice["source"],
         sourceLabel: `${provider} API`,
       };
@@ -269,6 +371,7 @@ export function resolveOrderCostPrice(
     if (manualVal !== null) {
       return {
         costPrice: manualVal,
+        effectiveProvider: provider,
         source: `${provider}_MANUAL` as ResolvedCostPrice["source"],
         sourceLabel:
           provider === "BIGWIN_TELECEL" ? "BigWin Portal (Manual)" : "GHConnect (Manual)",
@@ -280,6 +383,7 @@ export function resolveOrderCostPrice(
   if (order.packageId && typeof store.packageCosts[order.packageId] === "number") {
     return {
       costPrice: store.packageCosts[order.packageId],
+      effectiveProvider: provider,
       source: "PACKAGE_MANUAL",
       sourceLabel: "Package Cost (Manual)",
     };
@@ -290,6 +394,7 @@ export function resolveOrderCostPrice(
     if (typeof fb === "number" && Number.isFinite(fb)) {
       return {
         costPrice: fb,
+        effectiveProvider: provider,
         source: "PACKAGE_MANUAL",
         sourceLabel: "Package Cost (Manual)",
       };
@@ -298,6 +403,7 @@ export function resolveOrderCostPrice(
 
   return {
     costPrice: null,
+    effectiveProvider: provider,
     source: "UNPRICED",
     sourceLabel: "Unpriced",
   };
@@ -334,8 +440,8 @@ export async function syncAutoProviderPrices(
           items = (res.products || [])
             .map((p) => ({
               network: normalizePricingNetwork(p.network),
-              gb: Number(p.data_size),
-              price: Math.round(Number(p.price) * 100) / 100,
+              gb: parseGb(p.data_size),
+              price: Math.round(parsePrice(p.price) * 100) / 100,
               label: p.name,
               available: p.in_stock,
             }))
@@ -349,8 +455,8 @@ export async function syncAutoProviderPrices(
           items = (res.data || [])
             .map((p) => ({
               network: normalizePricingNetwork(p.network),
-              gb: Number(p.dataGb),
-              price: Math.round(Number(p.price) * 100) / 100,
+              gb: parseGb(p.dataGb),
+              price: Math.round(parsePrice(p.price) * 100) / 100,
               label: p.name,
               available: p.available,
             }))
@@ -361,8 +467,8 @@ export async function syncAutoProviderPrices(
           items = (bundles || [])
             .map((b) => ({
               network: normalizePricingNetwork(b.network_code),
-              gb: Number(b.capacity_gb),
-              price: Math.round(Number(b.price) * 100) / 100,
+              gb: parseGb(b.capacity_gb),
+              price: Math.round(parsePrice(b.price) * 100) / 100,
               label: b.label,
               available: b.available,
             }))
