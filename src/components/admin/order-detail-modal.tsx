@@ -77,6 +77,13 @@ interface OrderDetailData {
     durationMs?: number | null;
     createdAt: string;
   }>;
+  profitAnalysis?: Array<{
+    label: string;
+    profit: number | null;
+    sp: number;
+    cp: number | null;
+    detail?: string;
+  }>;
 }
 
 function resolveOrigin(order: OrderDetailData): {
@@ -310,6 +317,43 @@ export function OrderDetailModal({
                   </p>
                 </div>
               </div>
+
+              {/* Profit Analysis Breakdown */}
+              {order.profitAnalysis && order.profitAnalysis.length > 0 && (
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-950/20 overflow-hidden">
+                  <div className="px-3.5 py-2.5 bg-emerald-100/70 dark:bg-emerald-500/15 font-bold text-emerald-900 dark:text-emerald-200 flex items-center justify-between">
+                    <span>Profit Analysis</span>
+                    <span className="text-[10px] font-mono opacity-80">SP = Selling · CP = Cost</span>
+                  </div>
+                  <div className="divide-y divide-emerald-200/70 dark:divide-emerald-500/20">
+                    {order.profitAnalysis.map((row, idx) => (
+                      <div
+                        key={`${row.label}-${idx}`}
+                        className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                            {row.label}
+                            {" - "}
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              {row.profit != null ? row.profit.toFixed(2) : "—"}
+                            </span>
+                            {" - "}
+                            <span>SP({row.sp.toFixed(2)})</span>
+                            {" - "}
+                            <span>CP({row.cp != null ? row.cp.toFixed(2) : "—"})</span>
+                          </p>
+                          {row.detail && (
+                            <p className="text-[10px] text-[#475569] dark:text-[#94A3B8] mt-0.5">
+                              {row.detail}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Account / Customer */}
               {order.user && (

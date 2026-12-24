@@ -25,6 +25,7 @@ import { NETWORK_BRANDS, ghs } from "@/components/store/brands";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
 import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
+import { useRecipientMtnCheck } from "@/components/mtn/recipient-verification-badge";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface Product {
@@ -142,6 +143,11 @@ export function NetworkBuyForm({
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const detectedCarrier = React.useMemo(() => detectCarrier(phone), [phone]);
+  const recipientCheck = useRecipientMtnCheck(
+    phone,
+    selected?.network ?? network,
+    selected?.gbAmount
+  );
 
   const openCheckout = (product: Product) => {
     setSelected(product);
@@ -194,8 +200,16 @@ export function NetworkBuyForm({
       phoneInputRef.current?.focus();
       return;
     }
+    if (recipientCheck.blockedByLimit) {
+      setError(
+        recipientCheck.message ||
+          `Unknown verification or unverified numbers cannot buy more than ${recipientCheck.maxGb}GB`
+      );
+      phoneInputRef.current?.focus();
+      return;
+    }
     if (!emailValid) {
-      setError("Enter a valid email address so Paystack can send your payment receipt.");
+      setError("A valid email address is required to receive your payment confirmation and receipt.");
       return;
     }
 
@@ -493,8 +507,33 @@ export function NetworkBuyForm({
                   maxLength={10}
                   required
                   disabled={busy}
-                  className="w-full h-11 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#8A909B] focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:outline-none transition-colors"
+                  className={`w-full h-11 rounded-lg border bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#8A909B] focus:outline-none transition-colors ${
+                    recipientCheck.borderClass ||
+                    "border-[#E2E8F0] dark:border-[#252B3B] focus:border-[#4F46E5] dark:focus:border-[#6366F1]"
+                  }`}
                 />
+                {recipientCheck.message && (
+                  <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    {recipientCheck.message}
+                  </p>
+                )}
+                {!recipientCheck.message && recipientCheck.verificationEnabled && recipientCheck.status && (
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      recipientCheck.status === "verified"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : recipientCheck.status === "unverified"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {recipientCheck.status === "verified"
+                      ? "Verified MTN number — eligible for all bundle sizes."
+                      : recipientCheck.status === "unverified"
+                        ? `Unverified number — allowed up to ${recipientCheck.maxGb}GB.`
+                        : `Unknown verification — allowed up to ${recipientCheck.maxGb}GB.`}
+                  </p>
+                )}
 
                 {carrierMismatch && (
                   <p className="text-[11px] text-[#D97706] dark:text-[#F59E0B] flex items-center gap-1 mt-1 font-mono">
@@ -509,9 +548,9 @@ export function NetworkBuyForm({
               <div className="space-y-1.5">
                 <label htmlFor="customerEmail" className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-[#4F46E5] dark:text-[#6366F1]" /> Digital Receipt Email
+                    <Mail className="h-3.5 w-3.5 text-[#4F46E5] dark:text-[#6366F1]" /> Digital Receipt Email <span className="text-rose-500">*</span>
                   </span>
-                  <span className="text-[10px] text-[#475569] dark:text-[#94A3B8] font-mono">For Paystack payment confirmation</span>
+                  <span className="text-[10px] text-[#475569] dark:text-[#94A3B8] font-mono">Required for order receipt</span>
                 </label>
                 <input
                   id="customerEmail"
@@ -555,7 +594,7 @@ export function NetworkBuyForm({
               <div className="pt-2 flex flex-col gap-2.5">
                 <button
                   type="submit"
-                  disabled={busy || !phoneValid || !emailValid}
+                  disabled={busy || !phoneValid || !emailValid || recipientCheck.blockedByLimit}
                   className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-sm font-semibold text-white transition-colors active:scale-[0.99] disabled:opacity-40 cursor-pointer"
                 >
                   {busy ? (

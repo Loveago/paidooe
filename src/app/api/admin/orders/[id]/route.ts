@@ -55,8 +55,29 @@ export async function GET(
           select: {
             seq: true,
             paymentReference: true,
+            sellingPrice: true,
+            productCost: true,
+            commission: true,
             storefront: {
               select: { name: true, slug: true },
+            },
+          },
+        },
+        affiliateCommissions: {
+          orderBy: { agentCost: "asc" },
+          select: {
+            id: true,
+            amount: true,
+            subAgentCost: true,
+            agentCost: true,
+            tierLevel: true,
+            status: true,
+            beneficiary: {
+              select: {
+                name: true,
+                username: true,
+                email: true,
+              },
             },
           },
         },
@@ -91,10 +112,61 @@ export async function GET(
 
     if (!order) return apiError(404, "Order not found");
 
+    // Build hierarchical Profit Analysis chain: Admin -> Agent -> Sub-agent Tier(s) -> Storefront
+    const profitAnalysis: Array<{
+      label: string;
+      profit: number | null;
+      sp: number;
+      cp: number | null;
+      detail?: string;
+    }> = [];
+
+    const comms = [...(order.affiliateCommissions ?? [])].sort(
+      (a, b) => a.agentCost - b.agentCost || b.tierLevel - a.tierLevel
+    );
+    const adminSellingPrice =
+      comms.length > 0
+        ? comms[0].agentCost
+        : order.storefrontOrder
+          ? order.storefrontOrder.productCost / 100
+          : order.amount;
+
+    profitAnalysis.push({
+      label: "Admin",
+      profit: null,
+      sp: adminSellingPrice,
+      cp: null,
+      detail: "Platform wholesale price (CP not configured per package)",
+    });
+
+    comms.forEach((c, idx) => {
+      const label =
+        idx === 0 ? "Agent profit" : `Sub-agent Tier ${idx}`;
+      profitAnalysis.push({
+        label,
+        profit: c.amount,
+        sp: c.subAgentCost,
+        cp: c.agentCost,
+        detail: `${c.beneficiary?.name || c.beneficiary?.email || "Partner"}${c.status !== "PAID" ? ` · ${c.status}` : ""}`,
+      });
+    });
+
+    if (order.storefrontOrder) {
+      const sf = order.storefrontOrder;
+      profitAnalysis.push({
+        label: `Storefront (${sf.storefront?.name || sf.storefront?.slug || "Store"})`,
+        profit: sf.commission / 100,
+        sp: sf.sellingPrice / 100,
+        cp: sf.productCost / 100,
+        detail: `/${sf.storefront?.slug || ""}`,
+      });
+    }
+
     return NextResponse.json({
       order: {
         ...order,
         statusHistory: order.history,
+        profitAnalysis,
       },
     });
   } catch (err) {

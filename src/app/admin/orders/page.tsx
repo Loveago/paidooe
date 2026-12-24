@@ -238,6 +238,7 @@ export default function AdminOrdersPage() {
     if (selectedBatchIds.size === 0) return;
     try {
       const ids = Array.from(selectedBatchIds);
+      toast(`Updating ${ids.length} batch(es)…`, "info");
       let count = 0;
       for (const id of ids) {
         const res = await fetch(`/api/admin/batches/${id}`, {
@@ -247,7 +248,7 @@ export default function AdminOrdersPage() {
         });
         if (res.ok) count++;
       }
-      toast(`Updated ${count} batch(es) successfully`, "success");
+      toast(`✅ Updated ${count} batch(es)!`, "success");
       setSelectedBatchIds(new Set());
       load();
     } catch {
@@ -286,6 +287,7 @@ export default function AdminOrdersPage() {
   };
 
   const handleSingleOrderStatusChange = async (orderId: number, nextStatus: string) => {
+    toast(`Updating order to ${nextStatus}…`, "info");
     try {
       const res = await fetch(`/api/admin/orders`, {
         method: "PATCH",
@@ -294,7 +296,7 @@ export default function AdminOrdersPage() {
       });
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Failed to update order status", "error");
-      toast("Order status updated", "success");
+      toast(`✅ Order updated to ${nextStatus}!`, "success");
       load();
     } catch {
       toast("Error updating order status", "error");
@@ -303,6 +305,7 @@ export default function AdminOrdersPage() {
 
   const handleBulkSingleOrderStatus = async (nextStatus: string) => {
     if (selectedOrderIds.size === 0) return;
+    toast(`Updating ${selectedOrderIds.size} order(s) to ${nextStatus}…`, "info");
     try {
       const res = await fetch(`/api/admin/orders`, {
         method: "PATCH",
@@ -311,7 +314,7 @@ export default function AdminOrdersPage() {
       });
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Failed to bulk update orders", "error");
-      toast(`Bulk updated ${json.updatedCount ?? selectedOrderIds.size} orders`, "success");
+      toast(`✅ Updated ${json.updatedCount ?? selectedOrderIds.size} order(s)!`, "success");
       setSelectedOrderIds(new Set());
       load();
     } catch {
@@ -321,6 +324,7 @@ export default function AdminOrdersPage() {
 
   const handleBulkDispatchToApi = async () => {
     if (selectedOrderIds.size === 0) return;
+    toast(`Dispatching ${selectedOrderIds.size} order(s)…`, "info");
     try {
       const res = await fetch(`/api/admin/provider-apis/dispatch`, {
         method: "POST",
@@ -330,7 +334,7 @@ export default function AdminOrdersPage() {
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Failed to dispatch orders", "error");
       toast(
-        `Dispatched: ${json.dispatched} sent, ${json.skippedManual} manual, ${json.failed} failed`,
+        `✅ Dispatched: ${json.dispatched} sent, ${json.skippedManual} manual, ${json.failed} failed`,
         json.failed > 0 ? "error" : "success"
       );
       setSelectedOrderIds(new Set());

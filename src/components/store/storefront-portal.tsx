@@ -23,6 +23,7 @@ import { buildWhatsAppLink } from "@/lib/storefront-utils";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
 import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
+import { useRecipientMtnCheck } from "@/components/mtn/recipient-verification-badge";
 import type { NetworkProvider } from "@/lib/types";
 
 export interface StorefrontProductItem {
@@ -235,6 +236,12 @@ export function StorefrontPortal({
 
   // Real-time phone carrier check
   const carrierInfo = detectCarrier(phone);
+  const recipientCheck = useRecipientMtnCheck(
+    phone,
+    selectedProduct?.network,
+    selectedProduct?.gbAmount
+  );
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const handleOpenBuy = (pkg: StorefrontProductItem) => {
     setSelectedProduct(pkg);
@@ -294,6 +301,17 @@ export function StorefrontPortal({
     const cleanPhone = phone.replace(/\D/g, "").slice(0, 10);
     if (cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
       setCheckoutError("Please enter a valid 10-digit Ghana mobile number (e.g. 0244123456).");
+      return;
+    }
+    if (recipientCheck.blockedByLimit) {
+      setCheckoutError(
+        recipientCheck.message ||
+          `Unknown verification or unverified numbers cannot buy more than ${recipientCheck.maxGb}GB`
+      );
+      return;
+    }
+    if (!emailValid) {
+      setCheckoutError("Please enter a valid email address to receive your order receipt.");
       return;
     }
 
@@ -433,7 +451,7 @@ export function StorefrontPortal({
     }
   };
 
-  const storeTitle = storefront.name || "Toppify Store";
+  const storeTitle = storefront.name || "Online Data Store";
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] font-sans pb-16">
@@ -1244,8 +1262,33 @@ export function StorefrontPortal({
                     placeholder="0241234567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                    className="w-full rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/50 dark:placeholder:text-[#94A3B8]/50 focus:border-[#4F46E5] dark:focus:border-[#6366F1] outline-none transition-colors"
+                    className={`w-full rounded-lg border bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 py-2.5 text-sm font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/50 dark:placeholder:text-[#94A3B8]/50 outline-none transition-colors ${
+                      recipientCheck.borderClass ||
+                      "border-[#E2E8F0] dark:border-[#252B3B] focus:border-[#4F46E5] dark:focus:border-[#6366F1]"
+                    }`}
                   />
+                  {recipientCheck.message && (
+                    <p className="pt-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      {recipientCheck.message}
+                    </p>
+                  )}
+                  {!recipientCheck.message && recipientCheck.verificationEnabled && recipientCheck.status && (
+                    <p
+                      className={`pt-0.5 text-[11px] font-semibold ${
+                        recipientCheck.status === "verified"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : recipientCheck.status === "unverified"
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {recipientCheck.status === "verified"
+                        ? "Verified MTN number — eligible for all bundle sizes."
+                        : recipientCheck.status === "unverified"
+                          ? `Unverified number — allowed up to ${recipientCheck.maxGb}GB.`
+                          : `Unknown verification — allowed up to ${recipientCheck.maxGb}GB.`}
+                    </p>
+                  )}
 
                   {/* Carrier detection badge */}
                   {carrierInfo && (
@@ -1260,11 +1303,12 @@ export function StorefrontPortal({
                 {/* Customer Email */}
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] flex items-center justify-between">
-                    <span>Email Address</span>
-                    <span className="text-[10px] font-normal text-[#475569] dark:text-[#94A3B8]">Optional (for receipt)</span>
+                    <span>Email Address <span className="text-rose-500">*</span></span>
+                    <span className="text-[10px] font-normal text-[#475569] dark:text-[#94A3B8]">Required (for receipt)</span>
                   </label>
                   <input
                     type="email"
+                    required
                     placeholder="your-email@gmail.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -1311,7 +1355,7 @@ export function StorefrontPortal({
                 {/* Pay Button */}
                 <button
                   type="submit"
-                  disabled={checkingOut}
+                  disabled={checkingOut || recipientCheck.blockedByLimit || !emailValid}
                   className="w-full py-3 bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm rounded-lg transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {checkingOut ? (

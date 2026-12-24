@@ -59,6 +59,12 @@ interface PortedNumberItem {
 
 const DRAFT_STORAGE_KEY = "bundle_portal_send_orders_draft_v1";
 
+function extractGhanaPhoneFromLine(rawLine: string): string | null {
+  const match = rawLine.match(/(?:\+?233|0)[\s-]*([235]\d)[\s-]*(\d{3})[\s-]*(\d{4})/);
+  if (!match) return null;
+  return `0${match[1]}${match[2]}${match[3]}`;
+}
+
 export default function SendOrderPage() {
   const { toast } = useToast();
   const [packages, setPackages] = React.useState<Pkg[]>([]);
@@ -71,11 +77,16 @@ export default function SendOrderPage() {
     Array<{ lineNumber: number; text: string; reason: string }>
   >([]);
   const backdropRef = React.useRef<HTMLDivElement | null>(null);
+  const [mtnVerificationEnabled, setMtnVerificationEnabled] = React.useState<boolean | null>(null);
+  const [liveVerifyMap, setLiveVerifyMap] = React.useState<Record<string, "verified" | "unverified">>({});
+  const [liveVerifyChecking, setLiveVerifyChecking] = React.useState(false);
+  const liveVerifyCacheRef = React.useRef<Record<string, "verified" | "unverified">>({});
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
   const [lines, setLines] = React.useState<Line[]>([]);
   const [submitting, setSubmitting] = React.useState(false);
+  const [parsingQueue, setParsingQueue] = React.useState(false);
   const [result, setResult] = React.useState<string | null>(null);
   const [userBalance, setUserBalance] = React.useState<number | null>(null);
   const [draftLoaded, setDraftLoaded] = React.useState(false);
@@ -98,6 +109,8 @@ export default function SendOrderPage() {
   const [pendingUnverified, setPendingUnverified] = React.useState<{
     toAdd: Line[];
     unverifiedNumbers: string[];
+    knownUnverifiedNumbers?: string[];
+    unknownNumbers?: string[];
     verifiedItems: Line[];
     verificationEnabled: boolean;
     allowUnverifiedSmallGb: boolean;
@@ -160,6 +173,20 @@ export default function SendOrderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Load MTN verification status once on mount (DB-only flag)
+  React.useEffect(() => {
+    fetch("/api/mtn-verification/check-local")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.verificationEnabled === "boolean") {
+          setMtnVerificationEnabled(d.verificationEnabled);
+        } else {
+          setMtnVerificationEnabled(false);
+        }
+      })
+      .catch(() => setMtnVerificationEnabled(false));
+  }, []);
+
   // Compute available networks strictly from active packages (0 packages = excluded!)
   const availableNetworks = React.useMemo(() => {
     if (loading) return [];
@@ -188,6 +215,70 @@ export default function SendOrderPage() {
         .sort((a, b) => a.gbAmount - b.gbAmount),
     [packages, activeNetwork]
   );
+
+  // Live DB-only verification check as the user types MTN numbers (never calls external provider)
+  React.useEffect(() => {
+    if (activeNetwork !== "MTN" || !mtnVerificationEnabled || !bulkText.trim()) {
+      setLiveVerifyChecking(false);
+      return;
+    }
+
+    const phones = new Set<string>();
+    for (const rawLine of bulkText.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || isHeaderLine(trimmed)) continue;
+      const phone = extractGhanaPhoneFromLine(trimmed);
+      if (phone) phones.add(phone);
+    }
+
+    const unchecked = Array.from(phones).filter((p) => !(p in liveVerifyCacheRef.current));
+    if (unchecked.length === 0) {
+      setLiveVerifyChecking(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLiveVerifyChecking(true);
+      try {
+        // Chunk in batches of 500 to respect API schema max
+        for (let i = 0; i < unchecked.length; i += 500) {
+          const chunk = unchecked.slice(i, i + 500);
+          const res = await fetch("/api/mtn-verification/check-local", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ phoneNumbers: chunk }),
+          });
+          if (!res.ok || cancelled) return;
+          const data = await res.json();
+          if (typeof data.verificationEnabled === "boolean" && !data.verificationEnabled) {
+            if (!cancelled) setMtnVerificationEnabled(false);
+            return;
+          }
+          const updates: Record<string, "verified" | "unverified"> = {};
+          for (const v of (data.verified ?? []) as string[]) {
+            updates[v] = "verified";
+          }
+          for (const u of (data.unverified ?? []) as string[]) {
+            updates[u] = "unverified";
+          }
+          liveVerifyCacheRef.current = { ...liveVerifyCacheRef.current, ...updates };
+          if (!cancelled) {
+            setLiveVerifyMap({ ...liveVerifyCacheRef.current });
+          }
+        }
+      } catch {
+        // ignore transient typing check errors
+      } finally {
+        if (!cancelled) setLiveVerifyChecking(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [bulkText, activeNetwork, mtnVerificationEnabled]);
 
   // Restore draft from localStorage on mount
   React.useEffect(() => {
@@ -302,6 +393,8 @@ export default function SendOrderPage() {
       );
       return;
     }
+    setParsingQueue(true);
+    try {
 
     // 1. Deduplicate within the newly parsed items (keep first occurrence)
     const seenNew = new Set<string>();
@@ -360,6 +453,8 @@ export default function SendOrderPage() {
             setPendingUnverified({
               toAdd,
               unverifiedNumbers: unverifiedList,
+              knownUnverifiedNumbers: checkData.knownUnverifiedNumbers ?? [],
+              unknownNumbers: checkData.unknownNumbers ?? [],
               verifiedItems: toAdd.filter((item) => !unverifiedSet.has(item.phoneNumber)),
               verificationEnabled: true,
               allowUnverifiedSmallGb: Boolean(checkData.allowUnverifiedSmallGb),
@@ -381,6 +476,9 @@ export default function SendOrderPage() {
     }
 
     checkPortedAndAdd(toAdd, skipped);
+    } finally {
+      setParsingQueue(false);
+    }
   };
 
   const confirmUnverifiedAddition = (includeUnverified: boolean) => {
@@ -411,9 +509,30 @@ export default function SendOrderPage() {
 
   const [copiedUnverified, setCopiedUnverified] = React.useState(false);
   const [copiedBlocked, setCopiedBlocked] = React.useState(false);
+  const [taggedMaxGb, setTaggedMaxGb] = React.useState<number>(2);
+  const [taggedAllowSmallGb, setTaggedAllowSmallGb] = React.useState<boolean>(true);
   const [taggedLines, setTaggedLines] = React.useState<
-    Array<{ id: string; phoneNumber: string; gbAmount: string; status: "blocked" | "unverified" | "verified" }>
+    Array<{
+      id: string;
+      phoneNumber: string;
+      gbAmount: string;
+      origin: "unknown" | "unverified" | "verified";
+      status: "blocked" | "unverified" | "unknown" | "verified";
+    }>
   >([]);
+
+  const computeTaggedStatus = (
+    origin: "unknown" | "unverified" | "verified",
+    gbRaw: string,
+    allowSmall: boolean,
+    maxGb: number
+  ): "blocked" | "unverified" | "unknown" | "verified" => {
+    if (origin === "verified") return "verified";
+    const gb = parseFloat(gbRaw);
+    const exceeds = !allowSmall || !Number.isFinite(gb) || gb <= 0 || gb > maxGb;
+    if (exceeds) return "blocked";
+    return origin === "unknown" ? "unknown" : "unverified";
+  };
 
   const copyLineItems = async (
     items: Array<{ phoneNumber: string; gbAmount: number | string }>,
@@ -466,36 +585,101 @@ export default function SendOrderPage() {
   const editBlockedNumbers = () => {
     if (!pendingUnverified) return;
     const unverifiedSet = new Set(pendingUnverified.unverifiedNumbers);
-    const maxGb = pendingUnverified.allowUnverifiedMaxGb || 5;
+    const knownSet = new Set(pendingUnverified.knownUnverifiedNumbers ?? []);
+    const unknownSet = new Set(pendingUnverified.unknownNumbers ?? []);
+    const allowSmall = pendingUnverified.allowUnverifiedSmallGb;
+    const maxGb = pendingUnverified.allowUnverifiedMaxGb || 2;
+    setTaggedMaxGb(maxGb);
+    setTaggedAllowSmallGb(allowSmall);
 
-    const blocked: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "blocked" }> = [];
-    const unverified: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "unverified" }> = [];
-    const verified: Array<{ id: string; phoneNumber: string; gbAmount: string; status: "verified" }> = [];
+    type TaggedRow = {
+      id: string;
+      phoneNumber: string;
+      gbAmount: string;
+      origin: "unknown" | "unverified" | "verified";
+      status: "blocked" | "unverified" | "unknown" | "verified";
+    };
+
+    const tier1UnknownBlocked: TaggedRow[] = [];
+    const tier2UnverifiedBlocked: TaggedRow[] = [];
+    const tier3UnverifiedAllowed: TaggedRow[] = [];
+    const tier4UnknownAllowed: TaggedRow[] = [];
+    const tier5Verified: TaggedRow[] = [];
 
     pendingUnverified.toAdd.forEach((item, idx) => {
       const id = `${item.phoneNumber}-${idx}-${Date.now()}`;
-      const isUnverified = unverifiedSet.has(item.phoneNumber);
-      const isBlocked =
-        isUnverified && (!pendingUnverified.allowUnverifiedSmallGb || item.gbAmount > maxGb);
+      const isFlagged = unverifiedSet.has(item.phoneNumber);
+      const isKnownUnverified = knownSet.has(item.phoneNumber);
+      const isUnknown = isFlagged && (unknownSet.has(item.phoneNumber) || !isKnownUnverified);
+      const origin: "unknown" | "unverified" | "verified" = !isFlagged
+        ? "verified"
+        : isUnknown
+          ? "unknown"
+          : "unverified";
+      const isBlocked = isFlagged && (!allowSmall || item.gbAmount > maxGb);
+      const row: TaggedRow = {
+        id,
+        phoneNumber: item.phoneNumber,
+        gbAmount: String(item.gbAmount),
+        origin,
+        status: isBlocked ? "blocked" : origin,
+      };
 
-      if (isBlocked) {
-        blocked.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "blocked" });
-      } else if (isUnverified) {
-        unverified.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "unverified" });
-      } else {
-        verified.push({ id, phoneNumber: item.phoneNumber, gbAmount: String(item.gbAmount), status: "verified" });
-      }
+      if (origin === "unknown" && isBlocked) tier1UnknownBlocked.push(row);
+      else if (origin === "unverified" && isBlocked) tier2UnverifiedBlocked.push(row);
+      else if (origin === "unverified" && !isBlocked) tier3UnverifiedAllowed.push(row);
+      else if (origin === "unknown" && !isBlocked) tier4UnknownAllowed.push(row);
+      else tier5Verified.push(row);
     });
 
-    const sorted = [...blocked, ...unverified, ...verified];
+    const sorted = [
+      ...tier1UnknownBlocked,
+      ...tier2UnverifiedBlocked,
+      ...tier3UnverifiedAllowed,
+      ...tier4UnknownAllowed,
+      ...tier5Verified,
+    ];
     setTaggedLines(sorted);
+    setSkippedDetails([]);
     syncTaggedLinesToText(sorted);
     setPendingUnverified(null);
     setTab("paste");
     toast(
-      `Sorted: ${blocked.length} blocked (top), ${unverified.length} unverified, ${verified.length} verified`,
+      `Sorted: ${tier1UnknownBlocked.length + tier2UnverifiedBlocked.length} blocked (top), ${tier3UnverifiedAllowed.length} unverified, ${tier4UnknownAllowed.length} unknown, ${tier5Verified.length} verified`,
       "info"
     );
+  };
+
+  const commitTaggedLines = () => {
+    const blockedCount = taggedLines.filter((r) => r.status === "blocked").length;
+    const allowedRows = taggedLines.filter((r) => r.status !== "blocked");
+
+    const parsed: Line[] = [];
+    const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
+    allowedRows.forEach((row, idx) => {
+      const text = `${row.phoneNumber.trim()} ${row.gbAmount.trim()}`.trim();
+      if (!text) return;
+      const result = parseOrderLineDetailed(text, packages, activeNetwork);
+      if (result.order) parsed.push(result.order);
+      else if (result.error) {
+        skippedList.push({ lineNumber: idx + 1, text, reason: result.error });
+      }
+    });
+
+    setTaggedLines([]);
+    setSkippedDetails(skippedList);
+    if (blockedCount > 0) {
+      toast(
+        `Removed ${blockedCount} blocked number(s); proceeding with ${parsed.length} order(s)`,
+        "info"
+      );
+    }
+    if (parsed.length === 0) {
+      if (blockedCount === 0) toast("No valid orders to queue", "error");
+      return;
+    }
+    setBulkText("");
+    checkPortedAndAdd(parsed, skippedList.length);
   };
 
   const removeBlockedAndProceed = (allowedLines: Line[], blockedCount: number) => {
@@ -1103,15 +1287,19 @@ export default function SendOrderPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D]">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
                           <span className="text-rose-600 dark:text-rose-400">
-                            {taggedLines.filter((l) => l.status === "blocked").length} Blocked
+                            🔴 {taggedLines.filter((l) => l.status === "blocked").length} Blocked
                           </span>
                           <span className="text-slate-300 dark:text-slate-600">·</span>
                           <span className="text-amber-600 dark:text-amber-400">
-                            {taggedLines.filter((l) => l.status === "unverified").length} Unverified
+                            🟡 {taggedLines.filter((l) => l.status === "unverified").length} Unverified
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="text-amber-600 dark:text-amber-400">
+                            🟡 {taggedLines.filter((l) => l.status === "unknown").length} Unknown
                           </span>
                           <span className="text-slate-300 dark:text-slate-600">·</span>
                           <span className="text-emerald-600 dark:text-emerald-400">
-                            {taggedLines.filter((l) => l.status === "verified").length} Verified
+                            🟢 {taggedLines.filter((l) => l.status === "verified").length} Verified
                           </span>
                         </div>
                         <button
@@ -1125,18 +1313,27 @@ export default function SendOrderPage() {
 
                       <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0]/70 dark:divide-[#252B3B]/70 font-mono text-xs">
                         {taggedLines.map((row) => {
-                          const textColor =
-                            row.status === "blocked"
-                              ? "text-rose-600 dark:text-rose-400"
-                              : row.status === "unverified"
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-emerald-600 dark:text-emerald-400";
+                          const isBlocked = row.status === "blocked";
+                          const isVerified = row.status === "verified";
+                          const dot = isBlocked ? "🔴" : isVerified ? "🟢" : "🟡";
+                          const textColor = isBlocked
+                            ? "text-rose-600 dark:text-rose-400"
+                            : isVerified
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400";
+                          const label =
+                            row.origin === "unknown"
+                              ? "unknown verification"
+                              : row.origin === "unverified"
+                                ? "unverified"
+                                : "verified";
                           return (
                             <div
                               key={row.id}
                               className="flex items-center justify-between gap-2 px-3 py-2"
                             >
                               <div className={`flex flex-1 flex-wrap items-center gap-1.5 min-w-0 font-semibold ${textColor}`}>
+                                <span>{dot}</span>
                                 <input
                                   type="tel"
                                   value={row.phoneNumber}
@@ -1161,15 +1358,26 @@ export default function SendOrderPage() {
                                     const val = e.target.value.replace(/[^\d.]/g, "");
                                     setTaggedLines((prev) => {
                                       const next = prev.map((r) =>
-                                        r.id === row.id ? { ...r, gbAmount: val } : r
+                                        r.id === row.id
+                                          ? {
+                                              ...r,
+                                              gbAmount: val,
+                                              status: computeTaggedStatus(
+                                                r.origin,
+                                                val,
+                                                taggedAllowSmallGb,
+                                                taggedMaxGb
+                                              ),
+                                            }
+                                          : r
                                       );
                                       syncTaggedLinesToText(next);
                                       return next;
                                     });
                                   }}
-                                  className="w-10 text-center bg-transparent border-b border-transparent focus:border-current outline-none"
+                                  className="w-10 text-center bg-transparent border-b border-current/40 focus:border-current outline-none"
                                 />
-                                <span>- {row.status}</span>
+                                <span>GB - {label}</span>
                               </div>
                               <button
                                 type="button"
@@ -1196,39 +1404,73 @@ export default function SendOrderPage() {
                     const rawTextareaLines = bulkText ? bulkText.split(/\r?\n/) : [];
                     const lineIssues: Array<{ lineNumber: number; text: string; reason: string }> = [];
                     const invalidLineSet = new Set<number>();
+                    const lineVerifyStatuses: Array<"verified" | "unverified" | null> = [];
+                    let liveVerifiedCount = 0;
+                    let liveUnverifiedCount = 0;
+                    const showLiveVerify = activeNetwork === "MTN" && Boolean(mtnVerificationEnabled);
+
                     rawTextareaLines.forEach((rawLine, idx) => {
                       const trimmed = rawLine.trim();
-                      if (!trimmed || isHeaderLine(trimmed)) return;
+                      if (!trimmed || isHeaderLine(trimmed)) {
+                        lineVerifyStatuses.push(null);
+                        return;
+                      }
                       const res = parseOrderLineDetailed(trimmed, packages, activeNetwork);
                       if (!res.order && res.error) {
                         invalidLineSet.add(idx);
                         lineIssues.push({ lineNumber: idx + 1, text: trimmed, reason: res.error });
                       }
+                      if (showLiveVerify) {
+                        const phone = extractGhanaPhoneFromLine(trimmed);
+                        const status = phone ? liveVerifyMap[phone] ?? null : null;
+                        lineVerifyStatuses.push(status);
+                        if (status === "verified") liveVerifiedCount++;
+                        else if (status === "unverified") liveUnverifiedCount++;
+                      } else {
+                        lineVerifyStatuses.push(null);
+                      }
                     });
                     const displayIssues = lineIssues.length > 0 ? lineIssues : skippedDetails;
+                    const showBackdrop =
+                      invalidLineSet.size > 0 ||
+                      (showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0));
 
                     return (
-                  <div className="space-y-2">
+                  <div className="space-y-2 pb-1">
                   <div className="relative rounded-2xl border border-slate-200/90 bg-slate-50/50 shadow-inner dark:border-white/10 dark:bg-white/[0.03] overflow-hidden focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/20 dark:focus-within:bg-[#070c14]">
-                    {/* Scroll-synced red highlight backdrop for invalid lines */}
-                    {invalidLineSet.size > 0 && (
+                    {/* Scroll-synced backdrop: red highlight for invalid lines, inline green/yellow tick for live MTN verification */}
+                    {showBackdrop && (
                       <div
                         ref={backdropRef}
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 overflow-hidden p-4 font-mono text-xs sm:text-sm leading-[1.6] whitespace-pre-wrap break-words text-transparent"
                       >
-                        {rawTextareaLines.map((ln, idx) => (
-                          <div
-                            key={idx}
-                            className={
-                              invalidLineSet.has(idx)
-                                ? "rounded bg-rose-500/20 dark:bg-rose-500/25 -mx-1 px-1"
-                                : ""
-                            }
-                          >
-                            {ln || " "}
-                          </div>
-                        ))}
+                        {rawTextareaLines.map((ln, idx) => {
+                          const isInvalid = invalidLineSet.has(idx);
+                          const vStatus = lineVerifyStatuses[idx];
+                          return (
+                            <div
+                              key={idx}
+                              className={
+                                isInvalid
+                                  ? "rounded bg-rose-500/20 dark:bg-rose-500/25 -mx-1 px-1"
+                                  : ""
+                              }
+                            >
+                              {ln || " "}
+                              {!isInvalid && vStatus === "verified" && (
+                                <span className="ml-2 inline-block align-baseline font-sans text-[11px] leading-none text-emerald-600 dark:text-emerald-400">
+                                  ✅
+                                </span>
+                              )}
+                              {!isInvalid && vStatus === "unverified" && (
+                                <span className="ml-2 inline-block align-baseline font-sans text-[11px] leading-none text-amber-500 dark:text-amber-400">
+                                  🟡
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                     <textarea
@@ -1274,7 +1516,7 @@ export default function SendOrderPage() {
 
                   {/* Detailed Skipped / Invalid Line Reasons */}
                   {displayIssues.length > 0 && (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 space-y-1.5">
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 pr-14 sm:pr-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <p className="font-bold">
                           {displayIssues.length} invalid / skipped line{displayIssues.length === 1 ? "" : "s"}
@@ -1300,6 +1542,36 @@ export default function SendOrderPage() {
                           </li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+
+                  {/* Live MTN Verification Breakdown (DB-only, ignores package GB limits) */}
+                  {showLiveVerify && (liveVerifiedCount > 0 || liveUnverifiedCount > 0 || liveVerifyChecking) && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 pr-14 sm:pr-3 text-xs dark:border-white/10 dark:bg-white/[0.03] space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-slate-800 dark:text-slate-100">
+                          Verification Breakdown
+                        </p>
+                        {liveVerifyChecking && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            Checking…
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                          <span>✅</span>
+                          <span>Verified — {liveVerifiedCount}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                          <span>🟡</span>
+                          <span>Unverified — {liveUnverifiedCount}</span>
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Checks phone number verification status against the database only (package GB limits are not checked here).
+                      </p>
                     </div>
                   )}
                   </div>
@@ -1360,12 +1632,33 @@ export default function SendOrderPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleText(bulkText, "pasted text")}
-                      disabled={!bulkText.trim() || !submissionEnabled}
+                      onClick={() => {
+                        if (taggedLines.length > 0) {
+                          commitTaggedLines();
+                        } else {
+                          handleText(bulkText, "pasted text");
+                        }
+                      }}
+                      disabled={parsingQueue || (taggedLines.length === 0 && !bulkText.trim()) || !submissionEnabled}
                       className="inline-flex h-9 items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600 px-4 text-xs font-black text-white shadow-md transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      <ClipboardPaste className="h-4 w-4 stroke-[2.5]" />
-                      <span>Parse &amp; Queue Orders</span>
+                      {parsingQueue ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Parsing &amp; Checking…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ClipboardPaste className="h-4 w-4 stroke-[2.5]" />
+                          <span>
+                            {taggedLines.length > 0
+                              ? taggedLines.some((r) => r.status === "blocked")
+                                ? "Remove Blocked & Queue Orders"
+                                : "Queue Edited Orders"
+                              : "Parse & Queue Orders"}
+                          </span>
+                        </>
+                      )}
                     </button>
                   </div>
 
@@ -1549,6 +1842,8 @@ export default function SendOrderPage() {
         {(() => {
           if (!pendingUnverified) return null;
           const unverifiedSet = new Set(pendingUnverified.unverifiedNumbers);
+          const knownSet = new Set(pendingUnverified.knownUnverifiedNumbers ?? []);
+          const unknownSet = new Set(pendingUnverified.unknownNumbers ?? []);
           const unverifiedLines = pendingUnverified.toAdd.filter((l) =>
             unverifiedSet.has(l.phoneNumber)
           );
@@ -1563,11 +1858,38 @@ export default function SendOrderPage() {
           const unverifiedAllowedLines = unverifiedLines.filter(
             (l) => !blockedSet.has(l.phoneNumber)
           );
+          const knownUnverifiedAllowedLines = unverifiedAllowedLines.filter((l) =>
+            knownSet.has(l.phoneNumber)
+          );
+          const unknownAllowedLines = unverifiedAllowedLines.filter((l) =>
+            unknownSet.has(l.phoneNumber) || !knownSet.has(l.phoneNumber)
+          );
+          const verifiedCount = pendingUnverified.verifiedItems.length;
           const canProceedSmallGb =
             pendingUnverified.allowUnverifiedSmallGb && blockedLines.length === 0;
 
           return (
             <div className="space-y-4">
+              {/* 4-Category Verification Breakdown */}
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-xs font-semibold dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                  <span>🔴</span>
+                  <span>Blocked - {blockedLines.length}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                  <span>🟡</span>
+                  <span>Unverified - {knownUnverifiedAllowedLines.length}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                  <span>🟡</span>
+                  <span>Unknown verification - {unknownAllowedLines.length}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                  <span>🟢</span>
+                  <span>Verified - {verifiedCount}</span>
+                </div>
+              </div>
+
               <div
                 className={`flex items-start gap-3 rounded-xl border p-3 ${
                   canProceedSmallGb
@@ -1577,22 +1899,36 @@ export default function SendOrderPage() {
               >
                 <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
                 <div className="text-xs space-y-1">
-                  <p className="font-semibold">
-                    {pendingUnverified.unverifiedNumbers.length} MTN number(s) have not been verified yet.
-                  </p>
-                  <p>
-                    {canProceedSmallGb
-                      ? `These orders are within 1GB–${maxGb}GB. Would you like to proceed anyway? Once the number is verified, they will receive their data.`
-                      : pendingUnverified.allowUnverifiedSmallGb
-                        ? `Orders above ${maxGb}GB require a verified MTN number and are blocked until verified. Remove the blocked number(s) to continue.`
-                        : "MTN Number Verification is currently enforced on the platform. Orders for unverified numbers are blocked until verified."}
-                  </p>
+                  {blockedLines.length > 0 && pendingUnverified.allowUnverifiedSmallGb ? (
+                    <p className="font-semibold leading-relaxed">
+                      {blockedLines.length} number{blockedLines.length === 1 ? " has" : "s have"} been blocked because unverified numbers and numbers with unknown verification cannot buy data more than {maxGb}GB — Click{" "}
+                      <button
+                        type="button"
+                        onClick={editBlockedNumbers}
+                        className="underline font-bold hover:opacity-80 cursor-pointer"
+                      >
+                        &ldquo;here&rdquo;
+                      </button>{" "}
+                      to edit them.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="font-semibold">
+                        {pendingUnverified.unverifiedNumbers.length} MTN number(s) have not been verified yet.
+                      </p>
+                      <p>
+                        {canProceedSmallGb
+                          ? `These orders are within 1GB–${maxGb}GB. Would you like to proceed anyway? Once the number is verified, they will receive their data.`
+                          : "MTN Number Verification is currently enforced on the platform. Orders for unverified numbers are blocked until verified."}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
               <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Unverified Number(s) ({pendingUnverified.unverifiedNumbers.length}):
+                  Flagged Number(s) ({pendingUnverified.unverifiedNumbers.length}):
                 </p>
                 <ul className="space-y-1.5 text-xs font-mono">
                   {pendingUnverified.unverifiedNumbers.map((num) => {
@@ -1600,6 +1936,7 @@ export default function SendOrderPage() {
                     const isBlockedSize =
                       !pendingUnverified.allowUnverifiedSmallGb ||
                       (line ? line.gbAmount > maxGb : false);
+                    const isUnknown = unknownSet.has(num) || !knownSet.has(num);
                     return (
                       <li
                         key={num}
@@ -1613,7 +1950,7 @@ export default function SendOrderPage() {
                               : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                           }`}
                         >
-                          {isBlockedSize ? "Blocked" : "Unverified"} {line ? `(${line.gbAmount} GB)` : ""}
+                          {isBlockedSize ? "Blocked" : isUnknown ? "Unknown" : "Unverified"} {line ? `(${line.gbAmount} GB)` : ""}
                         </span>
                       </li>
                     );

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Globe, ExternalLink, Copy, Check, AlertTriangle, Loader2, Megaphone, Sparkles, Building2, Wallet, Star, Upload, Trash2, ShieldCheck } from "lucide-react";
 import { cleanDomain, buildStorefrontUrl } from "@/lib/storefront-utils";
+import { useToast } from "@/components/toast";
 
 interface Initial {
   slug: string;
@@ -37,14 +38,29 @@ export function StorefrontSettingsForm({
   globalAfaEnabled?: boolean;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [form, setForm] = React.useState(initial);
-  const [msg, setMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsgState] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const setMsg = React.useCallback(
+    (next: { kind: "ok" | "err"; text: string } | null) => {
+      setMsgState(next);
+      if (next) toast(next.text, next.kind === "ok" ? "success" : "error");
+    },
+    [toast]
+  );
   const [busy, setBusy] = React.useState(false);
 
   // Slug specific state
   const [currentSlug, setCurrentSlug] = React.useState(initial.slug);
   const [slugInput, setSlugInput] = React.useState(initial.slug);
-  const [slugMsg, setSlugMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [slugMsg, setSlugMsgState] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const setSlugMsg = React.useCallback(
+    (next: { kind: "ok" | "err"; text: string } | null) => {
+      setSlugMsgState(next);
+      if (next) toast(next.text, next.kind === "ok" ? "success" : "error");
+    },
+    [toast]
+  );
   const [slugBusy, setSlugBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
 

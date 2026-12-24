@@ -315,6 +315,9 @@ export function formatGHS(amount: number): string {
  * or provider names. Instead, it displays the price configured on our website
  * (e.g. "Refunded GHS 25.00" based on order.amount).
  */
+const INTERNAL_CUSTOMER_HIDDEN_PATTERN =
+  /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch|dispatched\s+in\s+batch|minimum\s+\d+\s+orders\s+required|per\s+api\s+request|api\s+request|rate\s*limit|too\s+many\s+requests|insufficient\s+(?:balance|funds|wallet)|api\s*key|unauthorized|forbidden|bad\s+gateway|internal\s+server\s+error|http\s*[45]\d\d|status\s*code\s*[45]\d\d|provider\s+(?:error|failed|rejected|timeout)|beneficiar(?:y|ies)\s+check|no\s+valid\s+items?/i;
+
 export function sanitizeCustomerRefundNote(
   note: string | null | undefined,
   orderAmount?: number | null
@@ -323,12 +326,8 @@ export function sanitizeCustomerRefundNote(
   let text = note.trim();
   if (!text) return null;
 
-  // Never show internal queue/lock/batch-dispatch sub-messages to customers
-  if (
-    /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch|dispatched\s+in\s+batch/i.test(
-      text
-    )
-  ) {
+  // Never show internal queue/lock/batch-dispatch/API-error sub-messages to customers
+  if (INTERNAL_CUSTOMER_HIDDEN_PATTERN.test(text)) {
     return null;
   }
 
@@ -378,12 +377,8 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
   let s = String(text).trim();
   if (!s) return null;
 
-  // Never expose internal queue/lock/batch-dispatch messages to customers
-  if (
-    /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch/i.test(
-      s
-    )
-  ) {
+  // Never expose internal queue/lock/batch-dispatch/API-error messages to customers
+  if (INTERNAL_CUSTOMER_HIDDEN_PATTERN.test(s)) {
     return null;
   }
 

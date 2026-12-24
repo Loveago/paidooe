@@ -21,6 +21,7 @@ import { useToast } from "@/components/toast";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
 import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
+import { useRecipientMtnCheck } from "@/components/mtn/recipient-verification-badge";
 import { formatGHS } from "@/lib/types";
 
 type Network = string;
@@ -246,6 +247,7 @@ export default function BuyNowPage() {
   }, [packages, selectedNetwork, sizeFilter]);
 
   const detectedCarrier = useMemo(() => detectCarrier(phone), [phone]);
+  const recipientCheck = useRecipientMtnCheck(phone, modalPkg?.network, modalPkg?.gbAmount);
 
   const handleOpenModal = (pkg: DataPackage) => {
     setModalPkg(pkg);
@@ -286,6 +288,14 @@ export default function BuyNowPage() {
     const cleanPhone = phone.trim().replace(/\D/g, "").slice(0, 10);
     if (!cleanPhone || cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
       setModalError("Enter a valid 10-digit Ghanaian phone number (e.g. 0241234567).");
+      return;
+    }
+
+    if (recipientCheck.blockedByLimit) {
+      setModalError(
+        recipientCheck.message ||
+          `Unknown verification or unverified numbers cannot buy more than ${recipientCheck.maxGb}GB`
+      );
       return;
     }
 
@@ -595,9 +605,34 @@ export default function BuyNowPage() {
                       setPhone(e.target.value);
                       if (modalError) setModalError(null);
                     }}
-                    className="w-full h-11 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] pl-9 pr-3 text-sm font-mono text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/50 dark:placeholder:text-[#94A3B8]/50 focus:border-[#4F46E5] dark:focus:border-[#6366F1] focus:outline-none"
+                    className={`w-full h-11 rounded-lg border bg-[#F8FAFC] dark:bg-[#090B10] pl-9 pr-3 text-sm font-mono text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/50 dark:placeholder:text-[#94A3B8]/50 focus:outline-none transition-colors ${
+                      recipientCheck.borderClass ||
+                      "border-[#E2E8F0] dark:border-[#252B3B] focus:border-[#4F46E5] dark:focus:border-[#6366F1]"
+                    }`}
                   />
                 </div>
+                {recipientCheck.message && (
+                  <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    {recipientCheck.message}
+                  </p>
+                )}
+                {!recipientCheck.message && recipientCheck.verificationEnabled && recipientCheck.status && (
+                  <p
+                    className={`text-[11px] font-semibold ${
+                      recipientCheck.status === "verified"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : recipientCheck.status === "unverified"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {recipientCheck.status === "verified"
+                      ? "Verified MTN number — eligible for all bundle sizes."
+                      : recipientCheck.status === "unverified"
+                        ? `Unverified number — allowed up to ${recipientCheck.maxGb}GB.`
+                        : `Unknown verification — allowed up to ${recipientCheck.maxGb}GB.`}
+                  </p>
+                )}
                 {detectedCarrier && detectedCarrier !== modalPkg.network && (
                   <p className="text-[11px] text-[#D97706] dark:text-[#F59E0B]">
                     Prefix looks like {detectedCarrier}, but you selected {modalMeta.label} (ok if ported).
@@ -633,7 +668,7 @@ export default function BuyNowPage() {
               {/* Actions */}
               <button
                 type="submit"
-                disabled={!submissionEnabled}
+                disabled={!submissionEnabled || recipientCheck.blockedByLimit}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />

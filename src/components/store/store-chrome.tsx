@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTheme } from "next-themes";
 import {
   Clock,
   Menu as MenuIcon,
@@ -12,6 +13,8 @@ import {
   Signal,
   ArrowLeft,
   Megaphone,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { NetworkLogo } from "./network-logo";
 import { NETWORK_BRANDS, networkHref, storeHref } from "./brands";
@@ -91,6 +94,16 @@ export function StoreChrome(props: StoreChromeProps) {
   const [promoVisible, setPromoVisible] = React.useState(true);
   const [chatBoxOpen, setChatBoxOpen] = React.useState(false);
   const [chatMessage, setChatMessage] = React.useState("");
+  const { resolvedTheme, setTheme } = useTheme();
+  const [themeMounted, setThemeMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setThemeMounted(true);
+  }, []);
+
+  const toggleTheme = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
+  };
 
   // Listen for custom open-store-drawer event fired from the hero header button
   React.useEffect(() => {
@@ -177,19 +190,51 @@ export function StoreChrome(props: StoreChromeProps) {
               {name}
             </span>
 
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="p-1.5 text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg transition-colors cursor-pointer"
-              title="Open Menu"
-            >
-              <MenuIcon className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle theme"
+                title={themeMounted && resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                className="p-1.5 text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg transition-colors cursor-pointer"
+              >
+                {themeMounted && resolvedTheme === "dark" ? (
+                  <Sun className="h-4.5 w-4.5 text-amber-400" />
+                ) : (
+                  <Moon className="h-4.5 w-4.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="p-1.5 text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg transition-colors cursor-pointer"
+                title="Open Menu"
+              >
+                <MenuIcon className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </header>
       )}
 
       {/* Main Page Canvas */}
+      {isHome && (
+        <div className="fixed top-3 right-3 z-40 sm:top-4 sm:right-4">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            title={themeMounted && resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white/95 text-[#475569] shadow-md backdrop-blur transition hover:scale-105 hover:text-[#0F172A] dark:border-[#252B3B] dark:bg-[#11141D]/95 dark:text-[#94A3B8] dark:hover:text-white cursor-pointer"
+          >
+            {themeMounted && resolvedTheme === "dark" ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+      )}
       <main className="relative z-10">{children}</main>
 
       {/* ── CLEAN MERCHANT FOOTER ──────────────────────────────────────────── */}
@@ -202,7 +247,7 @@ export function StoreChrome(props: StoreChromeProps) {
                 <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">{name}</h3>
                 <span className="text-xs text-[#4F46E5] dark:text-[#6366F1] font-semibold flex items-center gap-1 justify-center sm:justify-start">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#0D9488] dark:text-[#14B8A6]" />
-                  Verified Toppify Merchant
+                  Verified Merchant
                 </span>
               </div>
             </div>
@@ -233,13 +278,6 @@ export function StoreChrome(props: StoreChromeProps) {
               <p>
                 {name} © {new Date().getFullYear()} · All Rights Reserved
               </p>
-              <span>·</span>
-              <span className="inline-flex items-center gap-1">
-                <span>Powered by</span>
-                <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                  Toppify
-                </span>
-              </span>
             </div>
             <div className="flex items-center gap-3">
               <Link

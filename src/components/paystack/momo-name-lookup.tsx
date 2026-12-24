@@ -83,7 +83,7 @@ export function MomoNameLookup({ phone, network, onResolved }: MomoNameLookupPro
     return (
       <div className="flex items-center gap-2 rounded-lg border border-[#4F46E5]/20 bg-[#4F46E5]/5 px-3 py-2 text-xs text-[#4F46E5] dark:border-[#6366F1]/30 dark:bg-[#6366F1]/10 dark:text-[#818CF8]">
         <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-        <span>Verifying account name via Paystack…</span>
+        <span>Verifying…</span>
       </div>
     );
   }
@@ -93,9 +93,6 @@ export function MomoNameLookup({ phone, network, onResolved }: MomoNameLookupPro
       <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
         <UserCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div className="min-w-0 flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80 block">
-            Verified Account Name
-          </span>
           <span className="font-bold truncate block">{accountName}</span>
         </div>
         <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />

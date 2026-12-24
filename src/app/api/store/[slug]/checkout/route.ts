@@ -109,7 +109,10 @@ export async function POST(
 
     const seq = await prisma.$transaction(async (tx) => nextStorefrontSeq(tx, "storefrontOrder"));
     const paymentReference = generateStorefrontOrderCode();
-    const resolvedCustomerEmail = input.customerEmail?.trim() || `${input.customerPhone}@toppify.com`;
+    const resolvedCustomerEmail = input.customerEmail?.trim().toLowerCase() ?? "";
+    if (!resolvedCustomerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedCustomerEmail)) {
+      return apiError(400, "A valid email address is required to complete your storefront order.");
+    }
 
     const row = await prisma.storefrontOrder.create({
       data: {

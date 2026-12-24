@@ -23,14 +23,18 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const input = settingsSchema.parse(body);
 
-    for (const [key, value] of Object.entries(input)) {
-      if (value === undefined) continue;
-      const strValue = String(value);
-      await prisma.systemSetting.upsert({
-        where: { key },
-        update: { value: strValue },
-        create: { key, value: strValue },
-      });
+    const entries = Object.entries(input).filter(([, value]) => value !== undefined);
+    if (entries.length > 0) {
+      await prisma.$transaction(
+        entries.map(([key, value]) => {
+          const strValue = String(value);
+          return prisma.systemSetting.upsert({
+            where: { key },
+            update: { value: strValue },
+            create: { key, value: strValue },
+          });
+        })
+      );
     }
 
     const auditSafeInput: Record<string, unknown> = { ...input };

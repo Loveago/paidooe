@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { X, Wallet, Info, MessageCircle } from "lucide-react";
+import { X, Wallet, Info, MessageCircle, Send } from "lucide-react";
 
 interface PaymentUnavailableModalProps {
   open: boolean;
@@ -21,6 +21,8 @@ export function PaymentUnavailableModal({
   message,
 }: PaymentUnavailableModalProps) {
   const [waNumber, setWaNumber] = React.useState("");
+  const [telegramRaw, setTelegramRaw] = React.useState("");
+  const [redirectChannel, setRedirectChannel] = React.useState<"whatsapp" | "telegram">("whatsapp");
 
   React.useEffect(() => {
     if (!open) return;
@@ -28,6 +30,8 @@ export function PaymentUnavailableModal({
       .then((r) => r.json())
       .then((d) => {
         setWaNumber(String(d?.whatsappNumber || "").trim());
+        setTelegramRaw(String(d?.telegramUrl || "").trim());
+        setRedirectChannel(d?.unavailableRedirectChannel === "telegram" ? "telegram" : "whatsapp");
       })
       .catch(() => {});
   }, [open]);
@@ -54,6 +58,19 @@ export function PaymentUnavailableModal({
         `Hello Admin, ${gatewayName} payment is currently unavailable. Please assist me with my wallet top-up.`
       )}`
     : "";
+  const telegramHref = telegramRaw
+    ? telegramRaw.startsWith("@")
+      ? `https://t.me/${telegramRaw.slice(1)}`
+      : /^https?:\/\//i.test(telegramRaw)
+        ? telegramRaw
+        : `https://${telegramRaw}`
+    : "";
+  const useTelegram = redirectChannel === "telegram";
+  const ctaHref = useTelegram ? telegramHref : waHref;
+  const ctaLabel = useTelegram ? "Contact Admin on Telegram" : "Contact Admin on WhatsApp";
+  const ctaClass = useTelegram
+    ? "bg-[#0284C7] hover:bg-[#0369A1]"
+    : "bg-[#16A34A] hover:bg-[#15803D]";
 
   return (
     <div
@@ -101,24 +118,32 @@ export function PaymentUnavailableModal({
               `${gatewayName} payment is currently disabled. Please contact the administrator for wallet top-up assistance.`}
           </p>
 
-          {waHref ? (
+          {ctaHref ? (
             <a
-              href={waHref}
+              href={ctaHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[#16A34A] px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#15803D] active:scale-[0.99]"
+              className={`mt-6 flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition active:scale-[0.99] ${ctaClass}`}
             >
-              <MessageCircle className="h-5 w-5 shrink-0" />
-              <span>Contact Admin on WhatsApp</span>
+              {useTelegram ? (
+                <Send className="h-5 w-5 shrink-0" />
+              ) : (
+                <MessageCircle className="h-5 w-5 shrink-0" />
+              )}
+              <span>{ctaLabel}</span>
             </a>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#15803D] cursor-pointer"
+              className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition cursor-pointer ${ctaClass}`}
             >
-              <MessageCircle className="h-5 w-5 shrink-0" />
-              <span>Contact Admin on WhatsApp</span>
+              {useTelegram ? (
+                <Send className="h-5 w-5 shrink-0" />
+              ) : (
+                <MessageCircle className="h-5 w-5 shrink-0" />
+              )}
+              <span>{ctaLabel}</span>
             </button>
           )}
         </div>

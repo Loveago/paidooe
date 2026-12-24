@@ -19,7 +19,7 @@ export async function generateMetadata({
     select: { name: true, description: true, logoUrl: true },
   });
 
-  const title = storefront?.name ? `${storefront.name} · Reliable Bundles` : "Toppify Storefront";
+  const title = storefront?.name ? `${storefront.name} · Reliable Bundles` : "Online Data Store";
   const description = storefront?.description || "Reliable automated telecom data bundles delivered directly to your SIM.";
 
   return {
@@ -35,7 +35,7 @@ export async function generateMetadata({
             : "/icon.png",
           width: 512,
           height: 512,
-          alt: storefront?.name || "Toppify Storefront",
+          alt: storefront?.name || "Online Data Store",
         },
       ],
     },
@@ -61,31 +61,27 @@ export default async function StoreLayout({
 }) {
   const { slug } = await params;
 
-  const [storefront, supportSetting, siteAnnouncementSetting] = await Promise.all([
-    prisma.storefront.findUnique({
-      where: { slug },
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        description: true,
-        logoUrl: true,
-        phone: true,
-        whatsapp: true,
-        whatsappGroupLink: true,
-        email: true,
-        location: true,
-        contactText: true,
-        whatsappLabel: true,
-        notice: true,
-        status: true,
-        isActive: true,
-        user: { select: { referredById: true } },
-      },
-    }),
-    prisma.systemSetting.findUnique({ where: { key: "support_whatsapp" } }),
-    prisma.systemSetting.findUnique({ where: { key: "site_announcement" } }),
-  ]);
+  const storefront = await prisma.storefront.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      description: true,
+      logoUrl: true,
+      phone: true,
+      whatsapp: true,
+      whatsappGroupLink: true,
+      email: true,
+      location: true,
+      contactText: true,
+      whatsappLabel: true,
+      notice: true,
+      status: true,
+      isActive: true,
+      user: { select: { referredById: true } },
+    },
+  });
 
   // Disabled/unknown stores: skip chrome; the page itself renders notFound().
   if (!storefront || storefront.status !== "ENABLED") {
@@ -110,7 +106,7 @@ export default async function StoreLayout({
     .map((r) => r.network as NetworkProvider)
     .sort((a, b) => NETWORK_ORDER.indexOf(a) - NETWORK_ORDER.indexOf(b));
 
-  const effectiveWhatsApp = storefront.whatsapp || storefront.phone || supportSetting?.value || null;
+  const effectiveWhatsApp = storefront.whatsapp || storefront.phone || null;
 
   return (
     <StoreChrome
@@ -124,7 +120,7 @@ export default async function StoreLayout({
       location={storefront.location}
       contactText={storefront.contactText}
       whatsappLabel={storefront.whatsappLabel}
-      notice={storefront.notice?.trim() || siteAnnouncementSetting?.value?.trim() || undefined}
+      notice={storefront.notice?.trim() || undefined}
       networks={networks}
     >
       {children}

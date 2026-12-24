@@ -95,16 +95,24 @@ export async function POST(request: NextRequest) {
             const verifyRes = await client.checkBeneficiariesBulk(pendingVerification);
             const validSet = new Set(verifyRes.validNumbers.map((n) => normalizeGhanaPhoneNumber(n)));
 
+            const toSave: string[] = [];
             for (const raw of pendingVerification) {
               const canon = normalizeGhanaPhoneNumber(raw);
               if (validSet.has(canon)) {
-                await addAcceptedMtnNumber(
-                  canon,
-                  "TOPUPGH_API",
-                  "GH Connect verified by GH Connect"
-                ).catch(() => {});
                 acceptedSet.add(canon);
+                toSave.push(canon);
               }
+            }
+            if (toSave.length > 0) {
+              void Promise.allSettled(
+                Array.from(new Set(toSave)).map((canon) =>
+                  addAcceptedMtnNumber(
+                    canon,
+                    "TOPUPGH_API",
+                    "GH Connect verified by GH Connect"
+                  )
+                )
+              );
             }
 
             pendingVerification = pendingVerification.filter(
@@ -127,16 +135,24 @@ export async function POST(request: NextRequest) {
             const verifyRes = await client.verifyNumbers(pendingVerification);
             const validSet = new Set(verifyRes.validNumbers.map((n) => normalizeGhanaPhoneNumber(n)));
 
+            const toSaveTsk: string[] = [];
             for (const raw of pendingVerification) {
               const canon = normalizeGhanaPhoneNumber(raw);
               if (validSet.has(canon)) {
-                await addAcceptedMtnNumber(
-                  canon,
-                  "TSKCONNECT_API",
-                  "TSK Connect verified by TSK Connect"
-                ).catch(() => {});
                 acceptedSet.add(canon);
+                toSaveTsk.push(canon);
               }
+            }
+            if (toSaveTsk.length > 0) {
+              void Promise.allSettled(
+                Array.from(new Set(toSaveTsk)).map((canon) =>
+                  addAcceptedMtnNumber(
+                    canon,
+                    "TSKCONNECT_API",
+                    "TSK Connect verified by TSK Connect"
+                  )
+                )
+              );
             }
 
             pendingVerification = pendingVerification.filter(
@@ -153,9 +169,31 @@ export async function POST(request: NextRequest) {
 
     const unverifiedNumbers = pendingVerification;
 
-    // Capture unverified numbers in BlockedMtnNumber registry for admin review & verification
+    // Split unverified numbers into:
+    // - knownUnverifiedNumbers: already existed in BlockedMtnNumber registry
+    // - unknownNumbers: brand new (not previously in AcceptedMtnNumber or BlockedMtnNumber)
+    let knownUnverifiedNumbers: string[] = [];
+    let unknownNumbers: string[] = [];
+
     if (unverifiedNumbers.length > 0) {
-      await recordUnverifiedMtnNumbersBatch(
+      const unverifiedCanonicals = Array.from(
+        new Set(unverifiedNumbers.map((n) => normalizeGhanaPhoneNumber(n)).filter(Boolean))
+      );
+      const existingBlocked = await prisma.blockedMtnNumber.findMany({
+        where: { normalizedNumber: { in: unverifiedCanonicals } },
+        select: { normalizedNumber: true },
+      });
+      const existingBlockedSet = new Set(existingBlocked.map((b) => b.normalizedNumber));
+
+      for (const num of unverifiedNumbers) {
+        if (existingBlockedSet.has(normalizeGhanaPhoneNumber(num))) {
+          knownUnverifiedNumbers.push(num);
+        } else {
+          unknownNumbers.push(num);
+        }
+      }
+
+      void recordUnverifiedMtnNumbersBatch(
         unverifiedNumbers.map((num) => ({
           number: num,
           userId: user.id,
@@ -170,6 +208,8 @@ export async function POST(request: NextRequest) {
       allowUnverifiedSmallGb,
       allowUnverifiedMaxGb,
       unverifiedNumbers,
+      knownUnverifiedNumbers,
+      unknownNumbers,
     });
   } catch (err) {
     return handleRouteError(err);

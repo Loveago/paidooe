@@ -199,9 +199,13 @@ export default function AdminSettingsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const [justSaved, setJustSaved] = React.useState(false);
+
   const save = async () => {
     setSaving(true);
+    setJustSaved(false);
     try {
+      toast("Saving settings…", "info");
       const res = await fetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -210,7 +214,9 @@ export default function AdminSettingsPage() {
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Save failed", "error");
       setSettings(json.settings ?? {});
-      toast("Settings saved successfully", "success");
+      setJustSaved(true);
+      toast("✅ Settings saved!", "success");
+      setTimeout(() => setJustSaved(false), 2200);
     } finally {
       setSaving(false);
     }
@@ -289,8 +295,27 @@ export default function AdminSettingsPage() {
         title="Platform Settings"
         description="Configure system operations, ordering rules, registration, and storefronts"
         actions={
-          <Button onClick={save} disabled={saving} className="gap-1.5">
-            {saving ? <Spinner className="h-4 w-4" /> : <Save className="h-4 w-4" />} Save Changes
+          <Button
+            onClick={save}
+            disabled={saving}
+            className={`gap-1.5 ${justSaved ? "bg-emerald-600 hover:bg-emerald-600 text-white" : ""}`}
+          >
+            {saving ? (
+              <>
+                <Spinner className="h-4 w-4" />
+                <span>Saving…</span>
+              </>
+            ) : justSaved ? (
+              <>
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Saved!</span>
+              </>
+            ) : (
+              <>
+                <Save className="h-4 w-4" />
+                <span>Save Changes</span>
+              </>
+            )}
           </Button>
         }
       />
@@ -1580,7 +1605,33 @@ export default function AdminSettingsPage() {
                 </p>
               </div>
               <div className="space-y-1.5">
-                <Label>Support WhatsApp Number</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label>Support WhatsApp Number</Label>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.support_whatsapp_chat_enabled !== "false"}
+                    onClick={() =>
+                      setSettings((s) => ({
+                        ...s,
+                        support_whatsapp_chat_enabled:
+                          s.support_whatsapp_chat_enabled === "false" ? "true" : "false",
+                      }))
+                    }
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                      settings.support_whatsapp_chat_enabled !== "false"
+                        ? "bg-emerald-600"
+                        : "bg-slate-300 dark:bg-slate-700"
+                    }`}
+                    title="Show/hide Chat us on WhatsApp in the chat bubble"
+                  >
+                    <span
+                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                        settings.support_whatsapp_chat_enabled !== "false" ? "left-[18px]" : "left-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
                 <Input
                   value={settings.support_whatsapp ?? ""}
                   onChange={(e) => setSettings((s) => ({ ...s, support_whatsapp: e.target.value }))}
@@ -1591,7 +1642,33 @@ export default function AdminSettingsPage() {
                 </p>
               </div>
               <div className="space-y-1.5">
-                <Label>WhatsApp Channel Link</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label>WhatsApp Channel Link</Label>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.support_whatsapp_channel_enabled !== "false"}
+                    onClick={() =>
+                      setSettings((s) => ({
+                        ...s,
+                        support_whatsapp_channel_enabled:
+                          s.support_whatsapp_channel_enabled === "false" ? "true" : "false",
+                      }))
+                    }
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                      settings.support_whatsapp_channel_enabled !== "false"
+                        ? "bg-emerald-600"
+                        : "bg-slate-300 dark:bg-slate-700"
+                    }`}
+                    title="Show/hide Join WhatsApp Channel in the chat bubble"
+                  >
+                    <span
+                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                        settings.support_whatsapp_channel_enabled !== "false" ? "left-[18px]" : "left-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
                 <Input
                   value={settings.support_whatsapp_channel_url ?? ""}
                   onChange={(e) =>
@@ -1601,6 +1678,111 @@ export default function AdminSettingsPage() {
                 />
                 <p className="text-[11px] text-slate-400">
                   Used for the &ldquo;Join WhatsApp Channel&rdquo; option in the user chat bubble menu.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <Label>Telegram Channel / Chat Link</Label>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.support_telegram_enabled === "true"}
+                    onClick={() =>
+                      setSettings((s) => ({
+                        ...s,
+                        support_telegram_enabled:
+                          s.support_telegram_enabled === "true" ? "false" : "true",
+                      }))
+                    }
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                      settings.support_telegram_enabled === "true"
+                        ? "bg-sky-500"
+                        : "bg-slate-300 dark:bg-slate-700"
+                    }`}
+                    title="Show/hide Telegram in the chat bubble"
+                  >
+                    <span
+                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                        settings.support_telegram_enabled === "true" ? "left-[18px]" : "left-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+                <Input
+                  value={settings.support_telegram_url ?? ""}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, support_telegram_url: e.target.value }))
+                  }
+                  placeholder="https://t.me/yourchannel or @yourhandle"
+                />
+                <p className="text-[11px] text-slate-400">
+                  Used for the Telegram option in the user chat bubble menu when toggled on.
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 px-3.5 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Live Chat in Chat Bubble
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Show or hide the on-site Live Chat option inside the user chat bubble menu.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.support_live_chat_enabled !== "false"}
+                  onClick={() =>
+                    setSettings((s) => ({
+                      ...s,
+                      support_live_chat_enabled:
+                        s.support_live_chat_enabled === "false" ? "true" : "false",
+                    }))
+                  }
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                    settings.support_live_chat_enabled !== "false"
+                      ? "bg-indigo-600"
+                      : "bg-slate-300 dark:bg-slate-700"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                      settings.support_live_chat_enabled !== "false" ? "left-[18px]" : "left-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Payment Unavailable Popup Redirect</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: "whatsapp", label: "WhatsApp" },
+                    { id: "telegram", label: "Telegram" },
+                  ].map((opt) => {
+                    const active =
+                      (settings.payment_unavailable_redirect || "whatsapp") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setSettings((s) => ({ ...s, payment_unavailable_redirect: opt.id }))
+                        }
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                          active
+                            ? opt.id === "telegram"
+                              ? "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                              : "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        Redirect to {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Controls whether the &ldquo;Contact Admin&rdquo; button on the Paystack/Moolre Unavailable popup opens WhatsApp or Telegram.
                 </p>
               </div>
               <div className="space-y-1.5">

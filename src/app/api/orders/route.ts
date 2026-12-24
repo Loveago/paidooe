@@ -166,16 +166,27 @@ export async function POST(request: NextRequest) {
     const packages = await prisma.dataPackage.findMany({ where: { active: true } });
     const pkgMap = new Map(packages.map((p) => [`${p.network.toUpperCase()}:${p.gbAmount}`, p]));
 
+    // Cache resolved wholesale prices per unique package in parallel (eliminates N+1 DB trips)
+    const uniquePkgMap = new Map<string, (typeof packages)[number]>();
+    for (const o of deduplicatedOrders) {
+      const pkg = pkgMap.get(`${o.network.toUpperCase()}:${o.gbAmount}`);
+      if (pkg && !uniquePkgMap.has(pkg.id)) uniquePkgMap.set(pkg.id, pkg);
+    }
+    const resolvedPriceEntries = await Promise.all(
+      Array.from(uniquePkgMap.values()).map(async (pkg) => [
+        pkg.id,
+        await resolveUserWholesalePrice(user, pkg),
+      ] as const)
+    );
+    const resolvedPriceByPkgId = new Map<string, number | null>(resolvedPriceEntries);
+
     let total = 0;
     const priced: Array<(typeof deduplicatedOrders)[number] & { price: number; packageId?: string }> = [];
     for (const o of deduplicatedOrders) {
       const netUpper = o.network.toUpperCase();
       const pkg = pkgMap.get(`${netUpper}:${o.gbAmount}`);
 
-      let price: number | null = null;
-      if (pkg) {
-        price = await resolveUserWholesalePrice(user, pkg);
-      }
+      let price: number | null = pkg ? (resolvedPriceByPkgId.get(pkg.id) ?? null) : null;
       if (price == null && profileNetworkRates && Array.isArray(profileNetworkRates[netUpper])) {
         const match = profileNetworkRates[netUpper].find((t) => t.gbAmount === o.gbAmount);
         if (match && typeof match.priceGHS === "number" && match.priceGHS > 0) {
@@ -247,15 +258,18 @@ export async function POST(request: NextRequest) {
               const client = new TopUpGhClient(providerConfig.topupgh);
               const res = await client.checkBeneficiariesBulk(unverifiedPhones);
               const validNorms = new Set(res.validNumbers.map((n: string) => normalizeGhanaPhoneNumber(n)));
-              for (const phone of unverifiedPhones) {
-                if (validNorms.has(phone)) {
-                  await addAcceptedMtnNumber(
-                    phone,
-                    "TOPUPGH_API",
-                    "GH Connect verified by GH Connect"
-                  ).catch(() => {});
-                  acceptedSet.add(phone);
-                }
+              const validToSave = unverifiedPhones.filter((phone) => validNorms.has(phone));
+              if (validToSave.length > 0) {
+                for (const phone of validToSave) acceptedSet.add(phone);
+                void Promise.allSettled(
+                  validToSave.map((phone) =>
+                    addAcceptedMtnNumber(
+                      phone,
+                      "TOPUPGH_API",
+                      "GH Connect verified by GH Connect"
+                    )
+                  )
+                );
               }
               unverified = mtnOrders.filter(
                 (o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber))

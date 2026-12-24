@@ -133,7 +133,7 @@ export function AgentShell({
                 <div className="leading-tight">
                   <div className="flex items-center gap-1.5">
                     <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                      Toppify Partner
+                      Partner Portal
                     </span>
                     <span className="hidden sm:inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                       Hub
@@ -247,7 +247,7 @@ export function AgentShell({
                 </div>
                 <div className="leading-tight">
                   <p className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                    Toppify Partner
+                    Partner Portal
                   </p>
                   <p className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
                     Sub-Agent Hub
@@ -345,7 +345,7 @@ export function AgentShell({
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 text-[11px] text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-              Toppify Partner
+              Partner Portal
             </span>
             <span>·</span>
             <span>Sub-Agent Hub</span>

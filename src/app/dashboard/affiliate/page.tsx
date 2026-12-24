@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
+import { SavedMomoPicker } from "@/components/wallet/saved-momo-picker";
 
 interface SubAgent {
   id: string;
@@ -835,63 +836,21 @@ export default function AffiliateDashboardPage() {
                     </div>
                   </div>
 
-                  {/* MoMo Specific Fields */}
+                  {/* MoMo Specific Fields (Saved & OTP-Verified MoMo Accounts) */}
                   {withdrawalMethod === "MOMO" && (
-                    <div className="space-y-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 p-4 border border-slate-200 dark:border-slate-800 animate-in fade-in">
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          Mobile Money Carrier
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          {[
-                            { id: "MTN", label: "MTN MoMo", color: "border-amber-400 bg-amber-400/10 text-amber-900 dark:text-amber-200" },
-                            { id: "TELECEL", label: "Telecel Cash", color: "border-rose-400 bg-rose-400/10 text-rose-900 dark:text-rose-200" },
-                            { id: "AIRTELTIGO", label: "ATMoney", color: "border-indigo-400 bg-indigo-400/10 text-blue-900 dark:text-blue-200" },
-                          ].map((net) => (
-                            <button
-                              key={net.id}
-                              type="button"
-                              onClick={() => setMomoNetwork(net.id)}
-                              className={`py-2 px-3 text-xs font-bold rounded-xl border text-center transition-all ${
-                                momoNetwork === net.id
-                                  ? `${net.color} ring-2 ring-emerald-500/30`
-                                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                              }`}
-                            >
-                              {net.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            MoMo Phone Number
-                          </label>
-                          <Input
-                            type="tel"
-                            inputMode="tel"
-                            placeholder="0241234567"
-                            maxLength={10}
-                            value={momoNumber}
-                            onChange={(e) => setMomoNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                            className="h-11 rounded-xl font-mono text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Account Registered Name
-                          </label>
-                          <Input
-                            placeholder="e.g. Kwame Mensah"
-                            value={accountName}
-                            onChange={(e) => setAccountName(e.target.value)}
-                            className="h-11 rounded-xl text-sm"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                    <SavedMomoPicker
+                      disabled={submittingWithdrawal}
+                      onSelect={(details) => {
+                        if (details) {
+                          setMomoNetwork(details.network);
+                          setMomoNumber(details.phoneNumber);
+                          setAccountName(details.accountName);
+                        } else {
+                          setMomoNumber("");
+                          setAccountName("");
+                        }
+                      }}
+                    />
                   )}
 
                   <Button
@@ -899,7 +858,8 @@ export default function AffiliateDashboardPage() {
                     disabled={
                       submittingWithdrawal ||
                       affiliateBal < 5 ||
-                      (withdrawalMethod === "STOREFRONT_WALLET" && !overview?.hasStorefront)
+                      (withdrawalMethod === "STOREFRONT_WALLET" && !overview?.hasStorefront) ||
+                      (withdrawalMethod === "MOMO" && (!momoNumber || !accountName))
                     }
                     className="w-full h-12 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#0D9488] hover:brightness-110 text-white font-black text-sm tracking-wide shadow-lg shadow-indigo-500/20"
                   >

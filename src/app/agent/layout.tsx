@@ -4,8 +4,8 @@ import { AgentShell } from "@/components/agent/agent-shell";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 
 export const metadata: Metadata = {
-  title: "Toppify Partner | Sub-Agent Hub",
-  description: "Toppify Sub-Agent Partner Portal — manage data orders, storefronts, and affiliate commissions.",
+  title: "Partner Hub | Sub-Agent Portal",
+  description: "Sub-Agent Partner Portal — manage data orders, storefronts, and affiliate commissions.",
 };
 
 export default async function AgentLayout({

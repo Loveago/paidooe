@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent } from "lucide-react";
+import { useToast } from "@/components/toast";
 
 interface Pkg {
   id: string;
@@ -37,6 +38,7 @@ export function PricingEditor({
   disabled: boolean;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [packageList, setPackageList] = React.useState<Pkg[]>(packages);
   const [productList, setProductList] = React.useState<Prod[]>(products);
   const byId = React.useMemo(() => new Map(productList.map((p) => [p.packageId, p])), [productList]);
@@ -53,7 +55,14 @@ export function PricingEditor({
   const [sizeFilter, setSizeFilter] = React.useState<"ALL" | "MICRO" | "STANDARD" | "LARGE">("ALL");
   const [estimatorOpen, setEstimatorOpen] = React.useState(false);
   const [estimatorPercent, setEstimatorPercent] = React.useState<number>(20);
-  const [msg, setMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsgState] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const setMsg = React.useCallback(
+    (next: { kind: "ok" | "err"; text: string } | null) => {
+      setMsgState(next);
+      if (next) toast(next.text, next.kind === "ok" ? "success" : "error");
+    },
+    [toast]
+  );
   const [bulkBusy, setBulkBusy] = React.useState(false);
   const [syncing, setSyncing] = React.useState(false);
 
