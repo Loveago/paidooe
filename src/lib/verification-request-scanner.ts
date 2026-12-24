@@ -289,9 +289,40 @@ export async function scanPendingVerificationRequests(opts?: {
       .catch(() => {});
   }
 
-  // Mark scanned-but-not-yet-accepted numbers as PROCESSING so the automatic
-  // scanner won't re-scan them repeatedly (admin can still click "Scan Now").
+  // Mark scanned-but-not-yet-accepted numbers as PROCESSING and record them
+  // in BlockedMtnNumber (UNVERIFIED) so they appear in the unverified/blocked list.
   if (stillPendingList.length > 0) {
+    await prisma.blockedMtnNumber
+      .createMany({
+        data: stillPendingList.map((num) => ({
+          number: num,
+          normalizedNumber: num,
+          status: "UNVERIFIED",
+          firstSeenAt: now,
+          lastSeenAt: now,
+          orderCount: 0,
+        })),
+        skipDuplicates: true,
+      })
+      .catch((err) => {
+        console.error("Failed to insert unverified numbers into BlockedMtnNumber:", err);
+      });
+
+    await prisma.blockedMtnNumber
+      .updateMany({
+        where: {
+          normalizedNumber: { in: stillPendingList },
+          status: { in: ["SUBMITTED", "PROCESSING"] },
+        },
+        data: {
+          status: "UNVERIFIED",
+          lastSeenAt: now,
+        },
+      })
+      .catch((err) => {
+        console.error("Failed to update BlockedMtnNumber status to UNVERIFIED:", err);
+      });
+
     await prisma.mtnVerificationRequest.updateMany({
       where: {
         normalizedNumber: { in: stillPendingList },
