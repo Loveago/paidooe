@@ -101,6 +101,8 @@ export default function BuyNowPage() {
   const [submitting, setSubmitting] = useState(false);
   const [verifyingRef, setVerifyingRef] = useState(false);
   const [submissionEnabled, setSubmissionEnabled] = useState(true);
+  const [availabilityMessage, setAvailabilityMessage] = useState<string | null>(null);
+  const [pricesHidden, setPricesHidden] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<{
     activeGateway: "paystack" | "moolre";
     feePercent: number;
@@ -257,8 +259,107 @@ export default function BuyNowPage() {
     }
   };
 
+  const syncPricesSilently = async () => {
+    try {
+      const res = await fetch("/api/packages", { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace("/api/auth/force-logout");
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      const pkgs: DataPackage[] = data.packages || [];
+      setPackages(pkgs);
+      if (typeof data.userBalance === "number") {
+        setWalletBalance(data.userBalance);
+      }
+      if (data.pricesHidden === true) {
+        setPricesHidden(true);
+      } else if (data.pricesHidden === false) {
+        setPricesHidden(false);
+      }
+      const halted = data.availability?.available === false;
+      setAvailabilityMessage(
+        halted
+          ? data.availability?.message || "Order processing is temporarily paused."
+          : null
+      );
+      if (typeof data.submissionEnabled === "boolean") {
+        setSubmissionEnabled(data.submissionEnabled && !halted && data.pricesHidden !== true);
+      }
+
+      const byId = new Map(pkgs.map((p) => [p.id, p]));
+      let changedCount = 0;
+      let removedCount = 0;
+
+      setCart((prevCart) => {
+        if (prevCart.length === 0) return prevCart;
+        let touched = false;
+        const next: CartItem[] = [];
+        for (const item of prevCart) {
+          const fresh = byId.get(item.packageId);
+          if (!fresh) {
+            touched = true;
+            removedCount++;
+            continue;
+          }
+          const freshPrice = Math.round((fresh.price ?? fresh.retailPriceGHS ?? 0) * 100) / 100;
+          if (freshPrice > 0 && Math.abs(freshPrice - item.price) >= 0.01) {
+            touched = true;
+            changedCount++;
+            next.push({ ...item, price: freshPrice, name: fresh.name });
+          } else {
+            next.push(item);
+          }
+        }
+        return touched ? next : prevCart;
+      });
+
+      setModalPkg((prev) => {
+        if (!prev) return prev;
+        const fresh = byId.get(prev.id);
+        if (!fresh) {
+          setModalError("This bundle or network is currently unavailable.");
+          return null;
+        }
+        const oldP = Math.round((prev.price ?? prev.retailPriceGHS ?? 0) * 100) / 100;
+        const newP = Math.round((fresh.price ?? fresh.retailPriceGHS ?? 0) * 100) / 100;
+        if (newP > 0 && Math.abs(newP - oldP) >= 0.01) {
+          toast(`Price updated: ${fresh.name} is now ${formatGHS(newP)} (was ${formatGHS(oldP)}).`, "info");
+          return fresh;
+        }
+        return prev;
+      });
+
+      if (removedCount > 0) {
+        toast(`${removedCount} item(s) were removed from your cart because the bundle or network is currently unavailable.`, "error");
+      } else if (changedCount > 0) {
+        toast(`${changedCount} item price(s) in your cart were updated. Please review before paying.`, "info");
+      }
+    } catch {
+      // ignore transient background sync failures
+    }
+  };
+
   useEffect(() => {
     loadPackages();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncPricesSilently();
+      }
+    }, 15000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void syncPricesSilently();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
   }, []);
 
   const networkTabs = useMemo(() => {
@@ -295,6 +396,7 @@ export default function BuyNowPage() {
     setModalPkg(pkg);
     setModalError(null);
     setLastSuccess(null);
+    void syncPricesSilently();
   };
 
   const handleCloseModal = () => {
@@ -412,10 +514,20 @@ export default function BuyNowPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: cart.map((c) => ({ phoneNumber: c.phoneNumber, packageId: c.packageId })),
+          items: cart.map((c) => ({
+            phoneNumber: c.phoneNumber,
+            packageId: c.packageId,
+            expectedPrice: c.price,
+          })),
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data?.code === "PRICE_CHANGED") {
+        await syncPricesSilently();
+        toast(data?.error || "Prices have changed. Your cart has been updated — please review and try again.", "info");
+        setSubmitting(false);
+        return;
+      }
       if (!res.ok || !data?.authorizationUrl) {
         toast(data?.error || "Could not start Paystack checkout", "error");
         setSubmitting(false);
@@ -494,7 +606,12 @@ export default function BuyNowPage() {
       {!submissionEnabled && (
         <div className="flex items-center gap-3 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 px-4 py-3 text-xs font-medium text-[#DC2626] dark:text-[#EF4444]">
           <WifiOff className="h-4 w-4 shrink-0" />
-          <span>Order placement is currently paused by administrator. Please check back shortly.</span>
+          <span>
+            {pricesHidden
+              ? "Bundle pricing is temporarily paused by administrator. Please check back shortly."
+              : availabilityMessage ||
+                "Order placement is currently paused by administrator. Please check back shortly."}
+          </span>
         </div>
       )}
 

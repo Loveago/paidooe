@@ -67,14 +67,21 @@ function detectCarrier(phone: string): { network: NetworkProvider; label: string
 
 export function NetworkBuyForm({
   slug,
-  products,
+  products: initialProducts,
   network,
   storeName,
   showCarrierFilter = false,
 }: NetworkBuyFormProps) {
+  const [liveProducts, setLiveProducts] = React.useState<Product[]>(initialProducts);
+  React.useEffect(() => {
+    setLiveProducts(initialProducts);
+  }, [initialProducts]);
+
   // Modal & selected bundle state
   const [modalOpen, setModalOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<Product | null>(null);
+  const [priceNotice, setPriceNotice] = React.useState("");
+  const [unavailableReason, setUnavailableReason] = React.useState<string | null>(null);
 
   // Network filter for multi-network view
   const [activeNetwork, setActiveNetwork] = React.useState<string>(network || "MTN");
@@ -149,15 +156,92 @@ export function NetworkBuyForm({
     selected?.gbAmount
   );
 
+  const syncLiveProducts = React.useCallback(async () => {
+    try {
+      const qs = network ? `?network=${encodeURIComponent(network)}` : "";
+      const res = await fetch(`/api/store/${slug}/products${qs}`, { cache: "no-store" });
+      if (res.status === 404) {
+        setUnavailableReason("This store is currently unavailable or has been disabled.");
+        setModalOpen(false);
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      if (
+        data?.storeEnabled === false ||
+        data?.storefrontFeatureEnabled === false ||
+        data?.isActive === false ||
+        data?.availability?.available === false
+      ) {
+        setUnavailableReason(
+          data?.reason ||
+            data?.availability?.message ||
+            "This store is temporarily paused and not accepting orders right now."
+        );
+        setModalOpen(false);
+        return;
+      }
+      setUnavailableReason(null);
+      if (!Array.isArray(data?.products)) return;
+      const fresh: Product[] = data.products;
+      setLiveProducts(fresh);
+      if (fresh.length === 0) {
+        setUnavailableReason("This network is currently paused or has no available bundles.");
+        setModalOpen(false);
+        return;
+      }
+      setSelected((prev) => {
+        if (!prev) return prev;
+        const match = fresh.find((p) => p.packageId === prev.packageId);
+        if (!match) {
+          setError("This bundle or network is currently unavailable. Please choose another option.");
+          return prev;
+        }
+        if (Math.abs(match.price - prev.price) >= 0.01) {
+          setPriceNotice(
+            `Price updated from GHS ${prev.price.toFixed(2)} to GHS ${match.price.toFixed(2)}. Please review before paying.`
+          );
+          return match;
+        }
+        return prev;
+      });
+    } catch {
+      // ignore transient background sync errors
+    }
+  }, [slug, network]);
+
+  React.useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncLiveProducts();
+      }
+    }, 15000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void syncLiveProducts();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [syncLiveProducts]);
+
   const openCheckout = (product: Product) => {
     setSelected(product);
     setError("");
+    setPriceNotice("");
     setModalOpen(true);
+    void syncLiveProducts();
   };
 
   const closeCheckout = () => {
     if (busy) return;
     setModalOpen(false);
+    setPriceNotice("");
   };
 
   async function executeBuy(cleanPhone: string) {
@@ -178,10 +262,17 @@ export function NetworkBuyForm({
           packageId: selected.packageId,
           customerPhone: cleanPhone,
           customerEmail: email.trim().toLowerCase(),
+          expectedPrice: selected.price,
         }),
       });
 
       const data = await res.json();
+      if (res.status === 409 && data?.code === "PRICE_CHANGED") {
+        await syncLiveProducts();
+        setPriceNotice(data.error || "Price has changed. Prices have been updated.");
+        setBusy(false);
+        return;
+      }
       if (!res.ok) throw new Error(data.error ?? "Could not start payment");
 
       window.location.href = data.authorizationUrl;
@@ -228,7 +319,7 @@ export function NetworkBuyForm({
 
   // Filter products based on selected network & size tab
   const filteredProducts = React.useMemo(() => {
-    let list = products;
+    let list = liveProducts;
     if (activeNetwork !== "ALL") {
       list = list.filter((p) => (p.network || network) === activeNetwork);
     }
@@ -240,7 +331,7 @@ export function NetworkBuyForm({
       list = list.filter((p) => p.gbAmount >= 10);
     }
     return list.sort((a, b) => a.gbAmount - b.gbAmount || a.price - b.price);
-  }, [products, network, activeNetwork, filterTab]);
+  }, [liveProducts, network, activeNetwork, filterTab]);
 
   const targetNetwork = selected?.network || network || "MTN";
   const targetBrand = NETWORK_BRANDS[targetNetwork];
@@ -253,6 +344,21 @@ export function NetworkBuyForm({
     targetNetwork &&
     detectedCarrier.network !== targetNetwork &&
     phoneValid;
+
+  if (unavailableReason) {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-8 text-center">
+        <AlertCircle className="mx-auto h-7 w-7 text-amber-600 dark:text-amber-400" />
+        <h3 className="mt-3 text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+          Ordering Temporarily Unavailable
+        </h3>
+        <p className="mt-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">{unavailableReason}</p>
+        <p className="mt-3 text-[11px] font-mono text-[#64748B]">
+          Checking automatically in the background…
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -581,6 +687,14 @@ export function NetworkBuyForm({
                   <span className="text-[#4F46E5] dark:text-[#60A5FA] tabular-nums text-base">₵{total.toFixed(2)}</span>
                 </div>
               </div>
+
+              {/* Price Change Notice */}
+              {priceNotice && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{priceNotice}</span>
+                </div>
+              )}
 
               {/* Error Banner */}
               {error && (

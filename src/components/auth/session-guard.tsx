@@ -58,11 +58,17 @@ export function SessionGuard({ agentMode = false }: { agentMode?: boolean }) {
     window.addEventListener("pointerdown", onInteraction, { passive: true });
     window.addEventListener("keydown", onInteraction, { passive: true });
 
-    // Light initial heartbeat
+    // Light initial heartbeat + periodic check even when idle
     const timer = window.setTimeout(() => void checkSession(true), 2000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void checkSession(true);
+      }
+    }, CHECK_INTERVAL_MS);
 
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("scroll", onInteraction);

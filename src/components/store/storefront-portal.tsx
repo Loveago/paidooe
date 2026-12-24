@@ -133,9 +133,14 @@ function carrierMeta(network: string) {
 
 export function StorefrontPortal({
   storefront,
-  products,
+  products: initialProducts,
   availableNetworks,
 }: StorefrontPortalProps) {
+  const [liveProducts, setLiveProducts] = React.useState<StorefrontProductItem[]>(initialProducts);
+  React.useEffect(() => {
+    setLiveProducts(initialProducts);
+  }, [initialProducts]);
+
   // Navigation tabs: data | track | afa | reviews
   const isReviewsEnabled = storefront.reviewsEnabled ?? true;
   const isAfaEnabled = Boolean(storefront.afaEnabled);
@@ -172,6 +177,78 @@ export function StorefrontPortal({
     selected: string;
   } | null>(null);
   const [checkoutError, setCheckoutError] = React.useState("");
+  const [priceNotice, setPriceNotice] = React.useState("");
+  const [unavailableReason, setUnavailableReason] = React.useState<string | null>(null);
+
+  const syncLiveProducts = React.useCallback(async () => {
+    try {
+      const res = await fetch(`/api/store/${storefront.slug}/products`, {
+        cache: "no-store",
+      });
+      if (res.status === 404) {
+        setUnavailableReason("This store is currently unavailable or has been disabled.");
+        setSelectedProduct(null);
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      if (
+        data?.storeEnabled === false ||
+        data?.storefrontFeatureEnabled === false ||
+        data?.isActive === false ||
+        data?.availability?.available === false
+      ) {
+        setUnavailableReason(
+          data?.reason ||
+            data?.availability?.message ||
+            "This store is temporarily paused and not accepting orders right now."
+        );
+        setSelectedProduct(null);
+        return;
+      }
+      setUnavailableReason(null);
+      if (!Array.isArray(data?.products)) return;
+      const fresh: StorefrontProductItem[] = data.products;
+      setLiveProducts(fresh);
+      setSelectedProduct((prev) => {
+        if (!prev) return prev;
+        const match = fresh.find((p) => p.packageId === prev.packageId);
+        if (!match) {
+          setCheckoutError("This bundle or network is currently unavailable. Please choose another option.");
+          return prev;
+        }
+        if (Math.abs(match.price - prev.price) >= 0.01) {
+          setPriceNotice(
+            `Price updated from GHS ${prev.price.toFixed(2)} to GHS ${match.price.toFixed(2)}. Please review before paying.`
+          );
+          return match;
+        }
+        return prev;
+      });
+    } catch {
+      // ignore transient background sync errors
+    }
+  }, [storefront.slug]);
+
+  React.useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncLiveProducts();
+      }
+    }, 15000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void syncLiveProducts();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [syncLiveProducts]);
 
   React.useEffect(() => {
     try {
@@ -217,7 +294,7 @@ export function StorefrontPortal({
 
   // Filter products by selected network
   const filteredProducts = React.useMemo(() => {
-    return products
+    return liveProducts
       .filter((p) => {
         if (activeNetwork === "ALL") return true;
         if (activeNetwork === "AIRTELTIGO_ISHARE" || activeNetwork === "AIRTELTIGO") {
@@ -226,7 +303,7 @@ export function StorefrontPortal({
         return p.network === activeNetwork;
       })
       .sort((a, b) => a.gbAmount - b.gbAmount || a.price - b.price);
-  }, [products, activeNetwork]);
+  }, [liveProducts, activeNetwork]);
 
   // Customer contact details
   const rawContact = storefront.whatsapp || storefront.phone || "";
@@ -246,12 +323,15 @@ export function StorefrontPortal({
   const handleOpenBuy = (pkg: StorefrontProductItem) => {
     setSelectedProduct(pkg);
     setCheckoutError("");
+    setPriceNotice("");
+    void syncLiveProducts();
   };
 
   const handleCloseBuy = () => {
     if (checkingOut) return;
     setSelectedProduct(null);
     setCheckoutError("");
+    setPriceNotice("");
   };
 
   const executeProceedCheckout = async (cleanPhone: string) => {
@@ -268,10 +348,17 @@ export function StorefrontPortal({
           packageId: selectedProduct.packageId,
           customerPhone: cleanPhone,
           customerEmail: email.trim() || undefined,
+          expectedPrice: selectedProduct.price,
         }),
       });
 
       const data = await res.json();
+      if (res.status === 409 && data?.code === "PRICE_CHANGED") {
+        await syncLiveProducts();
+        setPriceNotice(data.error || "Price has changed. Prices have been updated.");
+        setCheckingOut(false);
+        return;
+      }
       if (!res.ok || data.error) {
         throw new Error(data.error || "Failed to initialize payment.");
       }
@@ -452,6 +539,25 @@ export function StorefrontPortal({
   };
 
   const storeTitle = storefront.name || "Online Data Store";
+
+  if (unavailableReason) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] flex items-center justify-center px-4 py-16">
+        <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+            <AlertCircle className="h-6 w-6" />
+          </div>
+          <h2 className="mt-4 text-lg font-bold">{storeTitle}</h2>
+          <p className="mt-2 text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+            {unavailableReason}
+          </p>
+          <p className="mt-4 text-[11px] font-mono text-[#64748B] dark:text-[#64748B]">
+            Checking automatically in the background…
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] font-sans pb-16">
@@ -1315,6 +1421,13 @@ export function StorefrontPortal({
                     className="w-full rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] px-3.5 py-2 text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#475569]/50 dark:placeholder:text-[#94A3B8]/50 focus:border-[#4F46E5] dark:focus:border-[#6366F1] outline-none transition-colors"
                   />
                 </div>
+
+                {priceNotice && (
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{priceNotice}</span>
+                  </div>
+                )}
 
                 {checkoutError && (
                   <div className="rounded-lg bg-[#DC2626]/10 dark:bg-[#EF4444]/10 border border-[#DC2626]/25 dark:border-[#EF4444]/25 p-2.5 text-xs text-[#DC2626] dark:text-[#EF4444] flex items-start gap-1.5">

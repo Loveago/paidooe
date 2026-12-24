@@ -12,6 +12,7 @@ import { normalizeGhanaPhoneNumber, isValidGhanaPhoneNumber } from "@/lib/phone-
 interface CartItemInput {
   phoneNumber: string;
   packageId: string;
+  expectedPrice?: number;
 }
 
 export async function POST(req: NextRequest) {
@@ -61,14 +62,31 @@ export async function POST(req: NextRequest) {
       if (!Number.isFinite(price) || price <= 0) {
         return apiError(400, `Invalid price for package ${pkg.name}.`);
       }
+      const roundedPrice = Math.round(price * 100) / 100;
+      const expectedNum =
+        typeof raw?.expectedPrice === "number" && Number.isFinite(raw.expectedPrice)
+          ? Math.round(raw.expectedPrice * 100) / 100
+          : null;
+      if (expectedNum !== null && Math.abs(expectedNum - roundedPrice) >= 0.01) {
+        return NextResponse.json(
+          {
+            error: `Price for ${pkg.name} changed from GHS ${expectedNum.toFixed(2)} to GHS ${roundedPrice.toFixed(2)}. Prices have been updated — please review your cart and try again.`,
+            code: "PRICE_CHANGED",
+            packageId: pkg.id,
+            oldPrice: expectedNum,
+            newPrice: roundedPrice,
+          },
+          { status: 409 }
+        );
+      }
 
-      totalGhs += price;
+      totalGhs += roundedPrice;
       validatedItems.push({
         phoneNumber: phone,
         packageId: pkg.id,
         network: pkg.network,
         gbAmount: pkg.gbAmount,
-        amount: Math.round(price * 100) / 100,
+        amount: roundedPrice,
         name: pkg.name,
       });
     }

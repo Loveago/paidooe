@@ -28,7 +28,12 @@ export async function POST(
 ) {
   try {
     const { slug } = await params;
-    const input = storefrontCheckoutSchema.parse(await request.json());
+    const rawBody = await request.json();
+    const input = storefrontCheckoutSchema.parse(rawBody);
+    const expectedPriceNum =
+      rawBody && typeof rawBody.expectedPrice === "number" && Number.isFinite(rawBody.expectedPrice)
+        ? rawBody.expectedPrice
+        : null;
 
     const availability = await getOrderAvailabilityStatus();
     if (!availability.available) {
@@ -104,6 +109,19 @@ export async function POST(
         where: { id: product.id },
         data: { sellingPrice: productCost },
       });
+    }
+    if (expectedPriceNum !== null && Math.abs(toPesewas(expectedPriceNum) - sellingPrice) >= 1) {
+      const oldPrice = Math.round(expectedPriceNum * 100) / 100;
+      const newPrice = fromPesewas(sellingPrice);
+      return NextResponse.json(
+        {
+          error: `Price changed from GHS ${oldPrice.toFixed(2)} to GHS ${newPrice.toFixed(2)}. Prices have been updated — please review and try again.`,
+          code: "PRICE_CHANGED",
+          oldPrice,
+          newPrice,
+        },
+        { status: 409 }
+      );
     }
     const commission = Math.max(0, sellingPrice - productCost);
 
