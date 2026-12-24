@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { handleRouteError } from "@/lib/api-helpers";
+import { getPendingRefundCount } from "@/lib/refund-requests";
 
 /**
  * Returns real-time counts for admin navigation badges:
@@ -19,6 +20,7 @@ export async function GET() {
       pendingMtn,
       pendingStorefrontApps,
       pendingApiApps,
+      pendingRefundRequests,
     ] = await Promise.all([
       prisma.order.count({
         where: { status: "PENDING" },
@@ -38,6 +40,7 @@ export async function GET() {
       prisma.apiApplication.count({
         where: { status: "PENDING" },
       }),
+      getPendingRefundCount().catch(() => 0),
     ]);
 
     return NextResponse.json({
@@ -47,6 +50,7 @@ export async function GET() {
       pendingMtn,
       pendingStorefrontApps,
       pendingApiApps,
+      pendingRefundRequests,
     });
   } catch (err) {
     return handleRouteError(err);

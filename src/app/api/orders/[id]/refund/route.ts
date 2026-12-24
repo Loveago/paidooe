@@ -2,21 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
-import { changeOrderStatus } from "@/lib/orders";
 import { normalizeOrderStatus } from "@/lib/types";
-import { recordAudit } from "@/lib/audit";
+import {
+  cancelRefundRequestByUser,
+  createOrAutoApproveRefundRequest,
+} from "@/lib/refund-requests";
 
 /**
- * Allows a user/agent to request a self-service Cancel & Refund on their own
- * order while its status is AWAITING_VERIFICATION.
- *
- * Refund rules (handled atomically inside changeOrderStatus):
- * - Storefront order: credits the order's product cost (what the agent paid us)
- *   to the storefront owner's withdrawable Payout balance (StorefrontWallet),
- *   reverses storefront markup commission, reverses all agent/sub-agent affiliate
- *   commissions from their payout balances, and excludes admin profit.
- * - Ordinary (WEB / API) order: refunds order.amount to the user's Main Wallet,
- *   reverses any affiliate commissions, and excludes admin profit.
+ * POST /api/orders/[id]/refund
+ * Submits a refund request for an AWAITING_VERIFICATION order.
+ * - If Refund Approval Mode is "auto": approves immediately, credits refund, reverses profits, sends email.
+ * - If Refund Approval Mode is "manual": queues request for Admin approval.
  */
 export async function POST(
   _request: NextRequest,
@@ -41,7 +37,7 @@ export async function POST(
 
     if (!order) return apiError(404, "Order not found");
     if (order.userId !== user.id) {
-      return apiError(403, "You can only refund your own orders");
+      return apiError(403, "You can only request a refund for your own orders");
     }
 
     const normStatus = normalizeOrderStatus(order.status);
@@ -53,43 +49,70 @@ export async function POST(
     }
 
     const isStorefront = order.source === "STOREFRONT" || Boolean(order.storefrontOrder);
-
-    await changeOrderStatus(
-      orderId,
-      "CANCELLED",
-      isStorefront
-        ? "Order cancelled & refunded — product cost credited to storefront payout; all profits reversed."
-        : "Order cancelled & refunded to main wallet; all profits reversed.",
-      { id: user.id, label: user.email },
-      { force: true }
-    );
-
-    const refundedAmountGHS = order.storefrontOrder
+    const refundAmountGHS = order.storefrontOrder
       ? order.storefrontOrder.productCost / 100
       : order.amount;
 
-    await recordAudit({
+    const { mode, record } = await createOrAutoApproveRefundRequest({
+      orderId: order.id,
       userId: user.id,
-      actorLabel: user.email,
-      action: "order.self_refund",
-      target: `order:${orderId}`,
-      previousValue: order.status,
-      newValue: JSON.stringify({
-        status: "CANCELLED",
-        isStorefront,
-        refundedAmountGHS,
-        destination: isStorefront ? "STOREFRONT_PAYOUT" : "MAIN_WALLET",
-      }),
+      userName: user.name || user.email,
+      userEmail: user.email,
+      phoneNumber: order.phoneNumber,
+      network: order.network,
+      gbAmount: order.gbAmount,
+      orderAmount: order.amount,
+      refundAmount: refundAmountGHS,
+      isStorefront,
+      storefrontCode: order.storefrontOrder
+        ? `ST-${String(order.storefrontOrder.seq).padStart(5, "0")}`
+        : null,
     });
 
     return NextResponse.json({
       ok: true,
+      mode,
+      request: record,
       isStorefront,
-      refundedAmountGHS,
+      refundedAmountGHS: refundAmountGHS,
       destination: isStorefront ? "STOREFRONT_PAYOUT" : "MAIN_WALLET",
-      message: isStorefront
-        ? `Refunded GHS ${refundedAmountGHS.toFixed(2)} (cost price) to your Storefront Payout balance. All associated profits have been reversed.`
-        : `Refunded GHS ${refundedAmountGHS.toFixed(2)} to your Main Wallet. All associated profits have been reversed.`,
+      message:
+        mode === "auto"
+          ? isStorefront
+            ? `Refund approved! GHS ${refundAmountGHS.toFixed(2)} (cost price) added to your Storefront Payout balance.`
+            : `Refund approved! GHS ${refundAmountGHS.toFixed(2)} credited to your Main Wallet.`
+          : "Refund request submitted and awaiting admin approval. You can cancel it anytime while pending.",
+    });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+/**
+ * DELETE /api/orders/[id]/refund
+ * Lets the customer cancel their own PENDING refund request.
+ */
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireUser();
+    const { id } = await params;
+    const orderId = Number(id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return apiError(400, "Invalid order ID");
+    }
+
+    const cancelled = await cancelRefundRequestByUser(orderId, user.id);
+    if (!cancelled) {
+      return apiError(404, "No pending refund request found for this order");
+    }
+
+    return NextResponse.json({
+      ok: true,
+      request: cancelled,
+      message: "Refund request cancelled.",
     });
   } catch (err) {
     return handleRouteError(err);

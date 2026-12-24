@@ -88,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/mtn-verification", label: "MTN Verification", icon: ShieldCheck, badgeKey: "/admin/mtn-verification" },
       { href: "/admin/mtn-verification/bulk-check", label: "TopUpGH Bulk Check", icon: FileSpreadsheet },
       { href: "/admin/delivery-reports", label: "Disputes & Reports", icon: AlertTriangle, badgeKey: "/admin/delivery-reports" },
+      { href: "/admin/refund-requests", label: "Refund Requests", icon: Banknote, badgeKey: "/admin/refund-requests" },
       { href: "/admin/exports", label: "Batch Data Exports", icon: FileSpreadsheet },
     ],
   },
@@ -210,7 +211,8 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
     (badges["/admin/storefronts/withdrawals"]?.count ?? 0) +
     (badges["/admin/mtn-verification"]?.count ?? 0) +
     (badges["/admin/storefronts"]?.count ?? 0) +
-    (badges["/admin/api"]?.count ?? 0);
+    (badges["/admin/api"]?.count ?? 0) +
+    (badges["/admin/refund-requests"]?.count ?? 0);
 
   const handleSignOut = async () => {
     try {
@@ -363,6 +365,19 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
                     </div>
                     <span className="font-bold text-[#DC2626] dark:text-[#EF4444] font-mono tabular-nums">
                       {badges["/admin/delivery-reports"]?.count ?? 0}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/admin/refund-requests"
+                    onClick={() => setAlertsDropdownOpen(false)}
+                    className="flex items-center justify-between py-2.5 px-2 hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] rounded-lg text-[#0F172A] dark:text-[#F8FAFC]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Banknote className="h-4 w-4 text-rose-500" />
+                      <span>Refund Requests</span>
+                    </div>
+                    <span className="font-bold text-rose-500 font-mono tabular-nums">
+                      {badges["/admin/refund-requests"]?.count ?? 0}
                     </span>
                   </Link>
                   <Link

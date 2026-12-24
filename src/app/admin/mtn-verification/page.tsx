@@ -1641,6 +1641,24 @@ export default function AdminMtnVerificationPage() {
                 <div className="text-xs text-slate-500">
                   Total: {blockTotal}
                 </div>
+
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                  <span>Show</span>
+                  <select
+                    value={blockPageSize}
+                    onChange={(e) => {
+                      setBlockPageSize(Number(e.target.value));
+                      setBlockPage(1);
+                    }}
+                    className="h-8.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((sz) => (
+                      <option key={sz} value={sz}>
+                        {formatPageSizeLabel(sz)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
             </div>
 

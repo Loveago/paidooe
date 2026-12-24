@@ -141,6 +141,23 @@ export default function OrdersPage() {
   const [batchSearch, setBatchSearch] = React.useState("");
   const [submittingReportId, setSubmittingReportId] = React.useState<number | null>(null);
   const [refundingOrderId, setRefundingOrderId] = React.useState<number | null>(null);
+  const [pendingRefundIds, setPendingRefundIds] = React.useState<Set<number>>(new Set());
+
+  const loadPendingRefunds = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/orders/refund-requests", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.pendingOrderIds)) {
+          setPendingRefundIds(new Set(json.pendingOrderIds));
+        }
+      }
+    } catch {}
+  }, []);
+
+  React.useEffect(() => {
+    loadPendingRefunds();
+  }, [loadPendingRefunds]);
   const [viewReportId, setViewReportId] = React.useState<string | null>(null);
 
   // Auto-switch to single view when searching for a phone number (unless already in api view)
@@ -278,12 +295,37 @@ export default function OrdersPage() {
     );
   }, [detail, batchSearch]);
 
+  const cancelRefundRequest = async (order: { id: number }) => {
+    const confirmed = window.confirm(
+      `Cancel your pending refund request for order ${orderCode(order.id)}?`
+    );
+    if (!confirmed) return;
+
+    setRefundingOrderId(order.id);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/refund`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error ?? "Failed to cancel refund request", "error");
+        return;
+      }
+      toast(json.message ?? "Refund request cancelled", "success");
+      await loadPendingRefunds();
+    } catch {
+      toast("Network error while cancelling refund request", "error");
+    } finally {
+      setRefundingOrderId(null);
+    }
+  };
+
   const refundAwaitingOrder = async (order: { id: number; amount: number; source?: string }) => {
     const isStore = order.source === "STOREFRONT";
     const confirmed = window.confirm(
       isStore
-        ? `Cancel & refund order ${orderCode(order.id)}?\n\nThe cost price will be added to your Storefront Payout balance, and all profit/commissions from this order will be reversed.`
-        : `Cancel & refund order ${orderCode(order.id)} (${formatGHS(order.amount)})?\n\nThis amount will be refunded to your Main Wallet.`
+        ? `Request a refund for order ${orderCode(order.id)}?\n\nOnce approved, the cost price will be added to your Storefront Payout balance and all profit/commissions from this order will be reversed.`
+        : `Request a refund for order ${orderCode(order.id)} (${formatGHS(order.amount)})?\n\nOnce approved, this amount will be refunded to your Main Wallet.`
     );
     if (!confirmed) return;
 
@@ -294,16 +336,16 @@ export default function OrdersPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast(json.error ?? "Refund failed", "error");
+        toast(json.error ?? "Refund request failed", "error");
         return;
       }
-      toast(json.message ?? "Order refunded successfully", "success");
-      await load();
+      toast(json.message ?? "Refund request submitted", "success");
+      await Promise.all([load(), loadPendingRefunds()]);
       if (detail) {
         await openDetail(detail.batch.id);
       }
     } catch {
-      toast("Network error while refunding order", "error");
+      toast("Network error while submitting refund request", "error");
     } finally {
       setRefundingOrderId(null);
     }
@@ -312,6 +354,25 @@ export default function OrdersPage() {
   const renderReportButton = (o: DetailOrder | UserOrderRow) => {
     if (o.status === "AWAITING_VERIFICATION") {
       const isRefunding = refundingOrderId === o.id;
+      const isPending = pendingRefundIds.has(o.id);
+      if (isPending) {
+        return (
+          <div className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+              <Clock className="h-3 w-3" /> Refund Pending
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={isRefunding}
+              className="h-7 px-2 text-[11px] font-bold border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+              onClick={() => cancelRefundRequest(o)}
+            >
+              {isRefunding ? "Cancelling…" : "Cancel"}
+            </Button>
+          </div>
+        );
+      }
       return (
         <Button
           size="sm"
@@ -320,7 +381,7 @@ export default function OrdersPage() {
           className="h-7 px-2.5 text-[11px] font-bold border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
           onClick={() => refundAwaitingOrder(o)}
         >
-          {isRefunding ? "Refunding…" : "Refund"}
+          {isRefunding ? "Submitting…" : "Refund"}
         </Button>
       );
     }

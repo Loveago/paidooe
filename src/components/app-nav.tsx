@@ -110,6 +110,7 @@ export const adminNav: NavItem[] = [
   { href: "/admin/mtn-verification", label: "MTN Verification", icon: ShieldCheck },
   { href: "/admin/exports", label: "Exports", icon: FileSpreadsheet },
   { href: "/admin/delivery-reports", label: "Not Received", icon: FileWarning, badge: true },
+  { href: "/admin/refund-requests", label: "Refund Requests", icon: Banknote, badge: true },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/affiliates", label: "Affiliate Network", icon: Share2 },
   { href: "/admin/wallets", label: "User Wallets", icon: Wallet },
@@ -293,6 +294,11 @@ export function useNavBadges(admin?: boolean): Record<string, NavBadgeData> {
               count: typeof data.pendingMtn === "number" ? data.pendingMtn : 0,
               label: "pending verification",
               variant: "warning",
+            },
+            "/admin/refund-requests": {
+              count: typeof data.pendingRefundRequests === "number" ? data.pendingRefundRequests : 0,
+              label: "pending refund requests",
+              variant: "danger",
             },
           });
         }
