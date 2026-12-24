@@ -29,9 +29,45 @@ import {
   Zap,
   Activity,
   Layers,
+  Eye,
+  Loader2,
 } from "lucide-react";
 import { formatGHS, formatDateTime } from "@/lib/types";
 import { Spinner } from "@/components/shared";
+import { OrderDetailDialog } from "@/components/orders/order-detail-dialog";
+import { useToast } from "@/components/toast";
+
+function extractOrderId(tx: Transaction): number | null {
+  const ref = (tx.reference || "").trim();
+  const note = (tx.note || "").trim();
+  const combined = `${ref} ${note}`;
+
+  const directMatch =
+    combined.match(/\b(?:REF-ORDER-|ORDER-|API-)(\d+)\b/i) ||
+    note.match(/order\s*#\s*(\d+)/i);
+  if (directMatch) {
+    const id = Number(directMatch[1]);
+    if (Number.isInteger(id) && id > 0) return id;
+  }
+
+  const codeMatch = combined.match(/\b(?:CT|CF|TSK|MCD)-(\d+)\b/i);
+  if (codeMatch) {
+    const num = Number(codeMatch[1]);
+    const id = num > 10000 ? num - 10000 : num;
+    if (Number.isInteger(id) && id > 0) return id;
+  }
+
+  return null;
+}
+
+function isOrderTransaction(tx: Transaction): boolean {
+  return (
+    tx.type === "REFUND" ||
+    tx.type === "DEBIT" ||
+    extractOrderId(tx) !== null ||
+    /order|bundle|batch/i.test(tx.note || "")
+  );
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -186,12 +222,22 @@ function StatusBadge({ status }: { status: string }) {
 
 // ─── Settlement Node Card ───────────────────────────────────────────────────
 
-function SettlementNodeCard({ tx }: { tx: Transaction }) {
+function SettlementNodeCard({
+  tx,
+  onViewOrder,
+  loadingOrderId,
+}: {
+  tx: Transaction;
+  onViewOrder: (orderId: number) => void;
+  loadingOrderId: number | null;
+}) {
   const cfg = getTypeConfig(tx.type, tx.amount, tx.note, tx.reference);
   const Icon = cfg.icon;
   const isApproved = tx.status === "APPROVED";
   const displayAmount = Math.abs(tx.amount);
   const [copied, setCopied] = React.useState(false);
+  const orderId = extractOrderId(tx);
+  const showOrderLink = isOrderTransaction(tx);
 
   const copyRef = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -276,6 +322,34 @@ function SettlementNodeCard({ tx }: { tx: Transaction }) {
           </span>
         </div>
       )}
+
+      {showOrderLink && (
+        <div className="mt-2.5 flex justify-end">
+          {orderId ? (
+            <button
+              type="button"
+              onClick={() => onViewOrder(orderId)}
+              disabled={loadingOrderId === orderId}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 transition cursor-pointer disabled:opacity-60"
+            >
+              {loadingOrderId === orderId ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Eye className="h-3 w-3" />
+              )}
+              <span>View Order</span>
+            </button>
+          ) : (
+            <Link
+              href={`/dashboard/orders${tx.reference ? `?q=${encodeURIComponent(tx.reference)}` : ""}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 transition"
+            >
+              <Eye className="h-3 w-3" />
+              <span>View Order</span>
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -283,8 +357,32 @@ function SettlementNodeCard({ tx }: { tx: Transaction }) {
 // ─── Main Page Content ────────────────────────────────────────────────────────
 
 function TransactionsContent() {
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const userIdParam = searchParams?.get("userId") || null;
+
+  const [viewingOrder, setViewingOrder] = React.useState<any | null>(null);
+  const [loadingOrderId, setLoadingOrderId] = React.useState<number | null>(null);
+
+  const handleViewOrder = React.useCallback(
+    async (orderId: number) => {
+      setLoadingOrderId(orderId);
+      try {
+        const res = await fetch(`/api/orders/${orderId}`, { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok || !json.order) {
+          toast(json.error || "Could not load order details", "error");
+          return;
+        }
+        setViewingOrder(json.order);
+      } catch {
+        toast("Failed to load order details", "error");
+      } finally {
+        setLoadingOrderId(null);
+      }
+    },
+    [toast]
+  );
 
   const [transactions, setTransactions] = React.useState<Transaction[]>([]);
   const [summary, setSummary] = React.useState<Summary>({
@@ -596,7 +694,12 @@ function TransactionsContent() {
       ) : (
         <div className="space-y-3">
           {filteredTransactions.map((tx) => (
-            <SettlementNodeCard key={tx.id} tx={tx} />
+            <SettlementNodeCard
+              key={tx.id}
+              tx={tx}
+              onViewOrder={handleViewOrder}
+              loadingOrderId={loadingOrderId}
+            />
           ))}
         </div>
       )}
@@ -628,6 +731,16 @@ function TransactionsContent() {
           </button>
         </div>
       )}
+
+      <OrderDetailDialog
+        order={viewingOrder}
+        open={Boolean(viewingOrder)}
+        onClose={() => setViewingOrder(null)}
+        onOrderChanged={() => {
+          setViewingOrder(null);
+          fetchData(filter, page);
+        }}
+      />
     </div>
   );
 }

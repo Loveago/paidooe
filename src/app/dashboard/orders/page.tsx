@@ -142,6 +142,8 @@ export default function OrdersPage() {
   const [submittingReportId, setSubmittingReportId] = React.useState<number | null>(null);
   const [refundingOrderId, setRefundingOrderId] = React.useState<number | null>(null);
   const [pendingRefundIds, setPendingRefundIds] = React.useState<Set<number>>(new Set());
+  const [selectedRefundIds, setSelectedRefundIds] = React.useState<Set<number>>(new Set());
+  const [bulkRefunding, setBulkRefunding] = React.useState(false);
 
   const loadPendingRefunds = React.useCallback(async () => {
     try {
@@ -294,6 +296,65 @@ export default function OrdersPage() {
         String(o.id).includes(s)
     );
   }, [detail, batchSearch]);
+
+  const eligibleAwaitingOrders = React.useMemo(
+    () =>
+      singleOrders.filter(
+        (o) => o.status === "AWAITING_VERIFICATION" && !pendingRefundIds.has(o.id)
+      ),
+    [singleOrders, pendingRefundIds]
+  );
+
+  const allAwaitingSelected =
+    eligibleAwaitingOrders.length > 0 &&
+    eligibleAwaitingOrders.every((o) => selectedRefundIds.has(o.id));
+
+  const toggleRefundSelect = (id: number) => {
+    setSelectedRefundIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllAwaiting = () => {
+    if (allAwaitingSelected) {
+      setSelectedRefundIds(new Set());
+    } else {
+      setSelectedRefundIds(new Set(eligibleAwaitingOrders.map((o) => o.id)));
+    }
+  };
+
+  const submitBulkRefund = async () => {
+    const ids = Array.from(selectedRefundIds);
+    if (ids.length === 0) return;
+    const confirmed = window.confirm(
+      `Submit refund requests for ${ids.length} order${ids.length === 1 ? "" : "s"}?\n\nStorefront orders will credit the cost price to your Payout balance and ordinary orders will credit your Main Wallet once approved.`
+    );
+    if (!confirmed) return;
+
+    setBulkRefunding(true);
+    try {
+      const res = await fetch("/api/orders/refund-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: ids }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error ?? "Bulk refund request failed", "error");
+        return;
+      }
+      toast(json.message ?? "Bulk refund requests submitted", "success");
+      setSelectedRefundIds(new Set());
+      await Promise.all([load(), loadPendingRefunds()]);
+    } catch {
+      toast("Network error submitting bulk refund requests", "error");
+    } finally {
+      setBulkRefunding(false);
+    }
+  };
 
   const cancelRefundRequest = async (order: { id: number }) => {
     const confirmed = window.confirm(
@@ -693,11 +754,41 @@ export default function OrdersPage() {
           </div>
         ) : displayStyle === "cards" ? (
           /* ── Visual Telemetry Cards Grid ── */
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="space-y-3">
+            {eligibleAwaitingOrders.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/25 px-4 py-2.5">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allAwaitingSelected}
+                    onChange={toggleSelectAllAwaiting}
+                    className="h-4 w-4 rounded border-slate-300 accent-rose-600"
+                  />
+                  <span>
+                    Select all awaiting verification ({eligibleAwaitingOrders.length})
+                  </span>
+                </label>
+                {selectedRefundIds.size > 0 && (
+                  <Button
+                    size="sm"
+                    disabled={bulkRefunding}
+                    onClick={submitBulkRefund}
+                    className="h-8 px-3 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                  >
+                    {bulkRefunding
+                      ? "Submitting…"
+                      : `Request Bulk Refund (${selectedRefundIds.size})`}
+                  </Button>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {singleOrders.map((o) => {
               const isMtn = o.network.includes("MTN");
               const isTelecel = o.network.includes("TELECEL");
               const carrierColor = isMtn ? "#f59e0b" : isTelecel ? "#f43f5e" : "#38bdf8";
+              const isEligibleRefund =
+                o.status === "AWAITING_VERIFICATION" && !pendingRefundIds.has(o.id);
 
               return (
                 <div
@@ -707,6 +798,15 @@ export default function OrdersPage() {
                   {/* Top Row: Carrier tag + Order Code + Status */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
+                      {isEligibleRefund && (
+                        <input
+                          type="checkbox"
+                          checked={selectedRefundIds.has(o.id)}
+                          onChange={() => toggleRefundSelect(o.id)}
+                          aria-label={`Select ${orderCode(o.id)} for refund`}
+                          className="h-4 w-4 rounded border-slate-300 accent-rose-600 cursor-pointer"
+                        />
+                      )}
                       <span
                         className="h-2.5 w-2.5 rounded-full"
                         style={{ backgroundColor: carrierColor }}
@@ -781,6 +881,7 @@ export default function OrdersPage() {
                 </div>
               );
             })}
+            </div>
           </div>
         ) : (
           /* ── Compact Table ── */

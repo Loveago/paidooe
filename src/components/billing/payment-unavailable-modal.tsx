@@ -23,12 +23,16 @@ export function PaymentUnavailableModal({
   const [waNumber, setWaNumber] = React.useState("");
   const [telegramRaw, setTelegramRaw] = React.useState("");
   const [redirectChannel, setRedirectChannel] = React.useState<"whatsapp" | "telegram">("whatsapp");
+  const [isSubAgent, setIsSubAgent] = React.useState(false);
+  const [uplineContactUrl, setUplineContactUrl] = React.useState("");
 
   React.useEffect(() => {
     if (!open) return;
-    fetch("/api/chat/support-links")
+    fetch("/api/chat/support-links", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
+        setIsSubAgent(Boolean(d?.isSubAgent));
+        setUplineContactUrl(String(d?.uplineContactUrl || "").trim());
         setWaNumber(String(d?.whatsappNumber || "").trim());
         setTelegramRaw(String(d?.telegramUrl || "").trim());
         setRedirectChannel(d?.unavailableRedirectChannel === "telegram" ? "telegram" : "whatsapp");
@@ -65,9 +69,19 @@ export function PaymentUnavailableModal({
         ? telegramRaw
         : `https://${telegramRaw}`
     : "";
-  const useTelegram = redirectChannel === "telegram";
-  const ctaHref = useTelegram ? telegramHref : waHref;
-  const ctaLabel = useTelegram ? "Contact Admin on Telegram" : "Contact Admin on WhatsApp";
+  const useTelegram = !isSubAgent && redirectChannel === "telegram";
+  const ctaHref = isSubAgent
+    ? uplineContactUrl
+    : useTelegram
+      ? telegramHref
+      : waHref;
+  const ctaLabel = isSubAgent
+    ? uplineContactUrl
+      ? "Contact Your Agent on WhatsApp"
+      : "Contact your agent"
+    : useTelegram
+      ? "Contact Admin on Telegram"
+      : "Contact Admin on WhatsApp";
   const ctaClass = useTelegram
     ? "bg-[#0284C7] hover:bg-[#0369A1]"
     : "bg-[#16A34A] hover:bg-[#15803D]";
@@ -114,8 +128,10 @@ export function PaymentUnavailableModal({
           </h3>
 
           <p className="mt-2 text-sm leading-relaxed text-[#1E40AF]/85 dark:text-blue-200/80">
-            {message ||
-              `${gatewayName} payment is currently disabled. Please contact the administrator for wallet top-up assistance.`}
+            {isSubAgent
+              ? `${gatewayName} payment is currently disabled. Please contact your agent for assistance.`
+              : message ||
+                `${gatewayName} payment is currently disabled. Please contact the administrator for wallet top-up assistance.`}
           </p>
 
           {ctaHref ? (
@@ -133,18 +149,10 @@ export function PaymentUnavailableModal({
               <span>{ctaLabel}</span>
             </a>
           ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition cursor-pointer ${ctaClass}`}
-            >
-              {useTelegram ? (
-                <Send className="h-5 w-5 shrink-0" />
-              ) : (
-                <MessageCircle className="h-5 w-5 shrink-0" />
-              )}
+            <div className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3.5 text-sm font-semibold text-[#1E3A8A] dark:border-blue-500/30 dark:bg-slate-900 dark:text-blue-200">
+              <MessageCircle className="h-4 w-4 shrink-0" />
               <span>{ctaLabel}</span>
-            </button>
+            </div>
           )}
         </div>
       </div>
