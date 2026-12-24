@@ -174,6 +174,20 @@ export function canTransition(from: string, to: string): { allowed: boolean; ove
 
 export const TERMINAL_ORDER_STATUSES: OrderStatus[] = ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"];
 
+/**
+ * Only orders in these statuses allow a customer to place another order for the
+ * same recipient number. Any other status blocks with "An order already exists".
+ */
+export const REORDER_ALLOWED_ORDER_STATUSES: OrderStatus[] = [
+  "SUCCESS",   // Delivered
+  "CANCELLED", // Cancel and Refund
+  "REFUNDED",  // Refunded and Re-imbursed
+];
+
+export function isBlockingOrderStatus(status: string): boolean {
+  return !REORDER_ALLOWED_ORDER_STATUSES.includes(normalizeOrderStatus(status));
+}
+
 export interface DataPackage {
   id: string;
   network: NetworkProvider;

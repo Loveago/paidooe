@@ -12,7 +12,7 @@ import {
 import { nextBatchCode } from "@/lib/batches";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
-import { normalizeOrderStatus, sanitizeCustomerRefundNote } from "@/lib/types";
+import { isBlockingOrderStatus, normalizeOrderStatus, sanitizeCustomerRefundNote } from "@/lib/types";
 import { parseOrderCode } from "@/lib/utils";
 import { parsePageSize } from "@/lib/pagination";
 
@@ -92,10 +92,10 @@ export async function POST(request: NextRequest) {
       distinct: ["phoneNumber"],
     });
     for (const latestOrder of latestOrdersForPhones) {
-      if (latestOrder.status === "PENDING" || latestOrder.status === "PROCESSING") {
+      if (isBlockingOrderStatus(latestOrder.status)) {
         return apiError(
           400,
-          `Cannot place order for ${latestOrder.phoneNumber}: this number currently has an active order in ${latestOrder.status.toLowerCase()} status.`
+          `An order already exists for ${latestOrder.phoneNumber}.`
         );
       }
     }

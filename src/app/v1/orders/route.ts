@@ -455,10 +455,10 @@ export async function POST(request: NextRequest) {
       orderBy: { createdAt: "desc" },
       select: { id: true, status: true },
     });
-    if (latestOrder && (latestOrder.status === "PENDING" || latestOrder.status === "PROCESSING")) {
+    if (latestOrder && !["SUCCESS", "DELIVERED", "COMPLETED", "PROCESSED", "CANCELLED", "CANCELED", "CANCEL_AND_REFUND", "REFUNDED", "REFUND", "REFUNDED_AND_RE_IMBURSED", "REFUNDED_AND_REIMBURSED"].includes((latestOrder.status || "").toUpperCase().trim().replace(/[\s-]+/g, "_"))) {
       throw new ApiError(
         "ORDER_IN_PROGRESS",
-        `Cannot place order for ${recipient}: this number currently has an active order in ${latestOrder.status.toLowerCase()} status.`,
+        `An order already exists for ${recipient}.`,
         400
       );
     }

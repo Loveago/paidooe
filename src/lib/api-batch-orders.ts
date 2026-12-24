@@ -150,11 +150,25 @@ export async function validateAndFilterBatchEntries(
       continue;
     }
 
-    // 7. Active in-flight check
+    // 7. Active / non-terminal existing order check
     const inFlight = await prisma.order.findFirst({
       where: {
         phoneNumber: normalizedPhone,
-        status: { in: ["PENDING", "PROCESSING"] },
+        status: {
+          notIn: [
+            "SUCCESS",
+            "DELIVERED",
+            "COMPLETED",
+            "PROCESSED",
+            "CANCELLED",
+            "CANCELED",
+            "CANCEL_AND_REFUND",
+            "REFUNDED",
+            "REFUND",
+            "REFUNDED_AND_RE_IMBURSED",
+            "REFUNDED_AND_REIMBURSED",
+          ],
+        },
       },
       select: { id: true, status: true },
     });
@@ -163,7 +177,7 @@ export async function validateAndFilterBatchEntries(
       filteredOutEntries.push({
         number: rawNumber,
         allocationGB: alloc,
-        reason: `Recipient currently has an active order in ${inFlight.status.toLowerCase()} status`,
+        reason: `An order already exists for ${rawNumber}.`,
         type: "in_flight",
       });
       continue;
