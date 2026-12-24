@@ -15,6 +15,7 @@ const DEFAULT_NETWORKS = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"];
 export default function AdminPackagesPage() {
   const { toast } = useToast();
   const [packages, setPackages] = React.useState<AdminPackage[]>([]);
+  const [costPrices, setCostPrices] = React.useState<Record<string, number>>({});
   const [network, setNetwork] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -23,13 +24,16 @@ export default function AdminPackagesPage() {
 
   const load = React.useCallback(async () => {
     setLoading(true);
-    const [pkgRes, setRes] = await Promise.all([
+    const [pkgRes, setRes, priceRes] = await Promise.all([
       fetch("/api/admin/packages"),
       fetch("/api/admin/settings"),
+      fetch("/api/admin/provider-pricing", { cache: "no-store" }),
     ]);
     const pkgJson = await pkgRes.json();
     const setJson = await setRes.json();
+    const priceJson = priceRes.ok ? await priceRes.json() : {};
     setPackages(pkgJson.packages ?? []);
+    setCostPrices(priceJson.packageCosts ?? {});
     if (setJson.settings?.custom_package_categories) {
       try {
         const parsed = JSON.parse(setJson.settings.custom_package_categories);
@@ -125,6 +129,7 @@ export default function AdminPackagesPage() {
 
       <PackageTable
         packages={filtered}
+        costPrices={costPrices}
         loading={loading}
         onEdit={(p) => {
           setEditing(p);
@@ -138,6 +143,7 @@ export default function AdminPackagesPage() {
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         pkg={editing}
+        costPriceGHS={editing ? costPrices[editing.id] ?? null : null}
         onSaved={load}
         categories={allCategories}
       />

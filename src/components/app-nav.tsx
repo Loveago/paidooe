@@ -36,6 +36,7 @@ import {
   X,
   Menu,
   ShoppingBag,
+  TrendingUp,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
@@ -120,6 +121,7 @@ export const adminNav: NavItem[] = [
   { href: "/admin/pricing", label: "Pricing", icon: Receipt },
   { href: "/admin/billing", label: "Billing", icon: Receipt },
   { href: "/admin/reports", label: "Reports", icon: FileBarChart },
+  { href: "/admin/profits", label: "Profits", icon: TrendingUp },
   { href: "/admin/api", label: "API", icon: BookOpen },
   { href: "/admin/settings", label: "Settings", icon: Settings },
   { href: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText },
@@ -161,7 +163,7 @@ export function groupUserNav(items: NavItem[]): NavSection[] {
 }
 
 export function groupAdminNav(items: NavItem[]): NavSection[] {
-  const overviewHrefs = ["/admin", "/admin/reports"];
+  const overviewHrefs = ["/admin", "/admin/reports", "/admin/profits"];
   const ordersHrefs = ["/admin/orders", "/admin/order-api-logs", "/admin/delivery-reports", "/admin/exports"];
   const usersHrefs = ["/admin/users", "/admin/affiliates", "/admin/wallets", "/admin/chat", "/admin/users/signup-codes", "/admin/storefronts", "/admin/storefronts/withdrawals"];
   const systemHrefs = ["/admin/packages", "/admin/pricing", "/admin/billing", "/admin/mtn-verification", "/admin/api", "/admin/settings", "/admin/audit-logs"];

@@ -25,12 +25,14 @@ export function PackageFormDialog({
   open,
   onClose,
   pkg,
+  costPriceGHS = null,
   onSaved,
   categories = DEFAULT_NETWORKS,
 }: {
   open: boolean;
   onClose: () => void;
   pkg: AdminPackage | null;
+  costPriceGHS?: number | null;
   onSaved: () => void;
   categories?: string[];
 }) {
@@ -43,6 +45,7 @@ export function PackageFormDialog({
   const [description, setDescription] = React.useState("");
   const [productId, setProductId] = React.useState("");
   const [price, setPrice] = React.useState("");
+  const [costPrice, setCostPrice] = React.useState("");
   const [active, setActive] = React.useState(true);
   const [sortOrder, setSortOrder] = React.useState("0");
   const [saving, setSaving] = React.useState(false);
@@ -70,10 +73,11 @@ export function PackageFormDialog({
       setDescription(pkg?.description ?? "");
       setProductId(pkg?.providerProductId ?? "");
       setPrice(pkg?.retailPriceGHS != null ? String(pkg.retailPriceGHS) : "");
+      setCostPrice(costPriceGHS != null ? String(costPriceGHS) : "");
       setActive(pkg?.active ?? true);
       setSortOrder(String(pkg?.sortOrder ?? 0));
     }
-  }, [open, pkg, availableCategories]);
+  }, [open, pkg, costPriceGHS, availableCategories]);
 
   const save = async () => {
     const resolvedNetwork = isCustomNetwork ? customNetwork.trim().toUpperCase() : network;
@@ -99,6 +103,23 @@ export function PackageFormDialog({
       });
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Save failed", "error");
+      const savedPkgId = pkg?.id ?? json?.package?.id;
+      if (savedPkgId) {
+        const parsedCost =
+          costPrice.trim() === "" ? null : Number(costPrice.trim());
+        await fetch("/api/admin/provider-pricing", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            packageCosts: {
+              [savedPkgId]:
+                parsedCost !== null && Number.isFinite(parsedCost) && parsedCost >= 0
+                  ? parsedCost
+                  : null,
+            },
+          }),
+        }).catch(() => {});
+      }
       toast(pkg ? "Package updated" : "Package created", "success");
       onSaved();
       onClose();
@@ -149,16 +170,30 @@ export function PackageFormDialog({
           <Label>Name</Label>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="MTN 1GB" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <Label>Retail price (GHS)</Label>
             <Input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Cost price (GHS)</Label>
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={costPrice}
+              onChange={(e) => setCostPrice(e.target.value)}
+              placeholder="Manual"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Sort order</Label>
             <Input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
           </div>
         </div>
+        <p className="text-[11px] text-slate-400">
+          Cost price is used as the fallback on the Profit page when fulfilling manually or if no API price list is active.
+        </p>
         <div className="space-y-1.5">
           <Label>Provider product ID</Label>
           <Input value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="e.g. MTN-1GB-DATA" />

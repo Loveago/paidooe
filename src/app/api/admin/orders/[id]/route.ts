@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
+import { loadProviderPricingStore, resolveOrderCostPrice } from "@/lib/provider-pricing";
 
 /**
  * Full details for a single order (admin popup on /admin/orders).
@@ -131,12 +132,30 @@ export async function GET(
           ? order.storefrontOrder.productCost / 100
           : order.amount;
 
+    const pricingStore = await loadProviderPricingStore();
+    const resolvedCost = resolveOrderCostPrice(
+      {
+        provider: order.provider,
+        network: order.network,
+        gbAmount: order.gbAmount,
+        packageId: order.packageId,
+      },
+      pricingStore
+    );
+
+    const adminCost = resolvedCost.costPrice;
+    const adminProfit =
+      adminCost !== null ? Math.round((adminSellingPrice - adminCost) * 100) / 100 : null;
+
     profitAnalysis.push({
-      label: "Admin",
-      profit: null,
+      label: "Admin profit",
+      profit: adminProfit,
       sp: adminSellingPrice,
-      cp: null,
-      detail: "Platform wholesale price (CP not configured per package)",
+      cp: adminCost,
+      detail:
+        adminCost !== null
+          ? `Cost source: ${resolvedCost.sourceLabel}`
+          : "Cost price not set yet (sync API prices or set on Packages / Settings)",
     });
 
     comms.forEach((c, idx) => {

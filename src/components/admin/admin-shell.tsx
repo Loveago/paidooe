@@ -36,6 +36,7 @@ import {
   Sun,
   Moon,
   Share2,
+  TrendingUp,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useToast } from "@/components/toast";
@@ -75,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin", label: "Overview", icon: LayoutDashboard },
       { href: "/admin/notifications", label: "Broadcast Desk", icon: Bell },
       { href: "/admin/reports", label: "Analytics & Reports", icon: FileBarChart },
+      { href: "/admin/profits", label: "Profit Analytics", icon: TrendingUp },
       { href: "/admin/audit-logs", label: "Audit Trails", icon: ScrollText },
     ],
   },

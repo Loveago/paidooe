@@ -8,12 +8,14 @@ import type { AdminPackage } from "@/components/admin/package-form-dialog";
 
 export function PackageTable({
   packages,
+  costPrices = {},
   loading,
   onEdit,
   onDelete,
   onToggle,
 }: {
   packages: AdminPackage[];
+  costPrices?: Record<string, number>;
   loading: boolean;
   onEdit: (p: AdminPackage) => void;
   onDelete: (p: AdminPackage) => void;
@@ -73,6 +75,12 @@ export function PackageTable({
                     {p.retailPriceGHS != null ? formatGHS(p.retailPriceGHS) : "—"}
                   </span>
                 </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500">Manual Cost Price:</span>
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    {typeof costPrices[p.id] === "number" ? formatGHS(costPrices[p.id]) : "—"}
+                  </span>
+                </div>
 
                 {p.providerProductId && (
                   <div className="flex items-center justify-between text-xs text-slate-400">
@@ -124,6 +132,7 @@ export function PackageTable({
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Network</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Size</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Retail price</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Cost price</th>
                   <th className="hidden px-4 py-3 font-semibold md:table-cell whitespace-nowrap">Provider ID</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
                   <th className="sticky right-0 z-20 bg-white dark:bg-slate-900 px-4 py-3 text-right font-semibold whitespace-nowrap shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.4)]">
@@ -139,6 +148,9 @@ export function PackageTable({
                     <td className="px-4 py-3 font-bold whitespace-nowrap">{p.gbAmount}GB</td>
                     <td className="px-4 py-3 font-semibold whitespace-nowrap">
                       {p.retailPriceGHS != null ? formatGHS(p.retailPriceGHS) : "—"}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {typeof costPrices[p.id] === "number" ? formatGHS(costPrices[p.id]) : "—"}
                     </td>
                     <td className="hidden px-4 py-3 text-slate-500 md:table-cell whitespace-nowrap font-mono text-xs">
                       {p.providerProductId ?? "—"}

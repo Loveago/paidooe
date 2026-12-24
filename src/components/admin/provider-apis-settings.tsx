@@ -23,6 +23,7 @@ import {
   Package,
 } from "lucide-react";
 import Link from "next/link";
+import { ManualProviderPricingDropdown } from "@/components/admin/manual-provider-pricing-dropdown";
 
 interface Props {
   settings: Record<string, string>;
@@ -1213,6 +1214,12 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
           <Coins className="h-3.5 w-3.5 mr-1.5 text-sky-500" />
           Test GHConnect Balance
         </Button>
+
+        <ManualProviderPricingDropdown
+          provider="GHCONNECT"
+          title="GHConnect"
+          accentClass="text-sky-600 dark:text-sky-400"
+        />
       </div>
 
       {/* BigWin Data (bigwindatagh.com) Card */}
@@ -1387,6 +1394,12 @@ export function ProviderApisSettings({ settings, setSettings, onSave, saving }: 
           <Package className="h-3.5 w-3.5 mr-1.5 text-rose-500" />
           Test BigWin Portal Packages
         </Button>
+
+        <ManualProviderPricingDropdown
+          provider="BIGWIN_TELECEL"
+          title="BigWin Portal"
+          accentClass="text-rose-600 dark:text-rose-400"
+        />
       </div>
     </div>
   );
