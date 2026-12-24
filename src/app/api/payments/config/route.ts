@@ -13,9 +13,22 @@ export async function GET() {
     activeGateway: cfg.activeGateway,
     feePercent: cfg.feePercent,
     paystackEnabled: cfg.paystackEnabled,
-    topupEnabled: cfg.activeGateway === "moolre" ? cfg.moolreConfigured : cfg.paystackEnabled && cfg.topupEnabled,
-    ordersEnabled: cfg.activeGateway === "moolre" ? cfg.moolreConfigured : cfg.paystackEnabled && cfg.ordersEnabled,
-    afaEnabled: cfg.activeGateway === "moolre" ? cfg.moolreConfigured : cfg.paystackEnabled && cfg.afaEnabled,
-    storefrontEnabled: cfg.activeGateway === "moolre" ? cfg.moolreConfigured : cfg.paystackEnabled && cfg.storefrontEnabled,
+    moolreEnabled: cfg.moolreEnabled,
+    topupEnabled:
+      cfg.activeGateway === "moolre"
+        ? cfg.moolreConfigured && cfg.moolreEnabled && cfg.moolreTopupEnabled
+        : cfg.paystackEnabled && cfg.topupEnabled,
+    ordersEnabled:
+      cfg.activeGateway === "moolre"
+        ? cfg.moolreConfigured && cfg.moolreEnabled && cfg.moolreOrdersEnabled
+        : cfg.paystackEnabled && cfg.ordersEnabled,
+    afaEnabled:
+      cfg.activeGateway === "moolre"
+        ? cfg.moolreConfigured && cfg.moolreEnabled && cfg.moolreAfaEnabled
+        : cfg.paystackEnabled && cfg.afaEnabled,
+    storefrontEnabled:
+      cfg.activeGateway === "moolre"
+        ? cfg.moolreConfigured && cfg.moolreEnabled && cfg.moolreStorefrontEnabled
+        : cfg.paystackEnabled && cfg.storefrontEnabled,
   });
 }

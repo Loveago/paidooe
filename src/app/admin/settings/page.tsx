@@ -2173,6 +2173,115 @@ export default function AdminSettingsPage() {
                 />
               </div>
 
+              {/* Moolre Controls & Feature Toggles */}
+              <div className="space-y-3 divide-y divide-slate-100 dark:divide-slate-800 pt-3 border-t border-slate-100 dark:border-slate-800">
+                {[
+                  {
+                    key: "moolre_enabled",
+                    title: "Moolre Master Switch",
+                    desc: "Disable this to completely turn off Moolre across the entire website.",
+                    checked: settings.moolre_enabled !== "false",
+                  },
+                  {
+                    key: "moolre_orders_enabled",
+                    title: "Moolre for Orders (Buy Now / Cart)",
+                    desc: "Allow or block Buy Now cart orders from going through Moolre.",
+                    checked: settings.moolre_orders_enabled !== "false",
+                  },
+                  {
+                    key: "moolre_afa_enabled",
+                    title: "Moolre for AFA Registration",
+                    desc: "Allow or block AFA registrations from being paid through Moolre.",
+                    checked: settings.moolre_afa_enabled !== "false",
+                  },
+                  {
+                    key: "moolre_storefront_enabled",
+                    title: "Moolre for Storefront Orders",
+                    desc: "Allow or block customer storefront checkout orders through Moolre.",
+                    checked: settings.moolre_storefront_enabled !== "false",
+                  },
+                  {
+                    key: "moolre_topup_enabled",
+                    title: "Moolre Top-up Enabled",
+                    desc: "Enable or disable automatic Moolre wallet top-ups for customers.",
+                    checked: settings.moolre_topup_enabled !== "false",
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={item.key}
+                    className={`flex items-center justify-between gap-4 ${idx > 0 ? "pt-3" : ""}`}
+                  >
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-900 dark:text-white">
+                        {item.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.desc}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={() =>
+                        setSettings((s) => ({
+                          ...s,
+                          [item.key]: item.checked ? "false" : "true",
+                        }))
+                      }
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+                        item.checked ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                          item.checked ? "left-[22px]" : "left-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Dynamic Moolre Processing Fee % */}
+              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <Label>Moolre Processing Fee (%)</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={settings.moolre_fee_percent ?? "0"}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                        setSettings((s) => ({ ...s, moolre_fee_percent: val }));
+                      }
+                    }}
+                    placeholder="0"
+                    className="w-28 font-mono text-sm"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {["0", "1", "1.5", "2", "2.5", "5"].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, moolre_fee_percent: pct }))}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                          (settings.moolre_fee_percent ?? "0") === pct
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                            : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Defaults to 0% (no fee). Only applied when Moolre is the active gateway.
+                </p>
+              </div>
+
               <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <Label className="text-xs">Moolre Webhook / Callback URL</Label>
                 <div className="flex items-center gap-2">

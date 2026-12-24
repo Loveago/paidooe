@@ -928,7 +928,7 @@ export default function BuyNowPage() {
                     type="button"
                     disabled={submitting}
                     onClick={() => setCart([])}
-                    className="h-11 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C] cursor-pointer"
+                    className="h-11 px-3 rounded-lg border border-rose-300 dark:border-rose-700/70 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                   >
                     Clear
                   </button>

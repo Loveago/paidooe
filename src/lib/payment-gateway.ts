@@ -23,6 +23,12 @@ export interface PaymentGatewayConfig {
   ordersEnabled: boolean;
   afaEnabled: boolean;
   storefrontEnabled: boolean;
+  moolreEnabled: boolean;
+  moolreTopupEnabled: boolean;
+  moolreOrdersEnabled: boolean;
+  moolreAfaEnabled: boolean;
+  moolreStorefrontEnabled: boolean;
+  moolreFeePercent: number;
   moolreConfigured: boolean;
   paystackConfigured: boolean;
 }
@@ -41,6 +47,12 @@ export async function getPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
     ordersEnabledRaw,
     afaEnabledRaw,
     storefrontEnabledRaw,
+    moolreEnabledRaw,
+    moolreTopupEnabledRaw,
+    moolreOrdersEnabledRaw,
+    moolreAfaEnabledRaw,
+    moolreStorefrontEnabledRaw,
+    moolreFeePercentRaw,
     paystackConfigured,
     moolreConfigured,
   ] = await Promise.all([
@@ -51,18 +63,36 @@ export async function getPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
     getSetting("paystack_orders_enabled", "true"),
     getSetting("paystack_afa_enabled", "true"),
     getSetting("paystack_storefront_enabled", "true"),
+    getSetting("moolre_enabled", "true"),
+    getSetting("moolre_topup_enabled", "true"),
+    getSetting("moolre_orders_enabled", "true"),
+    getSetting("moolre_afa_enabled", "true"),
+    getSetting("moolre_storefront_enabled", "true"),
+    getSetting("moolre_fee_percent", "0"),
     isPaystackConfigured(),
     isMoolreConfigured(),
   ]);
 
+  const parsedMoolreFee = parseFloat(moolreFeePercentRaw || "0");
+  const moolreFeePercent =
+    Number.isFinite(parsedMoolreFee) && parsedMoolreFee >= 0 && parsedMoolreFee < 100
+      ? Math.round(parsedMoolreFee * 100) / 100
+      : 0;
+
   return {
     activeGateway,
-    feePercent: activeGateway === "moolre" ? 0 : feePercent,
+    feePercent: activeGateway === "moolre" ? moolreFeePercent : feePercent,
     paystackEnabled: paystackEnabledRaw !== "false",
     topupEnabled: topupEnabledRaw !== "false",
     ordersEnabled: ordersEnabledRaw !== "false",
     afaEnabled: afaEnabledRaw !== "false",
     storefrontEnabled: storefrontEnabledRaw !== "false",
+    moolreEnabled: moolreEnabledRaw !== "false",
+    moolreTopupEnabled: moolreTopupEnabledRaw !== "false",
+    moolreOrdersEnabled: moolreOrdersEnabledRaw !== "false",
+    moolreAfaEnabled: moolreAfaEnabledRaw !== "false",
+    moolreStorefrontEnabled: moolreStorefrontEnabledRaw !== "false",
+    moolreFeePercent,
     paystackConfigured,
     moolreConfigured,
   };
@@ -124,6 +154,41 @@ export async function checkPaymentAvailability(scope: PaymentScope): Promise<{
   }
 
   // Moolre active
+  if (!cfg.moolreEnabled) {
+    return {
+      allowed: false,
+      gateway,
+      reason: "Moolre payments are currently disabled by the administrator.",
+    };
+  }
+  if (scope === "topup" && !cfg.moolreTopupEnabled) {
+    return {
+      allowed: false,
+      gateway,
+      reason: "Moolre top-ups are currently disabled.",
+    };
+  }
+  if (scope === "orders" && !cfg.moolreOrdersEnabled) {
+    return {
+      allowed: false,
+      gateway,
+      reason: "Moolre payments for orders are currently disabled.",
+    };
+  }
+  if (scope === "afa" && !cfg.moolreAfaEnabled) {
+    return {
+      allowed: false,
+      gateway,
+      reason: "Moolre payments for AFA registration are currently disabled.",
+    };
+  }
+  if (scope === "storefront" && !cfg.moolreStorefrontEnabled) {
+    return {
+      allowed: false,
+      gateway,
+      reason: "Moolre payments for storefront orders are currently disabled.",
+    };
+  }
   if (!cfg.moolreConfigured) {
     return {
       allowed: false,
