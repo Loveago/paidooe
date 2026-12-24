@@ -179,9 +179,13 @@ export async function scanPendingVerificationRequests(opts?: {
     };
   }
 
-  // Pull oldest SUBMITTED / PROCESSING requests
+  // Automatic scan only picks up brand-new SUBMITTED requests so already-scanned
+  // PROCESSING numbers are never re-scanned repeatedly. Manual "Scan Now" (force)
+  // can still re-check both SUBMITTED and PROCESSING.
   const pendingRows = await prisma.mtnVerificationRequest.findMany({
-    where: { status: { in: ["SUBMITTED", "PROCESSING"] } },
+    where: {
+      status: force ? { in: ["SUBMITTED", "PROCESSING"] } : "SUBMITTED",
+    },
     orderBy: { createdAt: "asc" },
     take: TOPUPGH_BULK_BATCH_SIZE * 4,
     select: { id: true, normalizedNumber: true },
@@ -280,6 +284,21 @@ export async function scanPendingVerificationRequests(opts?: {
         data: { status: "ACCEPTED" },
       })
       .catch(() => {});
+  }
+
+  // Mark scanned-but-not-yet-accepted numbers as PROCESSING so the automatic
+  // scanner won't re-scan them repeatedly (admin can still click "Scan Now").
+  if (stillPendingList.length > 0) {
+    await prisma.mtnVerificationRequest.updateMany({
+      where: {
+        normalizedNumber: { in: stillPendingList },
+        status: "SUBMITTED",
+      },
+      data: {
+        status: "PROCESSING",
+        processedAt: now,
+      },
+    });
   }
 
   // Update per-number cooldown map for numbers not yet verified
