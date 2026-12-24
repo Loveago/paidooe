@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/toast";
-import { formatDateTime, formatGHS, sanitizeCustomerRefundNote } from "@/lib/types";
+import { formatDateTime, formatGHS, sanitizeCustomerRefundNote, STATUS_META } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import {
   ChevronRight,
@@ -33,7 +33,17 @@ import { NotReceivedReportDetailDialog } from "@/components/orders/not-received-
 import { OrderDateFilter, getTodayRange, getAllTimeRange, type DateFilterValue } from "@/components/orders/order-date-filter";
 
 const NETWORKS = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"] as const;
-const BATCH_STATUSES = ["PENDING", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"];
+const BATCH_STATUSES = [
+  "PENDING",
+  "PROCESSING",
+  "SUCCESS",
+  "CANCELLED",
+  "FAILED",
+  "REFUNDED",
+  "AWAITING_VERIFICATION",
+  "AWAITING_DELIVERY",
+  "MANUAL_IN_PROGRESS",
+];
 
 type ViewMode = "batches" | "single" | "api";
 
@@ -130,6 +140,7 @@ export default function OrdersPage() {
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [batchSearch, setBatchSearch] = React.useState("");
   const [submittingReportId, setSubmittingReportId] = React.useState<number | null>(null);
+  const [refundingOrderId, setRefundingOrderId] = React.useState<number | null>(null);
   const [viewReportId, setViewReportId] = React.useState<string | null>(null);
 
   // Auto-switch to single view when searching for a phone number (unless already in api view)
@@ -267,7 +278,53 @@ export default function OrdersPage() {
     );
   }, [detail, batchSearch]);
 
+  const refundAwaitingOrder = async (order: { id: number; amount: number; source?: string }) => {
+    const isStore = order.source === "STOREFRONT";
+    const confirmed = window.confirm(
+      isStore
+        ? `Cancel & refund order ${orderCode(order.id)}?\n\nThe cost price will be added to your Storefront Payout balance, and all profit/commissions from this order will be reversed.`
+        : `Cancel & refund order ${orderCode(order.id)} (${formatGHS(order.amount)})?\n\nThis amount will be refunded to your Main Wallet.`
+    );
+    if (!confirmed) return;
+
+    setRefundingOrderId(order.id);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/refund`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error ?? "Refund failed", "error");
+        return;
+      }
+      toast(json.message ?? "Order refunded successfully", "success");
+      await load();
+      if (detail) {
+        await openDetail(detail.batch.id);
+      }
+    } catch {
+      toast("Network error while refunding order", "error");
+    } finally {
+      setRefundingOrderId(null);
+    }
+  };
+
   const renderReportButton = (o: DetailOrder | UserOrderRow) => {
+    if (o.status === "AWAITING_VERIFICATION") {
+      const isRefunding = refundingOrderId === o.id;
+      return (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={isRefunding}
+          className="h-7 px-2.5 text-[11px] font-bold border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
+          onClick={() => refundAwaitingOrder(o)}
+        >
+          {isRefunding ? "Refunding…" : "Refund"}
+        </Button>
+      );
+    }
+
     const isCompleted = o.status === "SUCCESS" || o.status === "COMPLETED";
     const hasReports = (o.deliveryReports && o.deliveryReports.length > 0) || o._hasReportedLocally;
 
@@ -534,7 +591,7 @@ export default function OrdersPage() {
             <option value="">All statuses</option>
             {BATCH_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s.replaceAll("_", " ")}
+                {STATUS_META[s]?.label ?? s.replaceAll("_", " ")}
               </option>
             ))}
           </select>
@@ -651,7 +708,7 @@ export default function OrdersPage() {
                     <div className="flex items-center gap-2">
                       {renderReportButton(o)}
                       <Link
-                        href={`/dashboard/buy-now?phone=${encodeURIComponent(o.phoneNumber)}&network=${encodeURIComponent(o.network)}`}
+                        href={`/dashboard/buy-now?phone=${encodeURIComponent(o.phoneNumber)}&network=${encodeURIComponent(o.network)}&gb=${encodeURIComponent(String(o.gbAmount))}`}
                         className="inline-flex items-center gap-1 rounded-lg border border-indigo-600/25 dark:border-indigo-500/30 bg-indigo-600/10 dark:bg-indigo-500/15 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition"
                         title="Re-order to this recipient"
                       >

@@ -22,6 +22,8 @@ export async function GET(request: NextRequest) {
     } else {
       if (status && status !== "ALL") {
         where.status = status;
+      } else {
+        where.status = { not: "ACCEPTED" };
       }
       if (q) {
         where.normalizedNumber = { contains: q };

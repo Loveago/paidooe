@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { formatGHS, formatDateTime, sanitizeCustomerRefundNote } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { FileWarning } from "lucide-react";
+import { useToast } from "@/components/toast";
 import {
   ReportWindowBanner,
   type ReportWindowInfo,
@@ -54,7 +55,9 @@ export function OrderDetailDialog({
   onClose: () => void;
   onOrderChanged?: () => void;
 }) {
+  const { toast } = useToast();
   const [submitting, setSubmitting] = React.useState(false);
+  const [refunding, setRefunding] = React.useState(false);
   const [viewReportId, setViewReportId] = React.useState<string | null>(null);
   const [localReport, setLocalReport] = React.useState<LightReport | null>(null);
 
@@ -97,6 +100,34 @@ export function OrderDetailDialog({
     }
   };
 
+  const handleRefund = async () => {
+    if (!order) return;
+    const isStore = order.source === "STOREFRONT";
+    const confirmed = window.confirm(
+      isStore
+        ? `Cancel & refund order ${orderCode(order.id)}?\n\nThe cost price will be added to your Storefront Payout balance, and all profit/commissions from this order will be reversed.`
+        : `Cancel & refund order ${orderCode(order.id)} (${formatGHS(order.amount)})?\n\nThis amount will be refunded to your Main Wallet.`
+    );
+    if (!confirmed) return;
+
+    setRefunding(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/refund`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error ?? "Refund failed", "error");
+        return;
+      }
+      toast(json.message ?? "Order refunded successfully", "success");
+      onOrderChanged?.();
+      onClose();
+    } catch {
+      toast("Network error while refunding order", "error");
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   return (
     <>
       <Dialog open={open} onClose={onClose} title={order ? `Order ${orderCode(order.id)}` : "Order details"}>
@@ -121,6 +152,26 @@ export function OrderDetailDialog({
 
             {/* 24h reporting window (§6) */}
             {order.status === "SUCCESS" && <ReportWindowBanner reportWindow={order.reportWindow ?? null} />}
+
+            {/* Self-service Refund for orders awaiting verification */}
+            {order.status === "AWAITING_VERIFICATION" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/30 p-3">
+                <p className="text-xs text-rose-700 dark:text-rose-300">
+                  {order.source === "STOREFRONT"
+                    ? "Refund this order to credit the cost price to your Storefront Payout balance and reverse all profits."
+                    : "Refund this order back to your Main Wallet."}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-rose-300 text-rose-600 dark:border-rose-700 dark:text-rose-400 font-bold shrink-0 cursor-pointer"
+                  disabled={refunding}
+                  onClick={handleRefund}
+                >
+                  {refunding ? "Refunding…" : "Refund Order"}
+                </Button>
+              </div>
+            )}
 
             {/* Not Received / View Report actions (§5/§7) */}
             {(canReport || report) && (

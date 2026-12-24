@@ -688,14 +688,48 @@ export async function changeOrderStatus(
         ]);
       }
     } else if (order.source === "STOREFRONT") {
+      // Credit the order's product cost (what the agent/sub-agent paid us)
+      // to the storefront owner's withdrawable Payout balance (StorefrontWallet.balance).
+      // Their markup/commission is already reversed by syncCommissionForOrder above,
+      // affiliate commissions are reversed below by reverseAffiliateCommissions, and
+      // admin profit is automatically excluded from Profit Analytics once status != SUCCESS.
+      try {
+        const storeOrder = await prisma.storefrontOrder.findUnique({
+          where: { underlyingOrderId: orderId },
+          include: { storefront: { select: { userId: true } } },
+        });
+        if (storeOrder && storeOrder.storefront?.userId && storeOrder.productCost > 0) {
+          const { ensureWallet, applyLedgerEntry, storefrontOrderCode } = await import("./storefront");
+          const walletRow = await ensureWallet(storeOrder.storefront.userId);
+          const costRefundRef = `REF-COST-ORDER-${order.id}`;
+
+          const existingCostRefund = await prisma.storefrontWalletTransaction.findFirst({
+            where: { walletId: walletRow.id, reference: costRefundRef },
+          });
+
+          if (!existingCostRefund) {
+            await prisma.$transaction(async (tx) => {
+              await applyLedgerEntry(tx, walletRow.id, {
+                type: "ADJUSTMENT",
+                amount: storeOrder.productCost,
+                reference: costRefundRef,
+                description: `Cost price refund for ${target === "FAILED" ? "failed" : "cancelled"} order ${storefrontOrderCode(storeOrder.seq)} (${order.phoneNumber}) — added to payout`,
+              });
+            });
+          }
+        }
+      } catch (sfRefundErr) {
+        console.error(`Failed to credit storefront payout cost refund for order #${orderId}:`, sfRefundErr);
+      }
+
       const curReason = order.failureReason || reason || "";
       if (!curReason.toLowerCase().includes("refund")) {
         await prisma.order.update({
           where: { id: orderId },
           data: {
             failureReason: curReason
-              ? `${curReason} [Refund required: Storefront customer order]`
-              : "Refund required: Storefront customer order",
+              ? `${curReason} [Cost price refunded to storefront payout]`
+              : "Cost price refunded to storefront payout",
           },
         });
       }

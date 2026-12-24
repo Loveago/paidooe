@@ -1321,7 +1321,7 @@ export async function getMtnVerificationStats() {
     prisma.mtnVerificationRequest.count({ where: { status: "PROCESSING" } }),
     prisma.mtnVerificationRequest.count({ where: { status: "VERIFIED" } }),
     prisma.mtnVerificationRequest.count({ where: { status: "REJECTED" } }),
-    prisma.blockedMtnNumber.count(),
+    prisma.blockedMtnNumber.count({ where: { status: { not: "ACCEPTED" } } }),
   ]);
 
   return {

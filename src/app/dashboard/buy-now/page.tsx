@@ -207,6 +207,31 @@ export default function BuyNowPage() {
         const pkgs: DataPackage[] = data.packages || [];
         setPackages(pkgs);
         if (data.submissionEnabled === false) setSubmissionEnabled(false);
+
+        // Autofill from Re-order link (?phone=...&network=...&gb=...)
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const qPhone = params.get("phone")?.trim() || "";
+          const qNet = params.get("network")?.trim().toUpperCase() || "";
+          const qGb = Number(params.get("gb") || "");
+          if (qNet) {
+            setSelectedNetwork(qNet);
+          }
+          if (qPhone) {
+            setPhone(qPhone);
+          }
+          if (qNet && Number.isFinite(qGb) && qGb > 0) {
+            const match = pkgs.find(
+              (p) =>
+                p.network.toUpperCase() === qNet &&
+                Math.abs(Number(p.gbAmount) - qGb) < 0.01
+            );
+            if (match) {
+              setModalError(null);
+              setModalPkg(match);
+            }
+          }
+        } catch {}
       }
     } catch {
       toast("Failed to load bundle catalog", "error");

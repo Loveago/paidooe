@@ -363,12 +363,15 @@ export default function ReportsPage() {
               className="w-full rounded-xl border border-slate-200 dark:border-[#162740] bg-slate-50 dark:bg-[#070d18] px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:border-indigo-600 dark:focus:border-indigo-500 focus:outline-none [&>option]:bg-white dark:[&>option]:bg-[#070d18] [&>option]:text-slate-900 dark:[&>option]:text-white"
             >
               <option value="ALL">All Statuses</option>
-              <option value="SUCCESS">Completed (Success)</option>
-              <option value="PROCESSING">Processing</option>
               <option value="PENDING">Undelivered</option>
-              <option value="FAILED">Failed and Refunded</option>
+              <option value="PROCESSING">Processing</option>
+              <option value="SUCCESS">Delivered</option>
               <option value="CANCELLED">Cancel and Refund</option>
-              <option value="REFUNDED">Refunded</option>
+              <option value="FAILED">Failed and Refunded</option>
+              <option value="REFUNDED">Refunded and Re-imbursed</option>
+              <option value="AWAITING_VERIFICATION">Awaits Verification</option>
+              <option value="AWAITING_DELIVERY">Awaits Delivery</option>
+              <option value="MANUAL_IN_PROGRESS">Manual In-Progress</option>
             </select>
           </div>
 
