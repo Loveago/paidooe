@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getProviderRoutingConfig } from "@/lib/provider-apis/config";
+import { getProviderRoutingConfig } from "@/lib/provider-apis/router";
 import { TopUpGhClient } from "@/lib/provider-apis/topupgh";
 import { TskconnectClient } from "@/lib/provider-apis/tskconnect";
 import { BigwindataClient } from "@/lib/provider-apis/bigwindata";
