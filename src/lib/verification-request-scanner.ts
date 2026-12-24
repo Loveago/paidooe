@@ -311,6 +311,58 @@ export async function scanPendingVerificationRequests(opts?: {
   }
   await saveCooldownMap(fullCooldown, nowMs);
 
+  // Record a permanent audit trail job inside TopUpGH Bulk Number Verification
+  // so every auto-scan and manual "Scan Now" appears cleanly in job history.
+  try {
+    const job = await prisma.topUpGhBulkCheckJob.create({
+      data: {
+        name: force
+          ? "Verification Requests — Manual Scan"
+          : "Verification Requests — Auto Scan",
+        status: "COMPLETED",
+        totalNumbers: numbersToScan.length,
+        checkedCount: numbersToScan.length,
+        acceptedCount: validList.length,
+        unverifiedCount: stillPendingList.length,
+        skippedCount: 0,
+        errorCount: 0,
+        requestsPerMinute: 2,
+        skipAlreadyAccepted: false,
+        lastRunAt: now,
+        startedAt: now,
+        completedAt: now,
+        createdBy: force ? "admin:scan-now" : "auto-scanner",
+      },
+      select: { id: true },
+    });
+
+    const itemRows = [
+      ...validList.map((num) => ({
+        jobId: job.id,
+        normalizedNumber: num,
+        status: "ACCEPTED",
+        reason: "Verified via TopUpGH verification-request scan",
+        checkedAt: now,
+      })),
+      ...stillPendingList.map((num) => ({
+        jobId: job.id,
+        normalizedNumber: num,
+        status: "UNVERIFIED",
+        reason: "Not yet accepted by TopUpGH",
+        checkedAt: now,
+      })),
+    ];
+
+    if (itemRows.length > 0) {
+      await prisma.topUpGhBulkCheckItem.createMany({
+        data: itemRows,
+        skipDuplicates: true,
+      });
+    }
+  } catch (err) {
+    console.error("Failed to record verification scan trail in TopUpGhBulkCheckJob:", err);
+  }
+
   const summary: VerificationScanResult = {
     ok: true,
     scanned: numbersToScan.length,

@@ -111,8 +111,14 @@ export default function TopUpGhBulkCheckPage() {
       const list: BulkCheckJob[] = d.jobs ?? [];
       setJobs(list);
       setSelectedJobId((prev) => {
-        if (prev && list.some((j) => j.id === prev)) return prev;
-        return list.find((j) => j.status === "RUNNING")?.id ?? list[0]?.id ?? null;
+        const isActiveStatus = (s: string) => s === "RUNNING" || s === "QUEUED" || s === "PAUSED";
+        // Only auto-select active jobs for the top panel so COMPLETED (100%) jobs
+        // move straight into History and don't linger at the top.
+        if (prev) {
+          const found = list.find((j) => j.id === prev);
+          if (found && isActiveStatus(found.status)) return found.id;
+        }
+        return list.find((j) => isActiveStatus(j.status))?.id ?? null;
       });
     } catch {
       // ignore
