@@ -199,6 +199,27 @@ export async function createOrAutoApproveRefundRequest(params: {
     return { mode: "manual", record: existingPending };
   }
 
+  // Prevent double-refunding if this order was already approved or refunded previously
+  const alreadyApproved = list.find(
+    (r) => r.orderId === params.orderId && r.status === "APPROVED"
+  );
+  if (alreadyApproved) {
+    throw new Error("This order has already been refunded and cannot be refunded again.");
+  }
+  const [priorWalletRefund, priorStorefrontRefund] = await Promise.all([
+    prisma.walletTransaction.findFirst({
+      where: { reference: `REF-ORDER-${params.orderId}` },
+      select: { id: true },
+    }),
+    prisma.storefrontWalletTransaction.findFirst({
+      where: { reference: `REF-COST-ORDER-${params.orderId}` },
+      select: { id: true },
+    }),
+  ]);
+  if (priorWalletRefund || priorStorefrontRefund) {
+    throw new Error("This order has already been refunded and cannot be refunded again.");
+  }
+
   const now = new Date().toISOString();
   const record: RefundRequestRecord = {
     id: `RR-${params.orderId}-${Date.now().toString(36).toUpperCase()}`,
@@ -293,6 +314,27 @@ export async function approveRefundRequestByAdmin(
   const req = list[idx];
   if (req.status !== "PENDING") {
     return { ok: false, error: `Request is already ${req.status}` };
+  }
+
+  // Strict guard: never approve a refund if the order was already refunded once
+  const alreadyApproved = list.find(
+    (r) => r.orderId === req.orderId && r.status === "APPROVED" && r.id !== req.id
+  );
+  const [priorWalletRefund, priorStorefrontRefund] = await Promise.all([
+    prisma.walletTransaction.findFirst({
+      where: { reference: `REF-ORDER-${req.orderId}` },
+      select: { id: true },
+    }),
+    prisma.storefrontWalletTransaction.findFirst({
+      where: { reference: `REF-COST-ORDER-${req.orderId}` },
+      select: { id: true },
+    }),
+  ]);
+  if (alreadyApproved || priorWalletRefund || priorStorefrontRefund) {
+    return {
+      ok: false,
+      error: "This order has already been refunded and cannot be refunded again.",
+    };
   }
 
   await changeOrderStatus(

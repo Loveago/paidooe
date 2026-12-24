@@ -664,9 +664,9 @@ export async function changeOrderStatus(
     if (order.source !== "STOREFRONT" && order.userId) {
       const existingRefund = await prisma.walletTransaction.findFirst({
         where: {
-          userId: order.userId,
           reference: `REF-ORDER-${order.id}`,
         },
+        select: { id: true },
       });
 
       if (!existingRefund) {
@@ -704,7 +704,8 @@ export async function changeOrderStatus(
           const costRefundRef = `REF-COST-ORDER-${order.id}`;
 
           const existingCostRefund = await prisma.storefrontWalletTransaction.findFirst({
-            where: { walletId: walletRow.id, reference: costRefundRef },
+            where: { reference: costRefundRef },
+            select: { id: true },
           });
 
           if (!existingCostRefund) {
