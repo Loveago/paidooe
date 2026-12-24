@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { requireActiveStorefront, ensureWallet, fromPesewas } from "@/lib/storefront";
 import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
 import { WithdrawalForm } from "./withdrawal-form";
+import { TransferToMainCard } from "./transfer-to-main-card";
 import { WalletWithdrawalsView } from "@/components/storefront/wallet-withdrawals-view";
 import { WalletLedgerView } from "@/components/storefront/wallet-ledger-view";
 import { Wallet, History, ArrowDownToLine, DollarSign } from "lucide-react";
@@ -88,6 +89,12 @@ export default async function StorefrontWalletPage({
         <StatCard label="Total Payouts Disbursed" value={approvedSum._sum.amount ?? 0} accent="text-cyan-600 dark:text-cyan-400" />
         <StatCard label="Cumulative Profit" value={wallet.balance + wallet.pendingBalance + (approvedSum._sum.amount ?? 0)} accent="text-slate-900 dark:text-white" />
       </div>
+
+      <TransferToMainCard
+        availablePesewas={wallet.balance}
+        mainBalanceGHS={user.balance}
+        disabled={storefront.status !== "ENABLED"}
+      />
 
       <WithdrawalForm
         available={wallet.balance}
