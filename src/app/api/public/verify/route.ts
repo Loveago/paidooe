@@ -114,12 +114,41 @@ export async function POST(request: NextRequest) {
         .catch(() => {});
     }
 
+    let batchCode: string | null = null;
+    if (candidates.length > 1) {
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      for (let attempt = 0; attempt < 5; attempt++) {
+        let codePart = "";
+        for (let i = 0; i < 6; i++) {
+          codePart += alphabet[crypto.randomInt(0, alphabet.length)];
+        }
+        const candidateCode = `VRF-${codePart}`;
+        const key = `public_verify_batch:${candidateCode}`;
+        const exists = await prisma.systemSetting.findUnique({ where: { key }, select: { key: true } });
+        if (!exists) {
+          await prisma.systemSetting.create({
+            data: {
+              key,
+              value: JSON.stringify({
+                code: candidateCode,
+                numbers: candidates,
+                createdAt: new Date().toISOString(),
+              }),
+            },
+          });
+          batchCode = candidateCode;
+          break;
+        }
+      }
+    }
+
     return NextResponse.json({
       submitted: toSubmit.length,
       alreadyVerified: alreadyVerified.length,
       alreadyPending: alreadyPending.length,
       invalid: invalid.length,
       total: candidates.length,
+      batchCode,
     });
   } catch (err) {
     return handleRouteError(err);

@@ -640,30 +640,30 @@ export function StorefrontPortal({
       {/* ── 2. SEGMENTED TABS BAR (Buy Data | Track Order | Reviews) ─────────── */}
       <nav className="sticky top-0 z-30 bg-[#F8FAFC]/95 dark:bg-[#090B10]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#252B3B] px-3 sm:px-4 py-2.5">
         <div className="mx-auto max-w-xl">
-          <div className="flex items-center gap-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1 border border-[#E2E8F0] dark:border-[#252B3B]">
+          <div className="flex items-center gap-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1 border border-[#E2E8F0] dark:border-[#252B3B] overflow-x-auto scrollbar-none">
             <button
               type="button"
               onClick={() => setActiveTab("data")}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`flex-1 whitespace-nowrap py-2 px-2.5 sm:px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === "data"
                   ? "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] font-semibold shadow-xs border border-[#E2E8F0]/80 dark:border-[#252B3B]"
                   : "text-[#475569] dark:text-[#94A3B8] font-medium hover:text-[#0F172A] dark:hover:text-[#F8FAFC]"
               }`}
             >
-              <Signal className={`h-3.5 w-3.5 ${activeTab === "data" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
+              <Signal className={`h-3.5 w-3.5 shrink-0 ${activeTab === "data" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
               <span>Buy Data</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("track")}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`flex-1 whitespace-nowrap py-2 px-2.5 sm:px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === "track"
                   ? "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] font-semibold shadow-xs border border-[#E2E8F0]/80 dark:border-[#252B3B]"
                   : "text-[#475569] dark:text-[#94A3B8] font-medium hover:text-[#0F172A] dark:hover:text-[#F8FAFC]"
               }`}
             >
-              <ClipboardList className={`h-3.5 w-3.5 ${activeTab === "track" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
+              <ClipboardList className={`h-3.5 w-3.5 shrink-0 ${activeTab === "track" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
               <span>Track Order</span>
             </button>
 
@@ -671,13 +671,13 @@ export function StorefrontPortal({
               <button
                 type="button"
                 onClick={() => setActiveTab("afa")}
-                className={`flex-1 py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`flex-1 whitespace-nowrap py-2 px-2.5 sm:px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   activeTab === "afa"
                     ? "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] font-semibold shadow-xs border border-[#E2E8F0]/80 dark:border-[#252B3B]"
                     : "text-[#475569] dark:text-[#94A3B8] font-medium hover:text-[#0F172A] dark:hover:text-[#F8FAFC]"
                 }`}
               >
-                <ShieldCheck className={`h-3.5 w-3.5 ${activeTab === "afa" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
+                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${activeTab === "afa" ? "text-[#4F46E5] dark:text-[#6366F1]" : ""}`} />
                 <span>AFA</span>
               </button>
             )}
@@ -686,16 +686,26 @@ export function StorefrontPortal({
               <button
                 type="button"
                 onClick={() => setActiveTab("reviews")}
-                className={`flex-1 py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`flex-1 whitespace-nowrap py-2 px-2.5 sm:px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   activeTab === "reviews"
                     ? "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] font-semibold shadow-xs border border-[#E2E8F0]/80 dark:border-[#252B3B]"
                     : "text-[#475569] dark:text-[#94A3B8] font-medium hover:text-[#0F172A] dark:hover:text-[#F8FAFC]"
                 }`}
               >
-                <Star className="h-3.5 w-3.5 fill-[#D97706] text-[#D97706] dark:fill-[#F59E0B] dark:text-[#F59E0B]" />
+                <Star className="h-3.5 w-3.5 shrink-0 fill-[#D97706] text-[#D97706] dark:fill-[#F59E0B] dark:text-[#F59E0B]" />
                 <span>Reviews</span>
               </button>
             )}
+
+            <a
+              href="https://verify.topiphy.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 whitespace-nowrap py-2 px-2.5 sm:px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all text-amber-700 dark:text-amber-400 font-semibold hover:bg-white/70 dark:hover:bg-[#11141D]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Verify MTN</span>
+            </a>
           </div>
         </div>
       </nav>
