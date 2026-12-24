@@ -330,7 +330,9 @@ export async function syncCommissionForOrder(
   if (!storeOrder) return; // ordinary system order — nothing to do
 
   const releasing = status === "SUCCESS";
-  const reversing = ["FAILED", "REFUNDED", "CANCELLED"].includes(status);
+  // REFUNDED ("Refunded and Re-imbursed") is handled manually by admin outside the wallet/payout system —
+  // do NOT auto-refund or reverse any agent/sub-agent/storefront balance or commission.
+  const reversing = ["FAILED", "CANCELLED"].includes(status);
 
   // storefrontOrder.storefrontId -> storefront -> owner's wallet
   const storefront = await prisma.storefront.findUnique({
@@ -366,6 +368,12 @@ export async function syncCommissionForOrder(
       await tx.storefrontOrder.update({
         where: { id: storeOrder.id },
         data: { commissionState: "REVERSED", status },
+      });
+    } else if (status === "REFUNDED") {
+      // Manual reimbursement: update display status only, touch NO wallet or commission balances.
+      await tx.storefrontOrder.update({
+        where: { id: storeOrder.id },
+        data: { status: "REFUNDED" },
       });
     } else {
       // Status is PENDING or PROCESSING
