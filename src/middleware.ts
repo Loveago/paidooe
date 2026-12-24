@@ -249,7 +249,17 @@ export async function middleware(request: NextRequest) {
 
     // Allow /agent and /agent/* routes
     if (pathname === "/agent" || pathname.startsWith("/agent/")) {
+      const isForceLoggedOut =
+        request.nextUrl.searchParams.get("logged_out") === "1" ||
+        request.nextUrl.searchParams.get("blocked") === "1";
       if ((pathname === "/agent/login" || pathname === "/agent/register") && role) {
+        if (isForceLoggedOut) {
+          const res = NextResponse.next();
+          res.cookies.delete(SESSION_COOKIE);
+          res.cookies.delete("commontech_session");
+          res.cookies.delete("tskconnect_session");
+          return res;
+        }
         const url = request.nextUrl.clone();
         url.pathname = "/agent";
         url.search = "";
@@ -360,8 +370,18 @@ export async function middleware(request: NextRequest) {
   const role = await getSessionRole(request);
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isLegalPage = LEGAL_PATHS.has(pathname);
+  const isForceLoggedOut =
+    request.nextUrl.searchParams.get("logged_out") === "1" ||
+    request.nextUrl.searchParams.get("blocked") === "1";
 
   if (isAuthPage && role) {
+    if (isForceLoggedOut) {
+      const res = NextResponse.next();
+      res.cookies.delete(SESSION_COOKIE);
+      res.cookies.delete("commontech_session");
+      res.cookies.delete("tskconnect_session");
+      return res;
+    }
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";

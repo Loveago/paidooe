@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { SessionGuard } from "@/components/auth/session-guard";
 
 export default async function AdminLayout({
   children,
@@ -9,7 +10,7 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/api/auth/force-logout");
   if (user.role !== "ADMIN" && user.role !== "MANAGER" && user.role !== "SECRETARY") {
     redirect("/dashboard");
   }
@@ -40,6 +41,7 @@ export default async function AdminLayout({
       allowedNavHrefs={allowedNavHrefs}
       announcement={announcement}
     >
+      <SessionGuard />
       {children}
     </AdminShell>
   );

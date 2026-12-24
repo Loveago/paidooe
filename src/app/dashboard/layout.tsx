@@ -4,6 +4,7 @@ import { getOrderAvailabilityStatus } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
 import { BundlePortalShell } from "@/components/bundle-portal-shell";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
+import { SessionGuard } from "@/components/auth/session-guard";
 
 export default async function DashboardLayout({
   children,
@@ -11,7 +12,7 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/api/auth/force-logout");
   const availability = await getOrderAvailabilityStatus();
 
   const [maintenanceModeSetting, siteAnnouncementSetting, popupSettings] = await Promise.all([
@@ -62,6 +63,7 @@ export default async function DashboardLayout({
       offlineNotice={!availability.available ? availability.message : null}
       popupAnnouncement={popupAnnouncement}
     >
+      <SessionGuard />
       {children}
       <BroadcastPopup placement="AGENT_DASHBOARD" />
     </BundlePortalShell>
