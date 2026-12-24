@@ -1147,7 +1147,53 @@ async function dispatchTopUpGhOrdersGroup(
             })),
             skipDuplicates: true,
           })
-          .catch(() => {});
+          .catch((err) => {
+            console.error("Failed to record skipped TopUpGH numbers in BlockedMtnNumber:", err);
+          });
+      }
+
+      // Any MTN number accepted by TopUpGH in this batch is proven verified:
+      // promote it to AcceptedMtnNumber and clear any pending/blocked entries.
+      const acceptedMtnPhones = Array.from(
+        new Set(
+          chunk
+            .filter((o) => o.network.toUpperCase() === "MTN")
+            .map((o) => normalizeGhanaPhoneNumber(o.phoneNumber))
+            .filter((norm) => norm && !skippedPhones.has(norm))
+        )
+      );
+      if (acceptedMtnPhones.length > 0) {
+        const verifiedNow = new Date();
+        await Promise.allSettled([
+          prisma.acceptedMtnNumber.createMany({
+            data: acceptedMtnPhones.map((num) => ({
+              number: num,
+              normalizedNumber: num,
+              source: "TOPUPGH_API",
+              verifiedBy: "GH Connect verified by GH Connect",
+              verifiedAt: verifiedNow,
+            })),
+            skipDuplicates: true,
+          }),
+          prisma.blockedMtnNumber.updateMany({
+            where: {
+              normalizedNumber: { in: acceptedMtnPhones },
+              status: { not: "ACCEPTED" },
+            },
+            data: { status: "ACCEPTED" },
+          }),
+          prisma.mtnVerificationRequest.updateMany({
+            where: {
+              normalizedNumber: { in: acceptedMtnPhones },
+              status: { in: ["SUBMITTED", "PROCESSING"] },
+            },
+            data: {
+              status: "VERIFIED",
+              verifiedAt: verifiedNow,
+              processedAt: verifiedNow,
+            },
+          }),
+        ]);
       }
 
       for (const o of chunk) {
@@ -1275,7 +1321,53 @@ async function dispatchTopUpGhOrdersGroup(
             })),
             skipDuplicates: true,
           })
-          .catch(() => {});
+          .catch((err) => {
+            console.error("Failed to record skipped TopUpGH numbers in BlockedMtnNumber:", err);
+          });
+      }
+
+      // Any MTN number accepted by TopUpGH in this batch is proven verified:
+      // promote it to AcceptedMtnNumber and clear any pending/blocked entries.
+      const acceptedMtnPhones = Array.from(
+        new Set(
+          chunk
+            .filter((o) => o.network.toUpperCase() === "MTN")
+            .map((o) => normalizeGhanaPhoneNumber(o.phoneNumber))
+            .filter((norm) => norm && !skippedPhones.has(norm))
+        )
+      );
+      if (acceptedMtnPhones.length > 0) {
+        const verifiedNow = new Date();
+        await Promise.allSettled([
+          prisma.acceptedMtnNumber.createMany({
+            data: acceptedMtnPhones.map((num) => ({
+              number: num,
+              normalizedNumber: num,
+              source: "TOPUPGH_API",
+              verifiedBy: "GH Connect verified by GH Connect",
+              verifiedAt: verifiedNow,
+            })),
+            skipDuplicates: true,
+          }),
+          prisma.blockedMtnNumber.updateMany({
+            where: {
+              normalizedNumber: { in: acceptedMtnPhones },
+              status: { not: "ACCEPTED" },
+            },
+            data: { status: "ACCEPTED" },
+          }),
+          prisma.mtnVerificationRequest.updateMany({
+            where: {
+              normalizedNumber: { in: acceptedMtnPhones },
+              status: { in: ["SUBMITTED", "PROCESSING"] },
+            },
+            data: {
+              status: "VERIFIED",
+              verifiedAt: verifiedNow,
+              processedAt: verifiedNow,
+            },
+          }),
+        ]);
       }
 
       const rawMsg = String(err?.message || "TopUpGH batch dispatch failed");
