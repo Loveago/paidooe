@@ -37,6 +37,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { UserSalesSheet, type UserSalesUser } from "@/components/admin/user-sales-sheet";
+import { ReportsProfitCard } from "@/components/admin/reports-profit-card";
 
 interface NetworkStat {
   network: string;
@@ -550,6 +551,9 @@ export default function AdminReportsPage() {
               hint={`${(safeData.successfulOrders ?? 0).toLocaleString()} of ${safeData.totalOrders.toLocaleString()} completed`}
             />
           </div>
+
+          {/* Dedicated Profit & Cost Overview (Daily / Weekly / Monthly / Yearly) */}
+          <ReportsProfitCard />
 
           {/* Status Breakdown Bar & Interactive Chips */}
           <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-3">
