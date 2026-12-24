@@ -8,7 +8,6 @@ import {
   validateMtnOrderRecipient,
   isMtnVerificationEnabled,
   normalizeGhanaPhoneNumber,
-  recordUnverifiedMtnNumbersBatch,
 } from "@/lib/mtn-verification";
 import { nextBatchCode } from "@/lib/batches";
 import { recordAudit } from "@/lib/audit";
@@ -309,12 +308,8 @@ export async function POST(request: NextRequest) {
         }
 
         if (unverified.length > 0) {
-          // Record unverified numbers in background so dispatch doesn't stall
-          const unverifiedItems = unverified.map((o) => ({ number: o.phoneNumber, userId: user.id }));
-          void recordUnverifiedMtnNumbersBatch(unverifiedItems).catch((err) => {
-            console.error("Failed to record unverified MTN numbers during order submission:", err);
-          });
-
+          // Do NOT auto-add unknown numbers to BlockedMtnNumber on order submission;
+          // they are only marked UNVERIFIED when TopUpGH rejects the order.
           const {
             isMtnAllowUnverifiedSmallGbEnabled,
             getMtnAllowUnverifiedMaxGb,
@@ -341,13 +336,8 @@ export async function POST(request: NextRequest) {
           }
         }
       } else {
-        // Verification toggle is OFF: allow orders, but log unverified numbers in bulk
-        const unverifiedItems = mtnOrders
-          .filter((o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber)))
-          .map((o) => ({ number: o.phoneNumber, userId: user.id }));
-        if (unverifiedItems.length > 0) {
-          void recordUnverifiedMtnNumbersBatch(unverifiedItems).catch(() => {});
-        }
+        // Verification toggle is OFF: allow orders without auto-adding unknown numbers
+        // to BlockedMtnNumber (only TopUpGH rejection marks a number UNVERIFIED).
       }
     }
 

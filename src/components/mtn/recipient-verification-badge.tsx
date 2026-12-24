@@ -101,8 +101,8 @@ export function useRecipientMtnCheck(
       borderClass =
         "!border-rose-500 ring-2 ring-rose-500/40 animate-pulse focus:!border-rose-500";
       message = allowUnverifiedSmallGb
-        ? `Unknown verification or unverified numbers cannot buy more than ${maxGb}GB`
-        : "Unknown verification or unverified numbers must be verified before purchasing.";
+        ? `Unknown or unverified numbers cannot buy more than ${maxGb}GB`
+        : "Unknown or unverified numbers must be verified before purchasing.";
     } else if (status === "verified") {
       borderClass =
         "!border-emerald-500 ring-2 ring-emerald-500/40 animate-pulse focus:!border-emerald-500";

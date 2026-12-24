@@ -8,7 +8,6 @@ import {
   getMtnAllowUnverifiedMaxGb,
   normalizeGhanaPhoneNumber,
   isValidGhanaPhoneNumber,
-  recordUnverifiedMtnNumbersBatch,
 } from "@/lib/mtn-verification";
 import { z } from "zod";
 
@@ -192,15 +191,8 @@ export async function POST(request: NextRequest) {
           unknownNumbers.push(num);
         }
       }
-
-      void recordUnverifiedMtnNumbersBatch(
-        unverifiedNumbers.map((num) => ({
-          number: num,
-          userId: user.id,
-        }))
-      ).catch((err) => {
-        console.error("Failed to record unverified MTN numbers during check:", err);
-      });
+      // Do NOT auto-add unknown numbers to BlockedMtnNumber during pre-check;
+      // numbers are only recorded as UNVERIFIED when TopUpGH rejects the order.
     }
 
     return NextResponse.json({

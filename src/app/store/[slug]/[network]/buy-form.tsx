@@ -294,7 +294,7 @@ export function NetworkBuyForm({
     if (recipientCheck.blockedByLimit) {
       setError(
         recipientCheck.message ||
-          `Unknown verification or unverified numbers cannot buy more than ${recipientCheck.maxGb}GB`
+          `Unknown or unverified numbers cannot buy more than ${recipientCheck.maxGb}GB`
       );
       phoneInputRef.current?.focus();
       return;
@@ -637,7 +637,7 @@ export function NetworkBuyForm({
                       ? "Verified MTN number — eligible for all bundle sizes."
                       : recipientCheck.status === "unverified"
                         ? `Unverified number — allowed up to ${recipientCheck.maxGb}GB.`
-                        : `Unknown verification — allowed up to ${recipientCheck.maxGb}GB.`}
+                        : `Unknown — allowed up to ${recipientCheck.maxGb}GB.`}
                   </p>
                 )}
 

@@ -1358,7 +1358,7 @@ export default function SendOrderPage() {
                               : "text-amber-700 dark:text-amber-400";
                           const label =
                             row.origin === "unknown"
-                              ? "unknown verification"
+                              ? "unknown"
                               : row.origin === "unverified"
                                 ? "unverified"
                                 : "verified";
@@ -1925,7 +1925,7 @@ export default function SendOrderPage() {
                 </div>
                 <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">
                   <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-                  <span>Unknown verification — {unknownAllowedLines.length}</span>
+                  <span>Unknown — {unknownAllowedLines.length}</span>
                 </div>
                 <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
@@ -1944,7 +1944,7 @@ export default function SendOrderPage() {
                 <div className="text-xs space-y-1">
                   {blockedLines.length > 0 && pendingUnverified.allowUnverifiedSmallGb ? (
                     <p className="font-semibold leading-relaxed">
-                      {blockedLines.length} number{blockedLines.length === 1 ? " has" : "s have"} been blocked because unverified numbers and numbers with unknown verification cannot buy data more than {maxGb}GB — Click{" "}
+                      {blockedLines.length} number{blockedLines.length === 1 ? " has" : "s have"} been blocked because unverified and unknown numbers cannot buy data more than {maxGb}GB — Click{" "}
                       <button
                         type="button"
                         onClick={editBlockedNumbers}

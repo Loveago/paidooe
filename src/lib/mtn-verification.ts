@@ -153,15 +153,8 @@ export async function validateMtnOrderRecipient(
     }
   }
 
-  if (!verificationEnabled && !isAccepted && opts.recordUnverified !== false) {
-    // Record in Blocked/Unverified review list (§2, §13) so admins can export and verify
-    await recordUnverifiedMtnNumber({
-      number: normalized,
-      userId: userId ?? null,
-    }).catch((err) => {
-      console.error("Failed to record unverified MTN number during validation:", err);
-    });
-  }
+  // Do NOT auto-add unknown numbers to BlockedMtnNumber during pre-check;
+  // numbers are only marked UNVERIFIED when TopUpGH rejects the order.
 
   if (verificationEnabled && !isAccepted) {
     const reason =
