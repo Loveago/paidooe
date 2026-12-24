@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cleanDomain, buildStorefrontUrl } from "@/lib/storefront-utils";
+import { useToast } from "@/components/toast";
+import { Store, Wallet, Banknote, Search, ExternalLink } from "lucide-react";
 
 interface StorefrontRow {
   id: string;
@@ -12,6 +14,9 @@ interface StorefrontRow {
   status: string;
   isActive?: boolean;
   owner: string;
+  availableBalance?: number;
+  pendingBalance?: number;
+  totalOrders?: number;
 }
 interface Candidate {
   id: string;
@@ -27,10 +32,15 @@ interface WithdrawalRow {
   id: string;
   owner: string;
   amount: number; // GHS
+  fee?: number;
+  netAmount?: number;
   network: string;
   momoNumber: string;
   accountName: string;
   reference: string;
+  status?: string;
+  adminNote?: string | null;
+  requestedAt?: string;
 }
 interface ApplicationRow {
   id: string;
@@ -49,16 +59,21 @@ export function AdminStorefrontPanel({
   storefronts,
   candidates,
   pendingWithdrawals,
+  recentWithdrawals = [],
   applications,
   initialStorefrontEnabled = true,
 }: {
   storefronts: StorefrontRow[];
   candidates: Candidate[];
   pendingWithdrawals: WithdrawalRow[];
+  recentWithdrawals?: WithdrawalRow[];
   applications: ApplicationRow[];
   initialStorefrontEnabled?: boolean;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = React.useState<"storefronts" | "balances" | "withdrawals">("storefronts");
+  const [balanceSearch, setBalanceSearch] = React.useState("");
   const storefrontDomain = cleanDomain(process.env.NEXT_PUBLIC_STOREFRONT_DOMAIN, "localhost:3000");
   const [storefrontsActive, setStorefrontsActive] = React.useState(initialStorefrontEnabled);
   const [togglingMaster, setTogglingMaster] = React.useState(false);
@@ -100,8 +115,37 @@ export function AdminStorefrontPanel({
   };
   const [notes, setNotes] = React.useState<Record<string, string>>({});
   const [approveSlugs, setApproveSlugs] = React.useState<Record<string, string>>({});
-  const [msg, setMsg] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsgState] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const setMsg = React.useCallback(
+    (next: { kind: "ok" | "err"; text: string } | null) => {
+      setMsgState(next);
+      if (next) toast(next.text, next.kind === "ok" ? "success" : "error");
+    },
+    [toast]
+  );
   const [busy, setBusy] = React.useState(false);
+
+  const totalAvailableBalance = React.useMemo(
+    () => storefronts.reduce((sum, s) => sum + (s.availableBalance ?? 0), 0),
+    [storefronts]
+  );
+  const totalPendingBalance = React.useMemo(
+    () => storefronts.reduce((sum, s) => sum + (s.pendingBalance ?? 0), 0),
+    [storefronts]
+  );
+  const activeStorefrontsCount = React.useMemo(
+    () => storefronts.filter((s) => s.status === "ENABLED").length,
+    [storefronts]
+  );
+  const filteredBalances = React.useMemo(() => {
+    const q = balanceSearch.trim().toLowerCase();
+    const list = q
+      ? storefronts.filter((s) =>
+          [s.name, s.slug, s.owner, s.status].some((v) => v.toLowerCase().includes(q))
+        )
+      : [...storefronts];
+    return list.sort((a, b) => (b.availableBalance ?? 0) - (a.availableBalance ?? 0));
+  }, [storefronts, balanceSearch]);
 
   async function toggleMasterStorefronts() {
     setTogglingMaster(true);
@@ -209,6 +253,278 @@ export function AdminStorefrontPanel({
 
   return (
     <div className="space-y-6">
+      {/* KPI Overview Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Available</p>
+          <p className="mt-1 font-mono text-xl font-black text-emerald-600 dark:text-emerald-400">
+            GHS {totalAvailableBalance.toFixed(2)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending Clearance</p>
+          <p className="mt-1 font-mono text-xl font-black text-amber-600 dark:text-amber-400">
+            GHS {totalPendingBalance.toFixed(2)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Stores</p>
+          <p className="mt-1 font-mono text-xl font-black text-slate-900 dark:text-white">
+            {activeStorefrontsCount} <span className="text-xs font-normal text-slate-400">/ {storefronts.length}</span>
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending Withdrawals</p>
+          <p className="mt-1 font-mono text-xl font-black text-indigo-600 dark:text-indigo-400">
+            {pendingWithdrawals.length}
+          </p>
+        </div>
+      </div>
+
+      {/* Sub-Tabs: Storefronts | Balances | Withdrawals */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        {(
+          [
+            { id: "storefronts", label: "Storefronts", icon: Store, count: storefronts.length },
+            { id: "balances", label: "Balances", icon: Wallet, count: storefronts.length },
+            { id: "withdrawals", label: "Withdrawals", icon: Banknote, count: pendingWithdrawals.length },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                isActive
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-[#11141D] dark:text-slate-300"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  isActive
+                    ? "bg-white/20 text-white"
+                    : tab.id === "withdrawals" && tab.count > 0
+                      ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                      : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "balances" && (
+        <div className="space-y-4">
+          <div className="relative max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={balanceSearch}
+              onChange={(e) => setBalanceSearch(e.target.value)}
+              placeholder="Search store, slug, owner..."
+              className={`${inputCls} pl-9`}
+            />
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#11141D]">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-white/5">
+                <tr>
+                  <th className="px-4 py-2.5">Storefront</th>
+                  <th className="px-4 py-2.5">Owner</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5 text-right">Available Balance</th>
+                  <th className="px-4 py-2.5 text-right">Pending Balance</th>
+                  <th className="px-4 py-2.5 text-right">Orders</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredBalances.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                      No matching storefronts found.
+                    </td>
+                  </tr>
+                )}
+                {filteredBalances.map((s) => (
+                  <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-4 py-2.5">
+                      <a
+                        href={buildStorefrontUrl(s.slug, storefrontDomain)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-violet-600 hover:underline dark:text-violet-400"
+                      >
+                        <span>{s.name}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <p className="font-mono text-[11px] text-slate-400">/{s.slug}</p>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600 dark:text-slate-300">{s.owner}</td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          s.status === "ENABLED"
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                            : s.status === "SUSPENDED"
+                              ? "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                              : s.status === "REJECTED"
+                                ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                                : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                        }`}
+                      >
+                        {s.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      GHS {(s.availableBalance ?? 0).toFixed(2)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-amber-600 dark:text-amber-400">
+                      GHS {(s.pendingBalance ?? 0).toFixed(2)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-xs text-slate-600 dark:text-slate-300">
+                      {s.totalOrders ?? 0}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "withdrawals" && (
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+                Pending Withdrawals ({pendingWithdrawals.length})
+              </h2>
+              <a
+                href="/admin/storefronts/withdrawals"
+                className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
+              >
+                Open Dedicated Withdrawals Page →
+              </a>
+            </div>
+            <div className="space-y-3">
+              {pendingWithdrawals.length === 0 && (
+                <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+                  No withdrawal requests awaiting review.
+                </p>
+              )}
+              {pendingWithdrawals.map((w) => (
+                <div
+                  key={w.id}
+                  className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-slate-900 dark:text-white font-mono">
+                        GHS {w.amount.toFixed(2)}{" "}
+                        {w.netAmount != null && w.fee != null && w.fee > 0 && (
+                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                            (Net: GHS {w.netAmount.toFixed(2)} · Fee: GHS {w.fee.toFixed(2)})
+                          </span>
+                        )}
+                        {" · "}
+                        {w.network} {w.momoNumber}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {w.owner} · {w.accountName} · Ref {w.reference}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        value={notes[w.id] ?? ""}
+                        onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))}
+                        placeholder="Note (optional)"
+                        className="h-9 w-44 rounded-lg border border-slate-300 px-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-transparent dark:text-slate-100 dark:placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => reviewWithdrawal(w.id, "APPROVE")}
+                        disabled={busy}
+                        className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        Approve &amp; Pay
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reviewWithdrawal(w.id, "REJECT")}
+                        disabled={busy}
+                        className="h-9 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {recentWithdrawals.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+                Recent Withdrawal History ({recentWithdrawals.length})
+              </h2>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#11141D]">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 uppercase text-slate-500 dark:bg-white/5">
+                    <tr>
+                      <th className="px-4 py-2">Ref</th>
+                      <th className="px-4 py-2">Reseller</th>
+                      <th className="px-4 py-2">MoMo</th>
+                      <th className="px-4 py-2 text-right">Amount</th>
+                      <th className="px-4 py-2 text-right">Net Payout</th>
+                      <th className="px-4 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentWithdrawals.map((w) => (
+                      <tr key={w.id} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="px-4 py-2 font-mono">{w.reference}</td>
+                        <td className="px-4 py-2">{w.owner}</td>
+                        <td className="px-4 py-2 font-mono">
+                          {w.network} {w.momoNumber}
+                        </td>
+                        <td className="px-4 py-2 text-right font-mono font-semibold">
+                          GHS {w.amount.toFixed(2)}
+                        </td>
+                        <td className="px-4 py-2 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                          GHS {(w.netAmount ?? w.amount).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              w.status === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                : "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                            }`}
+                          >
+                            {w.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {activeTab === "storefronts" && (
+      <div className="space-y-6">
       {msg && (
         <p className={`rounded-lg px-3 py-2 text-sm ${msg.kind === "ok" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300"}`}>
           {msg.text}
@@ -440,13 +756,14 @@ export function AdminStorefrontPanel({
             <tr>
               <th className="px-4 py-2">Owner</th>
               <th className="px-4 py-2">Store</th>
+              <th className="px-4 py-2 text-right">Available</th>
               <th className="px-4 py-2">Status</th>
               <th className="px-4 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
             {storefronts.length === 0 && (
-              <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-500">No storefronts yet</td></tr>
+              <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-500">No storefronts yet</td></tr>
             )}
             {storefronts.map((s) => (
               <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
@@ -461,6 +778,9 @@ export function AdminStorefrontPanel({
                     {storefrontDomain}/{s.slug}
                   </a>
                   <span className="ml-2 text-slate-400">{s.name}</span>
+                </td>
+                <td className="px-4 py-2 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  GHS {(s.availableBalance ?? 0).toFixed(2)}
                 </td>
                 <td className="px-4 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -513,45 +833,8 @@ export function AdminStorefrontPanel({
           </tbody>
         </table>
       </div>
-
-      {/* Pending withdrawals */}
-      <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Pending withdrawals ({pendingWithdrawals.length})</h2>
-          <a href="/admin/storefronts/withdrawals" className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400">
-            Open Dedicated Withdrawals Page →
-          </a>
-        </div>
-        <div className="space-y-3">
-          {pendingWithdrawals.length === 0 && (
-            <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">No withdrawal requests awaiting review.</p>
-          )}
-          {pendingWithdrawals.map((w) => (
-            <div key={w.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white">GHS {w.amount.toFixed(2)} · {w.network} {w.momoNumber}</p>
-                  <p className="text-xs text-slate-500">{w.owner} · {w.accountName} · Ref {w.reference}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    value={notes[w.id] ?? ""}
-                    onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))}
-                    placeholder="Note (optional)"
-                    className="h-9 w-44 rounded-lg border border-slate-300 px-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-transparent dark:text-slate-100 dark:placeholder:text-slate-500"
-                  />
-                  <button onClick={() => reviewWithdrawal(w.id, "APPROVE")} disabled={busy} className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">
-                    Approve &amp; pay
-                  </button>
-                  <button onClick={() => reviewWithdrawal(w.id, "REJECT")} disabled={busy} className="h-9 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50">
-                    Reject
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      </div>
+      )}
     </div>
   );
 }

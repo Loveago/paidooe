@@ -7,7 +7,7 @@ import { Store, Banknote, AlertCircle } from "lucide-react";
 
 export default async function AdminStorefrontsPage() {
   await requireAdmin();
-  const [storefronts, users, withdrawals, applications, storefrontEnabledSetting] = await Promise.all([
+  const [storefronts, users, withdrawals, recentWithdrawals, applications, wallets, orderCounts, storefrontEnabledSetting] = await Promise.all([
     prisma.storefront.findMany({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
@@ -22,13 +22,29 @@ export default async function AdminStorefrontsPage() {
       include: { user: { select: { name: true, email: true } } },
       orderBy: { requestedAt: "asc" },
     }),
+    prisma.storefrontWithdrawal.findMany({
+      where: { status: { in: ["APPROVED", "REJECTED"] } },
+      include: { user: { select: { name: true, email: true } } },
+      orderBy: { requestedAt: "desc" },
+      take: 30,
+    }),
     prisma.storefront.findMany({
       where: { status: { in: ["PENDING", "REJECTED"] } },
       include: { user: { select: { name: true, email: true } } },
       orderBy: { updatedAt: "asc" },
     }),
+    prisma.storefrontWallet.findMany({
+      select: { userId: true, balance: true, pendingBalance: true },
+    }),
+    prisma.storefrontOrder.groupBy({
+      by: ["storefrontId"],
+      _count: { id: true },
+    }),
     prisma.systemSetting.findUnique({ where: { key: "storefront_feature_enabled" } }),
   ]);
+
+  const walletByUserId = new Map(wallets.map((w) => [w.userId, w]));
+  const ordersByStorefrontId = new Map(orderCounts.map((c) => [c.storefrontId, c._count.id]));
 
   const storefrontByUserId = new Map(storefronts.map((s) => [s.userId, s]));
   const candidates = users.map((u) => {
@@ -105,24 +121,48 @@ export default async function AdminStorefrontsPage() {
       )}
 
       <AdminStorefrontPanel
-        storefronts={storefronts.map((s) => ({
-          id: s.id,
-          userId: s.userId,
-          slug: s.slug,
-          name: s.name,
-          status: s.status,
-          isActive: s.isActive,
-          owner: `${s.user.name} (${s.user.email})`,
-        }))}
+        storefronts={storefronts.map((s) => {
+          const w = walletByUserId.get(s.userId);
+          return {
+            id: s.id,
+            userId: s.userId,
+            slug: s.slug,
+            name: s.name,
+            status: s.status,
+            isActive: s.isActive,
+            owner: `${s.user.name} (${s.user.email})`,
+            availableBalance: fromPesewas(w?.balance ?? 0),
+            pendingBalance: fromPesewas(w?.pendingBalance ?? 0),
+            totalOrders: ordersByStorefrontId.get(s.id) ?? 0,
+          };
+        })}
         candidates={candidates}
         pendingWithdrawals={withdrawals.map((w) => ({
           id: w.id,
           owner: `${w.user.name} (${w.user.email})`,
           amount: fromPesewas(w.amount),
+          fee: fromPesewas(w.fee ?? 0),
+          netAmount: fromPesewas(w.netAmount ?? Math.max(0, w.amount - (w.fee ?? 0))),
           network: w.network,
           momoNumber: w.momoNumber,
           accountName: w.accountName,
           reference: w.reference ?? `CF-WD-${String(w.seq).padStart(5, "0")}`,
+          status: w.status,
+          requestedAt: w.requestedAt.toISOString(),
+        }))}
+        recentWithdrawals={recentWithdrawals.map((w) => ({
+          id: w.id,
+          owner: `${w.user.name} (${w.user.email})`,
+          amount: fromPesewas(w.amount),
+          fee: fromPesewas(w.fee ?? 0),
+          netAmount: fromPesewas(w.netAmount ?? Math.max(0, w.amount - (w.fee ?? 0))),
+          network: w.network,
+          momoNumber: w.momoNumber,
+          accountName: w.accountName,
+          reference: w.reference ?? `CF-WD-${String(w.seq).padStart(5, "0")}`,
+          status: w.status,
+          adminNote: w.adminNote,
+          requestedAt: w.requestedAt.toISOString(),
         }))}
         applications={applications.map((a) => ({
           id: a.id,
