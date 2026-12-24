@@ -242,6 +242,15 @@ export async function savePackageCostPricesBulk(
   return current;
 }
 
+function normalizeGbValue(rawGb: number): number {
+  if (!Number.isFinite(rawGb) || rawGb <= 0) return rawGb;
+  // TopUpGH returns data_size in MB (e.g. 1024 = 1GB, 25600 = 25GB).
+  if (rawGb >= 500 && rawGb % 1024 === 0) return rawGb / 1024;
+  if (rawGb >= 500 && rawGb % 1000 === 0) return rawGb / 1000;
+  if (rawGb >= 512) return Math.round((rawGb / 1024) * 100) / 100;
+  return Math.round(rawGb * 100) / 100;
+}
+
 function findInCache(
   cache: ProviderPriceCache | null,
   network: string,
@@ -251,19 +260,19 @@ function findInCache(
   const normNet = normalizePricingNetwork(network);
 
   let match = cache.items.find(
-    (item) => item.network === normNet && Math.abs(item.gb - gb) < 0.01
+    (item) => item.network === normNet && Math.abs(normalizeGbValue(item.gb) - gb) < 0.01
   );
 
   // Friendly cross-network fallbacks for sub-types
   if (!match && normNet === "MTN_XPRESS") {
     match = cache.items.find(
-      (item) => item.network === "MTN" && Math.abs(item.gb - gb) < 0.01
+      (item) => item.network === "MTN" && Math.abs(normalizeGbValue(item.gb) - gb) < 0.01
     );
   }
   if (!match && (normNet === "AIRTELTIGO_BIGTIME" || normNet === "AIRTELTIGO")) {
     const alt = normNet === "AIRTELTIGO_BIGTIME" ? "AIRTELTIGO" : "AIRTELTIGO_BIGTIME";
     match = cache.items.find(
-      (item) => item.network === alt && Math.abs(item.gb - gb) < 0.01
+      (item) => item.network === alt && Math.abs(normalizeGbValue(item.gb) - gb) < 0.01
     );
   }
 
@@ -440,7 +449,7 @@ export async function syncAutoProviderPrices(
           items = (res.products || [])
             .map((p) => ({
               network: normalizePricingNetwork(p.network),
-              gb: parseGb(p.data_size),
+              gb: normalizeGbValue(parseGb(p.data_size)),
               price: Math.round(parsePrice(p.price) * 100) / 100,
               label: p.name,
               available: p.in_stock,
