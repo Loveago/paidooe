@@ -113,6 +113,7 @@ export function VerifyPortal({
   const [bulkText, setBulkText] = React.useState("");
   const [uploadedNumbers, setUploadedNumbers] = React.useState<string[]>([]);
   const [uploadedFileName, setUploadedFileName] = React.useState<string | null>(null);
+  const [parsingFile, setParsingFile] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<SubmitResult | null>(null);
@@ -138,6 +139,41 @@ export function VerifyPortal({
     if (!file) return;
     setError("");
     setResult(null);
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls");
+
+    if (isExcel) {
+      setParsingFile(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/public/verify/parse-excel", {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data?.error || "Could not read Excel file.");
+          setUploadedNumbers([]);
+          setUploadedFileName(null);
+          return;
+        }
+        const nums: string[] = Array.isArray(data.numbers) ? data.numbers : [];
+        setUploadedNumbers(nums);
+        setUploadedFileName(file.name);
+        if (data.truncated) {
+          setError("Only the first 500 unique phone numbers from the Excel file will be submitted at once.");
+        }
+      } catch {
+        setError("Network error while reading Excel file.");
+        setUploadedNumbers([]);
+        setUploadedFileName(null);
+      } finally {
+        setParsingFile(false);
+      }
+      return;
+    }
+
     try {
       const text = await file.text();
       const nums = extractNumbersFromText(text);
@@ -153,7 +189,7 @@ export function VerifyPortal({
         setError("Only the first 500 unique entries from the file will be submitted at once.");
       }
     } catch {
-      setError("Could not read file. Please upload a plain .txt or .csv file.");
+      setError("Could not read file. Please upload a .txt, .csv, .xlsx, or .xls file.");
     }
   };
 
@@ -358,19 +394,23 @@ export function VerifyPortal({
                 <label className="block rounded-xl border-2 border-dashed border-[#CBD5E1] dark:border-[#252B3B] bg-[#F8FAFC] dark:bg-[#090B10] p-6 text-center cursor-pointer hover:border-amber-500 transition-colors">
                   <Upload className="mx-auto h-6 w-6 text-[#64748B]" />
                   <p className="mt-2 text-xs font-semibold">
-                    {uploadedFileName ? uploadedFileName : "Click to choose a .txt or .csv file"}
+                    {parsingFile
+                      ? "Reading Excel file…"
+                      : uploadedFileName
+                        ? uploadedFileName
+                        : "Click to choose a .txt, .csv, .xlsx, or .xls file"}
                   </p>
                   <p className="mt-1 text-[11px] text-[#64748B]">
                     {uploadedNumbers.length > 0
                       ? `${uploadedNumbers.length} unique entries ready to submit`
-                      : "Maximum 500 numbers per upload"}
+                      : "Maximum 500 numbers per upload (Excel, CSV, or TXT)"}
                   </p>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".txt,.csv,text/plain,text/csv"
+                    accept=".txt,.csv,.xlsx,.xls,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                     onChange={handleFileChange}
-                    disabled={submitting}
+                    disabled={submitting || parsingFile}
                     className="sr-only"
                   />
                 </label>
