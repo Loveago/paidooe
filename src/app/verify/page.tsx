@@ -15,6 +15,7 @@ import {
   Clock,
   XCircle,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/app-nav";
 
 type TopTab = "submit" | "status";
 type SubmitMode = "single" | "paste" | "upload";
@@ -51,6 +52,13 @@ interface StatusLookupResult {
 }
 
 function extractNumbersFromText(text: string): string[] {
+  // First check if the text contains Ghanaian phone numbers (handles pasted tables
+  // like "0553896248\t1" or CSVs with a "Number  Volume(Gb)" header without treating
+  // headers or GB volumes as invalid phone numbers).
+  const phoneMatches = text.match(/(?:\+?233|0)\d{9}/g);
+  if (phoneMatches && phoneMatches.length > 0) {
+    return Array.from(new Set(phoneMatches));
+  }
   const parts = text
     .split(/[\r\n,;\t ]+/)
     .map((s) => s.trim())
@@ -227,7 +235,12 @@ export default function PublicVerifyPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090B10] text-[#0F172A] dark:text-[#F8FAFC] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg">
-        <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-6 sm:p-8 shadow-sm space-y-6">
+        <div className="relative rounded-2xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-6 sm:p-8 shadow-sm space-y-6">
+          {/* Theme Switcher */}
+          <div className="absolute right-4 top-4 sm:right-5 sm:top-5">
+            <ThemeToggle />
+          </div>
+
           {/* Header */}
           <div className="text-center space-y-2">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
