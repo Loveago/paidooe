@@ -256,12 +256,15 @@ export async function scanPendingVerificationRequests(opts?: {
           number: num,
           normalizedNumber: num,
           source: TOPUPGH_SOURCE,
-          notes: TOPUPGH_VERIFIED_TAG,
+          verifiedBy: TOPUPGH_VERIFIED_TAG,
           verifiedAt: now,
         })),
         skipDuplicates: true,
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.error("Failed to insert verified numbers into AcceptedMtnNumber:", err);
+        throw err;
+      });
 
     await prisma.mtnVerificationRequest.updateMany({
       where: {
