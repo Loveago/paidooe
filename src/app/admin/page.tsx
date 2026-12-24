@@ -30,6 +30,7 @@ import {
   ChevronRight,
   Radio,
   Zap,
+  LogOut,
 } from "lucide-react";
 
 export default async function AdminDashboardPage() {
@@ -127,9 +128,17 @@ export default async function AdminDashboardPage() {
             <h1 className="font-display text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
               Platform Command Center
             </h1>
-            <span className="rounded-md bg-[#4F46E5]/10 text-[#4F46E5] dark:text-[#6366F1] border border-[#4F46E5]/30 dark:border-[#6366F1]/30 px-2.5 py-0.5 text-[10px] font-bold font-mono uppercase">
+            <span className="rounded-md bg-[#4F46E5]/10 text-[#4F46E5] dark:text-[#6366F1] border border-[#4F46E5]/30 dark:border-[#6366F1]/30 px-2.5 py-0.5 text-[10px] font-bold font-mono uppercase shrink-0">
               LIVE ENGINE
             </span>
+            <a
+              href="/api/auth/force-logout"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 transition shrink-0"
+              title="Log out"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Logout</span>
+            </a>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Real-time telecom dispatch, financial settlements, provider routing &amp; platform health

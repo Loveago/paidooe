@@ -709,7 +709,14 @@ export function AdminShell({ user, children, allowedNavHrefs, announcement }: Ad
               ))}
             </div>
 
-            <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#252B3B]">
+            <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#252B3B] space-y-2">
+              <a
+                href="/api/auth/force-logout"
+                className="flex items-center justify-center gap-2 w-full rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Logout</span>
+              </a>
               <Link
                 href="/dashboard"
                 className="flex items-center justify-center gap-2 w-full rounded-lg bg-[#F1F5F9] dark:bg-[#1A1F2C] border border-[#E2E8F0] dark:border-[#252B3B] px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"

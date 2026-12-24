@@ -12,8 +12,8 @@ const ALL_SESSION_COOKIES = [
 
 /**
  * Clears all session cookies and redirects the user cleanly to the login page.
- * Used whenever getCurrentUser() fails on a server layout or SessionGuard detects
- * that a user was blocked, frozen, deleted, or had their session revoked.
+ * Uses x-forwarded-host / host + x-forwarded-proto (or a relative Location header)
+ * so it NEVER redirects to http://localhost:3000 behind nginx.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -24,8 +24,25 @@ export async function GET(request: NextRequest) {
     ? "/agent/login?logged_out=1"
     : "/login?logged_out=1";
 
-  const redirectUrl = new URL(redirectPath, request.url);
-  const response = NextResponse.redirect(redirectUrl);
+  const forwardedHost =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto") || "https";
+
+  let response: NextResponse;
+  if (forwardedHost && !forwardedHost.startsWith("localhost") && !forwardedHost.startsWith("127.0.0.1")) {
+    const cleanHost = forwardedHost.split(",")[0].trim();
+    const cleanProto = forwardedProto.split(",")[0].trim();
+    response = NextResponse.redirect(`${cleanProto}://${cleanHost}${redirectPath}`);
+  } else {
+    // Relative Location header — works cleanly on localhost and any proxy setup
+    response = new NextResponse(null, {
+      status: 307,
+      headers: {
+        Location: redirectPath,
+      },
+    });
+  }
 
   for (const name of ALL_SESSION_COOKIES) {
     response.cookies.set(name, "", {
