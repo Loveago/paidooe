@@ -84,16 +84,16 @@ export async function POST(request: NextRequest) {
       return apiError(403, "Your account is frozen. You cannot place orders. Please contact support.");
     }
 
-    // Check if any recipient number currently has an active in-flight order (§15).
-    // If a number was part of a batch and was completed (SUCCESS), failed, or cancelled,
-    // it should not be blocked regardless of other pending recipients in the batch.
-    for (const o of deduplicatedOrders) {
-      const latestOrder = await prisma.order.findFirst({
-        where: { phoneNumber: o.phoneNumber },
-        orderBy: { createdAt: "desc" },
-        select: { phoneNumber: true, status: true },
-      });
-      if (latestOrder && (latestOrder.status === "PENDING" || latestOrder.status === "PROCESSING")) {
+    // Check if any recipient number currently has an active in-flight order (§15) in ONE query.
+    const uniquePhones = Array.from(new Set(deduplicatedOrders.map((o) => o.phoneNumber)));
+    const latestOrdersForPhones = await prisma.order.findMany({
+      where: { phoneNumber: { in: uniquePhones } },
+      orderBy: { createdAt: "desc" },
+      select: { phoneNumber: true, status: true },
+      distinct: ["phoneNumber"],
+    });
+    for (const latestOrder of latestOrdersForPhones) {
+      if (latestOrder.status === "PENDING" || latestOrder.status === "PROCESSING") {
         return apiError(
           400,
           `Cannot place order for ${latestOrder.phoneNumber}: this number currently has an active order in ${latestOrder.status.toLowerCase()} status.`
@@ -101,13 +101,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // MTN single order per number a day toggle check
+    // MTN single order per number a day toggle check in ONE query.
     const singleOrderPerDay = await prisma.systemSetting.findUnique({
       where: { key: "mtn_single_order_per_day_enabled" },
     });
     if (singleOrderPerDay?.value === "true") {
-      const now = new Date();
-      const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
       const seenMtnSubmissionPhones = new Set<string>();
       for (const o of deduplicatedOrders) {
         if (o.network === "MTN") {
@@ -118,20 +116,25 @@ export async function POST(request: NextRequest) {
             );
           }
           seenMtnSubmissionPhones.add(o.phoneNumber);
-          const existingToday = await prisma.order.findFirst({
-            where: {
-              phoneNumber: o.phoneNumber,
-              network: "MTN",
-              createdAt: { gte: startOfDay },
-              status: { notIn: ["CANCELLED", "REFUNDED"] },
-            },
-          });
-          if (existingToday) {
-            return apiError(
-              400,
-              `MTN number ${o.phoneNumber} already has an order placed today. Only 1 order per MTN number per day is permitted.`
-            );
-          }
+        }
+      }
+      if (seenMtnSubmissionPhones.size > 0) {
+        const now = new Date();
+        const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+        const existingToday = await prisma.order.findFirst({
+          where: {
+            phoneNumber: { in: Array.from(seenMtnSubmissionPhones) },
+            network: "MTN",
+            createdAt: { gte: startOfDay },
+            status: { notIn: ["CANCELLED", "REFUNDED"] },
+          },
+          select: { phoneNumber: true },
+        });
+        if (existingToday) {
+          return apiError(
+            400,
+            `MTN number ${existingToday.phoneNumber} already has an order placed today. Only 1 order per MTN number per day is permitted.`
+          );
         }
       }
     }
@@ -283,15 +286,18 @@ export async function POST(request: NextRequest) {
               const client = await getTskconnectClient();
               const res = await client.verifyNumbers(unverifiedPhones);
               const validNorms = new Set(res.validNumbers.map((n: string) => normalizeGhanaPhoneNumber(n)));
-              for (const phone of unverifiedPhones) {
-                if (validNorms.has(phone)) {
-                  await addAcceptedMtnNumber(
-                    phone,
-                    "TSKCONNECT_API",
-                    "TSK Connect verified by TSK Connect"
-                  ).catch(() => {});
-                  acceptedSet.add(phone);
-                }
+              const validToSave = unverifiedPhones.filter((phone) => validNorms.has(phone));
+              if (validToSave.length > 0) {
+                for (const phone of validToSave) acceptedSet.add(phone);
+                void Promise.allSettled(
+                  validToSave.map((phone) =>
+                    addAcceptedMtnNumber(
+                      phone,
+                      "TSKCONNECT_API",
+                      "TSK Connect verified by TSK Connect"
+                    )
+                  )
+                );
               }
               unverified = mtnOrders.filter(
                 (o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber))
@@ -303,9 +309,9 @@ export async function POST(request: NextRequest) {
         }
 
         if (unverified.length > 0) {
-          // Record unverified numbers in BlockedMtnNumber registry for admin review & verification
+          // Record unverified numbers in background so dispatch doesn't stall
           const unverifiedItems = unverified.map((o) => ({ number: o.phoneNumber, userId: user.id }));
-          await recordUnverifiedMtnNumbersBatch(unverifiedItems).catch((err) => {
+          void recordUnverifiedMtnNumbersBatch(unverifiedItems).catch((err) => {
             console.error("Failed to record unverified MTN numbers during order submission:", err);
           });
 
@@ -340,7 +346,7 @@ export async function POST(request: NextRequest) {
           .filter((o) => !acceptedSet.has(normalizeGhanaPhoneNumber(o.phoneNumber)))
           .map((o) => ({ number: o.phoneNumber, userId: user.id }));
         if (unverifiedItems.length > 0) {
-          await recordUnverifiedMtnNumbersBatch(unverifiedItems);
+          void recordUnverifiedMtnNumbersBatch(unverifiedItems).catch(() => {});
         }
       }
     }
@@ -396,30 +402,32 @@ export async function POST(request: NextRequest) {
             });
             txBatches.push(batch);
 
-            for (const o of lines) {
-              const ord = await tx.order.create({
-                data: {
-                  userId: user.id,
-                  phoneNumber: o.phoneNumber,
-                  network: o.network,
-                  gbAmount: o.gbAmount,
-                  packageId: o.packageId ?? null,
-                  amount: o.price,
+            const createdOrders = await tx.order.createManyAndReturn({
+              data: lines.map((o) => ({
+                userId: user.id,
+                phoneNumber: o.phoneNumber,
+                network: o.network,
+                gbAmount: o.gbAmount,
+                packageId: o.packageId ?? null,
+                amount: o.price,
+                status: "PENDING",
+                source: "WEB",
+                batchId: batch.id,
+                isSandbox: false,
+              })),
+            });
+
+            if (createdOrders.length > 0) {
+              await tx.orderStatusHistory.createMany({
+                data: createdOrders.map((ord) => ({
+                  orderId: ord.id,
                   status: "PENDING",
-                  source: "WEB",
-                  batchId: batch.id,
-                  isSandbox: false,
-                  history: {
-                    create: {
-                      status: "PENDING",
-                      previousStatus: null,
-                      note: "Order created via dashboard",
-                      changedBy: user.email || "web",
-                    },
-                  },
-                },
+                  previousStatus: null,
+                  note: "Order created via dashboard",
+                  changedBy: user.email || "web",
+                })),
               });
-              txOrders.push(ord);
+              txOrders.push(...createdOrders);
             }
           }
 

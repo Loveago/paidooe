@@ -282,6 +282,8 @@ export function SendSummary({
   totalGb,
   userBalance,
   submitting,
+  dispatchProgress = null,
+  dispatchLabel = "",
   submissionEnabled = true,
   unavailableCount = 0,
   onSubmit,
@@ -291,6 +293,8 @@ export function SendSummary({
   totalGb?: number;
   userBalance?: number | null;
   submitting: boolean;
+  dispatchProgress?: number | null;
+  dispatchLabel?: string;
   submissionEnabled?: boolean;
   unavailableCount?: number;
   onSubmit: () => void;
@@ -396,6 +400,31 @@ export function SendSummary({
         </div>
       )}
 
+      {/* Active Dispatch Progress Bar */}
+      {dispatchProgress !== null && (
+        <div className="mb-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-bold">
+            <span className="text-emerald-300 flex items-center gap-1.5">
+              {dispatchProgress >= 100 ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+              )}
+              {dispatchLabel || (dispatchProgress >= 100 ? "Orders dispatched!" : "Processing orders…")}
+            </span>
+            <span className="font-mono font-black text-emerald-300 tabular-nums">
+              {Math.min(100, Math.round(dispatchProgress))}%
+            </span>
+          </div>
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800/90 ring-1 ring-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 transition-all duration-300 ease-out"
+              style={{ width: `${Math.max(4, Math.min(100, Math.round(dispatchProgress)))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Dispatch Action Button */}
       <button
         type="button"
@@ -415,7 +444,11 @@ export function SendSummary({
         {submitting ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin text-white" />
-            <span>Processing Gateway Dispatch…</span>
+            <span>
+              {dispatchProgress !== null
+                ? `Dispatching… ${Math.min(100, Math.round(dispatchProgress))}%`
+                : "Processing Gateway Dispatch…"}
+            </span>
           </>
         ) : hasUnavailable ? (
           <>

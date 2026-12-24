@@ -86,6 +86,8 @@ export default function SendOrderPage() {
   const [dragging, setDragging] = React.useState(false);
   const [lines, setLines] = React.useState<Line[]>([]);
   const [submitting, setSubmitting] = React.useState(false);
+  const [dispatchProgress, setDispatchProgress] = React.useState<number | null>(null);
+  const [dispatchLabel, setDispatchLabel] = React.useState("");
   const [parsingQueue, setParsingQueue] = React.useState(false);
   const [result, setResult] = React.useState<string | null>(null);
   const [userBalance, setUserBalance] = React.useState<number | null>(null);
@@ -894,7 +896,21 @@ export default function SendOrderPage() {
     }
     setSubmitting(true);
     setResult(null);
+    setDispatchProgress(12);
+    setDispatchLabel("Validating queue…");
+
+    const progressTimer = window.setInterval(() => {
+      setDispatchProgress((prev) => {
+        if (prev === null || prev >= 92) return prev;
+        const next = prev < 40 ? prev + 10 : prev < 70 ? prev + 6 : prev + 2;
+        if (next >= 65) setDispatchLabel(`Dispatching ${ordersToSend.length} order(s)…`);
+        else if (next >= 35) setDispatchLabel("Checking recipient numbers…");
+        return Math.min(92, next);
+      });
+    }, 250);
+
     const orderCost = ordersToSend.reduce((s, l) => s + (l.price ?? 0), 0);
+    let succeeded = false;
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
@@ -924,6 +940,10 @@ export default function SendOrderPage() {
         }
         return;
       }
+      succeeded = true;
+      window.clearInterval(progressTimer);
+      setDispatchProgress(100);
+      setDispatchLabel("Dispatched — 100% complete!");
       setResult(`${json.count} order(s) sent — total ${formatGHS(json.total)}. Now processing.`);
       setLines([]);
       setBulkText("");
@@ -943,7 +963,17 @@ export default function SendOrderPage() {
       }
       toast("Orders sent!", "success");
     } finally {
+      window.clearInterval(progressTimer);
       setSubmitting(false);
+      if (succeeded) {
+        window.setTimeout(() => {
+          setDispatchProgress(null);
+          setDispatchLabel("");
+        }, 900);
+      } else {
+        setDispatchProgress(null);
+        setDispatchLabel("");
+      }
     }
   };
 
@@ -1711,6 +1741,8 @@ export default function SendOrderPage() {
             totalGb={totalGb}
             userBalance={userBalance}
             submitting={submitting}
+            dispatchProgress={dispatchProgress}
+            dispatchLabel={dispatchLabel}
             submissionEnabled={submissionEnabled}
             unavailableCount={unavailableIndices.size}
             onSubmit={submit}
