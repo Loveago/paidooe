@@ -133,11 +133,11 @@ export default async function AdminDashboardPage() {
             </span>
             <a
               href="/api/auth/force-logout"
-              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 transition shrink-0"
+              className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 transition shrink-0"
               title="Log out"
+              aria-label="Log out"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Logout</span>
             </a>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
