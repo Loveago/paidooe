@@ -12,7 +12,7 @@ import {
   approveWithdrawal,
   rejectWithdrawal,
 } from "@/lib/storefront";
-import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
+import { getWithdrawalSettings, computeWithdrawalFee } from "@/lib/withdrawal-settings";
 
 const activeWithdrawalUsers = new Set<string>();
 
@@ -64,11 +64,12 @@ export async function POST(request: NextRequest) {
       return apiError(400, `Maximum withdrawal is GHS ${fromPesewas(dynamicMaxWithdrawalP).toFixed(2)}`);
     }
 
-    // Apply percentage fee configured in Admin Settings -> Wallet & Withdrawals
-    const feeP = Math.round(amount * (wdSettings.feePercent / 100));
+    // Apply configured fee (percentage or fixed GHS) from Admin Settings -> Wallet & Withdrawals
+    const feeInfo = computeWithdrawalFee(fromPesewas(amount), wdSettings);
+    const feeP = toPesewas(feeInfo.feeGHS);
 
     if (amount <= feeP) {
-      return apiError(400, `Withdrawal amount must be greater than the GHS ${fromPesewas(feeP).toFixed(2)} fee (${wdSettings.feePercent}%)`);
+      return apiError(400, `Withdrawal amount must be greater than the GHS ${fromPesewas(feeP).toFixed(2)} fee (${feeInfo.label})`);
     }
 
     // We debit the full requested amount from the wallet, payout will be net of fee
@@ -108,8 +109,8 @@ export async function POST(request: NextRequest) {
           momoNumber: input.momoNumber,
           accountName: input.accountName,
           status: "PENDING",
-          note: `Withdrawal request of GHS ${fromPesewas(amount).toFixed(2)} (Fee ${wdSettings.feePercent}%: GHS ${fromPesewas(feeP).toFixed(2)}, Net Payout: GHS ${fromPesewas(payoutAmountP).toFixed(2)})`,
-          adminNote: `Net payout to send: GHS ${fromPesewas(payoutAmountP).toFixed(2)} (Fee ${wdSettings.feePercent}%: GHS ${fromPesewas(feeP).toFixed(2)})`,
+          note: `Withdrawal request of GHS ${fromPesewas(amount).toFixed(2)} (Fee ${feeInfo.label}: GHS ${fromPesewas(feeP).toFixed(2)}, Net Payout: GHS ${fromPesewas(payoutAmountP).toFixed(2)})`,
+          adminNote: `Net payout to send: GHS ${fromPesewas(payoutAmountP).toFixed(2)} (Fee ${feeInfo.label}: GHS ${fromPesewas(feeP).toFixed(2)})`,
         },
       });
     });

@@ -412,7 +412,7 @@ export async function requestAffiliateWithdrawal(
     throw new Error("Invalid withdrawal amount.");
   }
 
-  const { getWithdrawalSettings } = await import("@/lib/withdrawal-settings");
+  const { getWithdrawalSettings, computeWithdrawalFee } = await import("@/lib/withdrawal-settings");
   const wdSettings = await getWithdrawalSettings();
 
   if (input.payoutMethod === "MOMO") {
@@ -562,7 +562,11 @@ export async function requestAffiliateWithdrawal(
         data: { affiliateBalance: { decrement: amount } },
       });
 
-      const fee = Math.round(amount * (wdSettings.feePercent / 100) * 100) / 100;
+      const feeInfo = computeWithdrawalFee(amount, wdSettings);
+      if (amount <= feeInfo.feeGHS) {
+        throw new Error(`Withdrawal amount must be greater than the GHS ${feeInfo.feeGHS.toFixed(2)} fee (${feeInfo.label}).`);
+      }
+      const fee = feeInfo.feeGHS;
       const netAmount = Math.max(0, Math.round((amount - fee) * 100) / 100);
 
       const withdrawal = await tx.affiliateWithdrawal.create({
@@ -578,7 +582,7 @@ export async function requestAffiliateWithdrawal(
           status: "PENDING",
           reference: `AFF-WD-${Date.now().toString(36).toUpperCase()}`,
           note: `MoMo withdrawal request to ${input.network} (${input.momoNumber})${
-            fee > 0 ? ` · Fee ${wdSettings.feePercent}%: GHS ${fee.toFixed(2)} · Net: GHS ${netAmount.toFixed(2)}` : ""
+            fee > 0 ? ` · Fee ${feeInfo.label}: GHS ${fee.toFixed(2)} · Net: GHS ${netAmount.toFixed(2)}` : ""
           }`,
         },
       });

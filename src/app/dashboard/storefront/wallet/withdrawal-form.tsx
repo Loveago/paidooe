@@ -22,7 +22,9 @@ export function WithdrawalForm({
   pending,
   pendingDetails,
   disabled,
+  feeType = "PERCENT",
   feePercent = 0,
+  feeFixedGHS = 0,
   minWithdrawalGHS = 50,
   maxWithdrawalGHS = 10000,
   withdrawalsEnabled = true,
@@ -31,7 +33,9 @@ export function WithdrawalForm({
   pending: boolean;
   pendingDetails?: PendingWithdrawalInfo | null;
   disabled: boolean;
+  feeType?: "PERCENT" | "FIXED";
   feePercent?: number;
+  feeFixedGHS?: number;
   minWithdrawalGHS?: number;
   maxWithdrawalGHS?: number;
   withdrawalsEnabled?: boolean;
@@ -79,8 +83,18 @@ export function WithdrawalForm({
   const numericAmount = parseFloat(amount || "0");
   const feeAmount =
     Number.isFinite(numericAmount) && numericAmount > 0
-      ? Math.round(numericAmount * (feePercent / 100) * 100) / 100
+      ? feeType === "FIXED"
+        ? Math.round(Math.max(0, feeFixedGHS) * 100) / 100
+        : Math.round(numericAmount * (feePercent / 100) * 100) / 100
       : 0;
+  const feeLabel =
+    feeType === "FIXED"
+      ? feeFixedGHS === 0
+        ? "No fee"
+        : `GHS ${feeFixedGHS.toFixed(2)} flat`
+      : feePercent === 0
+        ? "0% (No fee)"
+        : `${feePercent}%`;
   const netPayout =
     Number.isFinite(numericAmount) && numericAmount > 0
       ? Math.max(0, Math.round((numericAmount - feeAmount) * 100) / 100)
@@ -187,11 +201,11 @@ export function WithdrawalForm({
           ) : (
             <>
               <p>
-                Min: GHS {minWithdrawalGHS.toFixed(2)} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feePercent}%{feePercent === 0 ? " (No fee)" : ""}
+                Min: GHS {minWithdrawalGHS.toFixed(2)} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feeLabel}
               </p>
               {numericAmount > 0 && (
                 <p className="text-slate-700 dark:text-slate-300 font-semibold">
-                  Fee ({feePercent}%): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
+                  Fee ({feeType === "FIXED" ? "Flat" : `${feePercent}%`}): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
                 </p>
               )}
             </>

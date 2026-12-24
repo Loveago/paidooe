@@ -2523,40 +2523,120 @@ export default function AdminSettingsPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <div className="space-y-1.5">
-                  <Label>Withdrawal Fee Percent (%)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    max="99"
-                    step="0.1"
-                    value={settings.storefront_withdrawal_fee_percent ?? "0"}
-                    onChange={(e) => setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: e.target.value }))}
-                    placeholder="0"
-                  />
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {["0", "1", "1.5", "2", "2.5", "5"].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() =>
-                          setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: pct }))
-                        }
-                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-                          (settings.storefront_withdrawal_fee_percent ?? "0") === pct
-                            ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                            : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
+              <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <Label className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Withdrawal Fee Type
+                    </Label>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Choose whether MoMo withdrawal fees are charged as a percentage or a fixed GHS amount.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    Percentage deducted from MoMo withdrawals (0% = no fee).
-                  </p>
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1 self-start">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings((s) => ({ ...s, storefront_withdrawal_fee_type: "PERCENT" }))
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        (settings.storefront_withdrawal_fee_type ?? "PERCENT") !== "FIXED"
+                          ? "bg-brand-600 text-white shadow-sm"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      Percentage (%)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings((s) => ({ ...s, storefront_withdrawal_fee_type: "FIXED" }))
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        settings.storefront_withdrawal_fee_type === "FIXED"
+                          ? "bg-brand-600 text-white shadow-sm"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      Fixed Fee (GHS)
+                    </button>
+                  </div>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                {settings.storefront_withdrawal_fee_type === "FIXED" ? (
+                  <div className="space-y-1.5">
+                    <Label>Fixed Withdrawal Fee (GHS)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={settings.storefront_withdrawal_fee_fixed ?? "0"}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, storefront_withdrawal_fee_fixed: e.target.value }))
+                      }
+                      placeholder="0.00"
+                    />
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {["0", "1", "2", "3", "5", "10"].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() =>
+                            setSettings((s) => ({ ...s, storefront_withdrawal_fee_fixed: amt }))
+                          }
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                            (settings.storefront_withdrawal_fee_fixed ?? "0") === amt
+                              ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                              : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"
+                          }`}
+                        >
+                          GHS {amt}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Flat GHS fee deducted per MoMo withdrawal (GHS 0 = no fee).
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label>Withdrawal Fee Percent (%)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="99"
+                      step="0.1"
+                      value={settings.storefront_withdrawal_fee_percent ?? "0"}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: e.target.value }))
+                      }
+                      placeholder="0"
+                    />
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {["0", "1", "1.5", "2", "2.5", "5"].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setSettings((s) => ({ ...s, storefront_withdrawal_fee_percent: pct }))
+                          }
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                            (settings.storefront_withdrawal_fee_percent ?? "0") === pct
+                              ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                              : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Percentage deducted from MoMo withdrawals (0% = no fee).
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <Label>Min Withdrawal (GHS)</Label>
@@ -2589,7 +2669,13 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
               <p className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
-                These rules apply to both <strong>Storefront</strong> and <strong>Affiliate</strong> MoMo withdrawals. Instant transfers to Main/Storefront Wallet remain <strong>0% fee</strong>.
+                Active fee mode:{" "}
+                <strong>
+                  {settings.storefront_withdrawal_fee_type === "FIXED"
+                    ? `Fixed GHS ${Number(settings.storefront_withdrawal_fee_fixed || 0).toFixed(2)}`
+                    : `${Number(settings.storefront_withdrawal_fee_percent || 0)}%`}
+                </strong>
+                . These rules apply to both <strong>Storefront</strong> and <strong>Affiliate</strong> MoMo withdrawals. Instant transfers to Main/Storefront Wallet remain <strong>0% fee</strong>.
               </p>
             </div>
           </div>

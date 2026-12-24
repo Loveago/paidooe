@@ -107,7 +107,9 @@ export default async function StorefrontWalletPage({
             : null
         }
         disabled={storefront.status !== "ENABLED"}
+        feeType={wdSettings.feeType}
         feePercent={wdSettings.feePercent}
+        feeFixedGHS={wdSettings.feeFixedGHS}
         minWithdrawalGHS={wdSettings.minWithdrawalGHS}
         maxWithdrawalGHS={wdSettings.maxWithdrawalGHS}
         withdrawalsEnabled={wdSettings.enabled}
