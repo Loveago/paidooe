@@ -989,7 +989,7 @@ export default function AdminMtnVerificationPage() {
                 >
                   {scanningNow ? (
                     <>
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                       Scanning…
                     </>
                   ) : (
@@ -1000,7 +1000,7 @@ export default function AdminMtnVerificationPage() {
                   )}
                 </Button>
                 <Button
-                  variant={autoScanEnabled ? "outline" : "primary"}
+                  variant={autoScanEnabled ? "outline" : "default"}
                   size="sm"
                   onClick={handleToggleAutoScan}
                   disabled={togglingAutoScan}
