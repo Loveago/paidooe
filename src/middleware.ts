@@ -29,6 +29,10 @@ const AGENT_DOMAIN = cleanDomain(
   process.env.AGENT_DOMAIN || process.env.NEXT_PUBLIC_AGENT_DOMAIN,
   "agent.topiphy.com"
 );
+const VERIFY_DOMAIN = cleanDomain(
+  process.env.VERIFY_DOMAIN || process.env.NEXT_PUBLIC_VERIFY_DOMAIN,
+  "verify.topiphy.com"
+);
 const MAIN_DOMAIN = cleanDomain(
   process.env.MAIN_DOMAIN || process.env.NEXT_PUBLIC_MAIN_DOMAIN,
   "topit9.com"
@@ -118,6 +122,28 @@ export async function middleware(request: NextRequest) {
       host === "buydata.topiphy.com");
   const isAgentDomain =
     !isLocalhost && (host === AGENT_DOMAIN || host === "agent.topiphy.com");
+  const isVerifyDomain =
+    !isLocalhost && (host === VERIFY_DOMAIN || host === "verify.topiphy.com");
+
+  // ---------------------------------------------------------------------------
+  // 0. PUBLIC VERIFICATION REQUEST PORTAL (verify.topiphy.com)
+  // ---------------------------------------------------------------------------
+  if (isVerifyDomain) {
+    if (
+      pathname.startsWith("/api/public/verify") ||
+      pathname.startsWith("/_next") ||
+      pathname.includes(".")
+    ) {
+      return NextResponse.next();
+    }
+    if (pathname !== "/verify") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/verify";
+      url.search = "";
+      return NextResponse.rewrite(url);
+    }
+    return NextResponse.next();
+  }
 
   // ---------------------------------------------------------------------------
   // 1. STOREFRONT DOMAIN ROUTING (topiphy.com / buydata.topiphy.com)

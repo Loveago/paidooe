@@ -1029,43 +1029,8 @@ export default function SendOrderPage() {
       return;
     }
 
-    // Pre-submission check for any unverified MTN numbers
-    const mtnLines = ordersToSubmit.filter((l) => l.network === "MTN");
-    if (mtnLines.length > 0) {
-      try {
-        const checkRes = await fetch("/api/mtn-verification/check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phoneNumbers: mtnLines.map((l) => l.phoneNumber) }),
-        });
-        if (checkRes.ok) {
-          const checkData = await checkRes.json();
-          const unverifiedList: string[] = checkData.unverifiedNumbers ?? [];
-          if (checkData.verificationEnabled && unverifiedList.length > 0) {
-            const unverifiedSet = new Set(unverifiedList);
-            setPendingUnverified({
-              toAdd: ordersToSubmit,
-              unverifiedNumbers: unverifiedList,
-              verifiedItems: ordersToSubmit.filter((l) => !unverifiedSet.has(l.phoneNumber)),
-              verificationEnabled: true,
-              allowUnverifiedSmallGb: Boolean(checkData.allowUnverifiedSmallGb),
-              allowUnverifiedMaxGb: Number(checkData.allowUnverifiedMaxGb) || 5,
-              rawText: null,
-              mode: "submit",
-            });
-            return;
-          }
-        } else {
-          const errorData = await checkRes.json().catch(() => null);
-          toast(errorData?.message || "Failed to verify MTN numbers. Please try again.", "error");
-          return;
-        }
-      } catch {
-        toast("Network error verifying MTN numbers. Please try again.", "error");
-        return;
-      }
-    }
-
+    // Verification checks already ran during Parse & Queue — dispatch directly
+    // (the server still validates authoritatively inside POST /api/orders).
     await executeOrderSubmission(ordersToSubmit);
   };
 
