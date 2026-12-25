@@ -1057,6 +1057,26 @@ async function dispatchTopUpGhOrdersGroup(
 
   for (let i = 0; i < orders.length; i += TOPUPGH_MAX_BATCH_SIZE) {
     const candidateChunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+    // TopUpGH API rejects requests with fewer than 5 orders (HTTP 400).
+    // Wait in PENDING until at least 5 orders are queued instead of spamming 400s.
+    if (!options.allowUnderMin && candidateChunk.length < 5) {
+      const queueMsg = `Queued for TopUpGH (${candidateChunk.length}/5 orders — waiting for minimum 5 orders).`;
+      await prisma.order.updateMany({
+        where: {
+          id: { in: candidateChunk.map((o) => o.id) },
+          status: "PENDING",
+          providerReference: null,
+        },
+        data: { provider: "TOPUPGH", failureReason: queueMsg },
+      });
+      for (const o of candidateChunk) {
+        results.push({
+          orderId: o.id,
+          result: { success: true, provider: "TOPUPGH", status: "PENDING", error: queueMsg },
+        });
+      }
+      continue;
+    }
     // If more than 50 orders are queued, only auto-send full 50-order batches immediately
     // and leave the remainder in the queue until it hits 50 or the timer expires.
     if (
