@@ -857,6 +857,7 @@ export default function OrdersPage() {
                     </div>
 
                     {(() => {
+                      if (o.status !== "CANCELLED" && o.status !== "REFUNDED") return null;
                       const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
                       return safeNote ? (
                         <p
@@ -936,6 +937,7 @@ export default function OrdersPage() {
                       <td className="px-4 py-3.5">
                         <StatusBadge status={o.status} />
                         {(() => {
+                          if (o.status !== "CANCELLED" && o.status !== "REFUNDED") return null;
                           const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
                           return safeNote ? (
                             <p
@@ -1064,6 +1066,7 @@ export default function OrdersPage() {
                   </div>
 
                   {(() => {
+                    if (o.status !== "CANCELLED" && o.status !== "REFUNDED") return null;
                     const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
                     return safeNote ? (
                       <p
@@ -1443,6 +1446,7 @@ export default function OrdersPage() {
                         <td className="px-3 py-2">
                           <StatusBadge status={o.status} />
                           {(() => {
+                            if (o.status !== "CANCELLED" && o.status !== "REFUNDED") return null;
                             const safeNote = sanitizeCustomerRefundNote(o.failureReason, o.amount);
                             return safeNote ? (
                               <p

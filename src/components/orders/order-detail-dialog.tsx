@@ -142,6 +142,7 @@ export function OrderDetailDialog({
               <div><p className="text-xs text-slate-500">Status</p><StatusBadge status={order.status} /></div>
             </div>
             {(() => {
+              if (order.status !== "CANCELLED" && order.status !== "REFUNDED") return null;
               const safeNote = sanitizeCustomerRefundNote(order.failureReason, order.amount);
               return safeNote ? (
                 <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">
