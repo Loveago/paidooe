@@ -25,11 +25,19 @@ export async function POST(request: NextRequest) {
     const input = registerSchema.parse(body);
 
     const mode = await getSignupCodeMode();
+    const isAgentRegistration = Boolean(input.isAgentRegistration);
     const effectiveCode = (input.signupCode?.trim() || input.ref?.trim() || "");
     const codeProvided = !!effectiveCode;
+    const shouldEnforceCode = mode === "REQUIRED" || isAgentRegistration;
+    const shouldProcessCode = mode !== "DISABLED" || isAgentRegistration;
 
-    if (mode === "REQUIRED" && !codeProvided) {
-      return apiError(400, "A valid signup code or affiliate invite code is required to register");
+    if (shouldEnforceCode && !codeProvided) {
+      return apiError(
+        400,
+        isAgentRegistration
+          ? "A valid referral code is required to create a subagent account"
+          : "A valid signup code or affiliate invite code is required to register"
+      );
     }
 
     let codeValidation: {
@@ -40,7 +48,7 @@ export async function POST(request: NextRequest) {
       affiliateUserId?: string;
     } | null = null;
 
-    if (codeProvided && mode !== "DISABLED") {
+    if (codeProvided && shouldProcessCode) {
       codeValidation = await validateSignupCode(effectiveCode);
       if (!codeValidation.valid) {
         return apiError(400, codeValidation.message || "Invalid or expired signup code");
@@ -185,7 +193,7 @@ export async function POST(request: NextRequest) {
         await ensureUserAffiliateCode(userRecord.id, userRecord.name, tx);
 
         let codeResult: { signupCodeId?: string; code: string; isAffiliate?: boolean } | null = null;
-        if (codeProvided && mode !== "DISABLED" && !existing?.signupCodeUsage) {
+        if (codeProvided && shouldProcessCode && !existing?.signupCodeUsage) {
           codeResult = await applySignupCodeInTx(tx, {
             rawCode: effectiveCode,
             userId: userRecord.id,
@@ -296,7 +304,7 @@ export async function POST(request: NextRequest) {
       await ensureUserAffiliateCode(newUser.id, newUser.name, tx);
 
       let codeResult: { signupCodeId?: string; code: string; isAffiliate?: boolean } | null = null;
-      if (codeProvided && mode !== "DISABLED" && !existing?.signupCodeUsage) {
+      if (codeProvided && shouldProcessCode && !existing?.signupCodeUsage) {
         codeResult = await applySignupCodeInTx(tx, {
           rawCode: effectiveCode,
           userId: newUser.id,

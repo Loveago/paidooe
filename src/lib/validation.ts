@@ -67,6 +67,7 @@ export const registerSchema = z
     confirmPassword: z.string().min(1, "Please confirm your password"),
     signupCode: z.string().trim().max(60).optional().or(z.literal("")),
     ref: z.string().trim().max(60).optional().or(z.literal("")),
+    isAgentRegistration: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     const fn = data.firstName.trim().toLowerCase();

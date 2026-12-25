@@ -278,9 +278,19 @@ export function AgentRegisterForm({
 
   const onSubmit = async (data: RegisterInput) => {
     setServerError(null);
+    const effectiveRef = (lockedRefCode || data.signupCode || data.ref || "").trim();
+    if (!effectiveRef) {
+      setServerError("A valid referral code is required to create a subagent account.");
+      return;
+    }
+    if (codeStatus?.checked && !codeStatus.valid) {
+      setServerError(codeStatus.message || "Please enter a valid referral code.");
+      return;
+    }
+
     const payload: RegisterInput = lockedRefCode
-      ? { ...data, ref: lockedRefCode, signupCode: lockedRefCode }
-      : data;
+      ? { ...data, ref: lockedRefCode, signupCode: lockedRefCode, isAgentRegistration: true }
+      : { ...data, ref: effectiveRef, signupCode: effectiveRef, isAgentRegistration: true };
 
     try {
       const res = await fetch("/api/auth/register", {
@@ -858,69 +868,64 @@ export function AgentRegisterForm({
                       </div>
                     </div>
 
-                    {/* Referral Code (locked when provided via URL) */}
-                    {signupCodeMode !== "DISABLED" && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label htmlFor="signupCode" className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
-                            {isRefLocked ? (
-                              <span className="inline-flex items-center gap-1">
-                                Referral code
-                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                                  Locked
-                                </span>
+                    {/* Referral Code (mandatory for subagent registration; locked when provided via URL) */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="signupCode" className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                          {isRefLocked ? (
+                            <span className="inline-flex items-center gap-1">
+                              Referral code
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                Locked
                               </span>
-                            ) : signupCodeMode === "REQUIRED" ? (
-                              <span>
-                                Referral code <span className="text-red-600 dark:text-red-400">*</span>
-                              </span>
-                            ) : (
-                              <span>
-                                Referral code <span className="font-normal text-slate-400">(Optional)</span>
-                              </span>
-                            )}
-                          </label>
-                          {validatingCode && <Spinner className="h-3.5 w-3.5 text-[#059669]" />}
-                        </div>
-                        <div className="relative">
-                          <Ticket className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            id="signupCode"
-                            {...register("signupCode")}
-                            type="text"
-                            readOnly={isRefLocked}
-                            placeholder="e.g. AGENT-123"
-                            className={`${inputCls} uppercase tracking-wider font-mono text-xs ${
-                              isRefLocked
-                                ? "bg-emerald-50/60 border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-800/80 dark:text-emerald-200 cursor-not-allowed pr-9"
-                                : ""
-                            }`}
-                          />
-                          {isRefLocked && (
-                            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                            </span>
+                          ) : (
+                            <span>
+                              Referral code <span className="text-red-600 dark:text-red-400">*</span>
+                            </span>
                           )}
-                        </div>
-                        {codeStatus?.checked && !isRefLocked && (
-                          <p
-                            className={`flex items-center gap-1.5 text-[11px] font-medium ${
-                              codeStatus.valid
-                                ? "text-emerald-700 dark:text-emerald-400"
-                                : "text-red-600 dark:text-red-400"
-                            }`}
-                          >
-                            {codeStatus.valid ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            ) : (
-                              <XCircle className="h-3.5 w-3.5 shrink-0" />
-                            )}
-                            <span>{codeStatus.message}</span>
-                          </p>
-                        )}
-                        {errors.signupCode && (
-                          <p className="text-[11px] text-red-600 dark:text-red-400">{errors.signupCode.message}</p>
+                        </label>
+                        {validatingCode && <Spinner className="h-3.5 w-3.5 text-[#059669]" />}
+                      </div>
+                      <div className="relative">
+                        <Ticket className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          id="signupCode"
+                          {...register("signupCode")}
+                          type="text"
+                          required
+                          readOnly={isRefLocked}
+                          placeholder="e.g. AGENT-123"
+                          className={`${inputCls} uppercase tracking-wider font-mono text-xs ${
+                            isRefLocked
+                              ? "bg-emerald-50/60 border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-800/80 dark:text-emerald-200 cursor-not-allowed pr-9"
+                              : ""
+                          }`}
+                        />
+                        {isRefLocked && (
+                          <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2" />
                         )}
                       </div>
-                    )}
+                      {codeStatus?.checked && !isRefLocked && (
+                        <p
+                          className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                            codeStatus.valid
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-red-600 dark:text-red-400"
+                          }`}
+                        >
+                          {codeStatus.valid ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{codeStatus.message}</span>
+                        </p>
+                      )}
+                      {errors.signupCode && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400">{errors.signupCode.message}</p>
+                      )}
+                    </div>
 
                     {/* Password & Confirm */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
