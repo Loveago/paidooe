@@ -29,6 +29,7 @@ export function StoreApplyForm({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState(false);
+  const [autoApproved, setAutoApproved] = React.useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,9 +53,14 @@ export function StoreApplyForm({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not submit your application");
+      const wasAutoApproved = Boolean(data.autoApproved || data.storefront?.status === "ENABLED");
+      setAutoApproved(wasAutoApproved);
       setDone(true);
       router.refresh();
-      setTimeout(() => router.push("/dashboard/storefront/pending"), 1200);
+      setTimeout(
+        () => router.push(wasAutoApproved ? "/dashboard/storefront" : "/dashboard/storefront/pending"),
+        1200
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your application");
     } finally {
@@ -70,10 +76,12 @@ export function StoreApplyForm({
       <div className="mt-6 rounded-xl border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/10 dark:bg-[#22C55E]/15 p-8 text-center shadow-sm">
         <CheckCircle2 className="mx-auto h-10 w-10 text-[#15803D] dark:text-[#22C55E]" />
         <p className="mt-3 text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
-          Application Ingested Successfully!
+          {autoApproved ? "Storefront Approved & Live!" : "Application Ingested Successfully!"}
         </p>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-          Re-routing to application verification telemetry…
+          {autoApproved
+            ? "Redirecting to your live storefront dashboard…"
+            : "Re-routing to application verification telemetry…"}
         </p>
       </div>
     );

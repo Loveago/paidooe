@@ -7,6 +7,8 @@ import {
   isValidSlug,
   slugify,
   RESERVED_SLUGS,
+  ensureWallet,
+  syncStorefrontProducts,
 } from "@/lib/storefront";
 
 /** Generates a unique, valid public address for a new application. */
@@ -39,12 +41,15 @@ export async function POST(request: NextRequest) {
       return apiError(503, "Storefront applications are currently disabled by administrator.");
     }
 
-    const applyEnabledSetting = await prisma.systemSetting.findUnique({
-      where: { key: "storefront_apply_enabled" },
-    });
+    const [applyEnabledSetting, autoApproveSetting] = await Promise.all([
+      prisma.systemSetting.findUnique({ where: { key: "storefront_apply_enabled" } }),
+      prisma.systemSetting.findUnique({ where: { key: "storefront_auto_approve" } }),
+    ]);
     if (applyEnabledSetting?.value === "false") {
       return apiError(503, "New storefront applications are currently closed.");
     }
+    const autoApprove = autoApproveSetting?.value === "true";
+    const targetStatus = autoApprove ? "ENABLED" : "PENDING";
 
     const input = storefrontApplySchema.parse(await request.json());
 
@@ -69,7 +74,7 @@ export async function POST(request: NextRequest) {
             whatsapp: existing.whatsapp || input.contactNumber,
             whatsappGroupLink: input.whatsappGroupLink,
             description: input.description || null,
-            status: "PENDING",
+            status: targetStatus,
             rejectionNote: null,
           },
         })
@@ -82,11 +87,23 @@ export async function POST(request: NextRequest) {
             whatsapp: input.contactNumber,
             whatsappGroupLink: input.whatsappGroupLink,
             description: input.description || null,
-            status: "PENDING",
+            status: targetStatus,
           },
         });
 
-    return NextResponse.json({ storefront }, { status: existing ? 200 : 201 });
+    if (autoApprove) {
+      await ensureWallet(user.id);
+      try {
+        await syncStorefrontProducts(storefront.id);
+      } catch (syncErr) {
+        console.error("Failed to sync storefront products on auto-approve:", syncErr);
+      }
+    }
+
+    return NextResponse.json(
+      { storefront, autoApproved: autoApprove },
+      { status: existing ? 200 : 201 }
+    );
   } catch (err) {
     return handleRouteError(err);
   }

@@ -62,6 +62,7 @@ export function AdminStorefrontPanel({
   recentWithdrawals = [],
   applications,
   initialStorefrontEnabled = true,
+  initialAutoApprove = false,
 }: {
   storefronts: StorefrontRow[];
   candidates: Candidate[];
@@ -69,6 +70,7 @@ export function AdminStorefrontPanel({
   recentWithdrawals?: WithdrawalRow[];
   applications: ApplicationRow[];
   initialStorefrontEnabled?: boolean;
+  initialAutoApprove?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -77,6 +79,8 @@ export function AdminStorefrontPanel({
   const storefrontDomain = cleanDomain(process.env.NEXT_PUBLIC_STOREFRONT_DOMAIN, "localhost:3000");
   const [storefrontsActive, setStorefrontsActive] = React.useState(initialStorefrontEnabled);
   const [togglingMaster, setTogglingMaster] = React.useState(false);
+  const [autoApprove, setAutoApprove] = React.useState(initialAutoApprove);
+  const [togglingAutoApprove, setTogglingAutoApprove] = React.useState(false);
   const [userId, setUserId] = React.useState("");
   const [userQuery, setUserQuery] = React.useState("");
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
@@ -272,6 +276,33 @@ export function AdminStorefrontPanel({
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "Failed to update storefronts" });
     } finally {
       setTogglingMaster(false);
+    }
+  }
+
+  async function toggleAutoApprove() {
+    setTogglingAutoApprove(true);
+    setMsg(null);
+    try {
+      const nextVal = !autoApprove;
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storefront_auto_approve: nextVal ? "true" : "false" }),
+      });
+      if (!res.ok) throw new Error("Failed to update auto-approve setting");
+      setAutoApprove(nextVal);
+      const text = nextVal
+        ? "Auto-approve enabled — new storefront requests will be approved immediately."
+        : "Auto-approve disabled — new storefront requests require manual admin approval.";
+      toast(text, "success");
+      setMsg({ kind: "ok", text });
+      router.refresh();
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Failed to update auto-approve setting";
+      toast(text, "error");
+      setMsg({ kind: "err", text });
+    } finally {
+      setTogglingAutoApprove(false);
     }
   }
 
@@ -663,6 +694,39 @@ export function AdminStorefrontPanel({
           }`}
         >
           {togglingMaster ? "Updating…" : storefrontsActive ? "Disable All Storefronts" : "Enable All Storefronts"}
+        </button>
+      </div>
+
+      {/* Auto-Approve Storefront Requests Card */}
+      <div className={`rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 transition ${
+        autoApprove
+          ? "border-indigo-200 bg-indigo-50/50 dark:border-indigo-500/20 dark:bg-indigo-500/5"
+          : "border-slate-200 bg-slate-50/70 dark:border-slate-700/60 dark:bg-slate-800/40"
+      }`}>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className={`inline-block h-2.5 w-2.5 rounded-full ${autoApprove ? "bg-indigo-500 animate-pulse" : "bg-slate-400"}`} />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              Auto-Approve Storefront Requests: {autoApprove ? "ON" : "OFF (Manual Review)"}
+            </h3>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {autoApprove
+              ? "New storefront applications are automatically approved, synced, and activated immediately."
+              : "New storefront applications wait in the Pending list for manual admin approval."}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={busy || togglingAutoApprove}
+          onClick={toggleAutoApprove}
+          className={`rounded-xl px-4 py-2 text-xs font-bold transition shadow-sm ${
+            autoApprove
+              ? "bg-slate-700 text-white hover:bg-slate-800 dark:bg-slate-600 dark:hover:bg-slate-500"
+              : "bg-indigo-600 text-white hover:bg-indigo-700"
+          }`}
+        >
+          {togglingAutoApprove ? "Updating…" : autoApprove ? "Turn Off Auto-Approve" : "Turn On Auto-Approve"}
         </button>
       </div>
 

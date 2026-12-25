@@ -379,6 +379,7 @@ export const settingsSchema = z.object({
   afa_enabled: z.enum(["true", "false"]).optional(),
   afa_registration_fee: z.string().max(20).optional(),
   storefront_apply_enabled: z.enum(["true", "false"]).optional(),
+  storefront_auto_approve: z.enum(["true", "false"]).optional(),
   storefront_min_markup: z.string().max(20).optional(),
   storefront_max_markup: z.string().max(20).optional(),
   storefront_min_withdrawal: z.string().max(20).optional(),

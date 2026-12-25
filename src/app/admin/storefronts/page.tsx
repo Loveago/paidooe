@@ -7,7 +7,7 @@ import { Store, Banknote, AlertCircle } from "lucide-react";
 
 export default async function AdminStorefrontsPage() {
   await requireAdmin();
-  const [storefronts, users, withdrawals, recentWithdrawals, applications, wallets, orderCounts, storefrontEnabledSetting] = await Promise.all([
+  const [storefronts, users, withdrawals, recentWithdrawals, applications, wallets, orderCounts, storefrontEnabledSetting, autoApproveSetting] = await Promise.all([
     prisma.storefront.findMany({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
@@ -41,6 +41,7 @@ export default async function AdminStorefrontsPage() {
       _count: { id: true },
     }),
     prisma.systemSetting.findUnique({ where: { key: "storefront_feature_enabled" } }),
+    prisma.systemSetting.findUnique({ where: { key: "storefront_auto_approve" } }),
   ]);
 
   const walletByUserId = new Map(wallets.map((w) => [w.userId, w]));
@@ -177,6 +178,7 @@ export default async function AdminStorefrontsPage() {
           requestedAt: a.updatedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
         }))}
         initialStorefrontEnabled={storefrontEnabledSetting?.value !== "false"}
+        initialAutoApprove={autoApproveSetting?.value === "true"}
       />
     </div>
   );
