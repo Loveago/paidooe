@@ -5,7 +5,8 @@ import { EmptyState, Spinner } from "@/components/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime, formatGHS } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
-import { ClipboardList, Store } from "lucide-react";
+import { ClipboardList, Store, Lock } from "lucide-react";
+import { isStaleProviderLock } from "@/lib/provider-locks";
 
 export interface AdminOrderRow {
   id: number;
@@ -19,6 +20,7 @@ export interface AdminOrderRow {
   externalReference?: string | null;
   providerReference?: string | null;
   createdAt: string;
+  updatedAt?: string;
   batch?: { batchCode: string } | null;
   user?: { name: string; email: string } | null;
   apiCredential?: { name: string; keyPrefix: string } | null;
@@ -114,7 +116,15 @@ export function SingleOrdersTable({
                         <p className="text-[11px] text-slate-400">{formatDateTime(o.createdAt)}</p>
                       </div>
                     </div>
-                    <StatusBadge status={o.status} />
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <StatusBadge status={o.status} />
+                      {isStaleProviderLock(o) && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300">
+                          <Lock className="h-2.5 w-2.5" />
+                          Stuck Lock
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1">
@@ -248,7 +258,15 @@ export function SingleOrdersTable({
                   <td className="px-4 py-3 font-semibold">{o.gbAmount} GB</td>
                   <td className="px-4 py-3 font-semibold">{formatGHS(o.adminAmount ?? o.amount)}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={o.status} />
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={o.status} />
+                      {isStaleProviderLock(o) && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300">
+                          <Lock className="h-2.5 w-2.5" />
+                          Stuck Lock
+                        </span>
+                      )}
+                    </div>
                   </td>
                   {/* Storefront column */}
                   <td className="px-4 py-3">

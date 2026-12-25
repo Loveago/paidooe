@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { X, Clock, User, Store, Code2, Globe, Layers, AlertTriangle, CheckCircle2, XCircle, Copy } from "lucide-react";
+import { X, Clock, User, Store, Code2, Globe, Layers, AlertTriangle, CheckCircle2, XCircle, Copy, Lock, Unlock } from "lucide-react";
 import { Spinner } from "@/components/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTime, formatGHS, getOrderPaymentStatusLabel } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { useToast } from "@/components/toast";
+import { isStaleProviderLock, getProviderLockAgeMinutes } from "@/lib/provider-locks";
 
 interface OrderDetailData {
   id: number;
@@ -171,6 +172,42 @@ export function OrderDetailModal({
     }
   };
 
+  const [unlocking, setUnlocking] = React.useState(false);
+
+  const handleUnlockStaleLock = async () => {
+    if (!order) return;
+    const confirmed = window.confirm(
+      "Verify with the provider first so this order is not double-delivered.\n\nUnlock this stuck dispatch lock?"
+    );
+    if (!confirmed) return;
+    setUnlocking(true);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/unlock`, {
+        method: "POST",
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(d?.error || "Failed to unlock order", "error");
+        return;
+      }
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              providerReference: null,
+              failureReason: "Lock cleared manually by admin",
+            }
+          : prev
+      );
+      toast("Stuck dispatch lock cleared. Order is back in PENDING.", "success");
+      onStatusChanged?.();
+    } catch {
+      toast("Network error unlocking order", "error");
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   React.useEffect(() => {
     if (!orderId) {
       setOrder(null);
@@ -286,6 +323,32 @@ export function OrderDetailModal({
                       <p className="text-[11px] opacity-90 break-all mt-0.5">{origin.detail}</p>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* Stale Provider Lock Warning */}
+              {isStaleProviderLock(order) && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <Lock className="h-4 w-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+                    <div className="min-w-0">
+                      <p className="font-bold text-xs text-amber-900 dark:text-amber-200">
+                        Stuck Dispatch Lock ({getProviderLockAgeMinutes(order)}m old)
+                      </p>
+                      <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5 break-all">
+                        Locked by <span className="font-mono">{order.providerReference}</span>. This usually happens if a server reload interrupted an in-flight API call. Verify with the provider before unlocking to avoid double delivery.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={unlocking}
+                    onClick={handleUnlockStaleLock}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60 cursor-pointer shrink-0"
+                  >
+                    <Unlock className="h-3.5 w-3.5" />
+                    {unlocking ? "Unlocking…" : "Unlock Order"}
+                  </button>
                 </div>
               )}
 
