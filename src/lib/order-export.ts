@@ -181,33 +181,36 @@ export async function exportOrdersToExcel(
   );
 
   // 4. Status update only after successful file generation (§31)
-  const exportBatch = await prisma.$transaction(async (tx) => {
-    const created = await tx.exportBatch.create({
-      data: {
-        exportCode,
-        network: input.network,
-        adminId: input.actor.id,
-        adminLabel: input.actor.label,
-        totalRecipients: orders.length,
-        totalGb,
-        totalAmount,
-        status: "PROCESSING",
-        fileName,
-        isReexport,
-        note: input.reason ?? null,
-      },
-    });
+  const exportBatch = await prisma.$transaction(
+    async (tx) => {
+      const created = await tx.exportBatch.create({
+        data: {
+          exportCode,
+          network: input.network,
+          adminId: input.actor.id,
+          adminLabel: input.actor.label,
+          totalRecipients: orders.length,
+          totalGb,
+          totalAmount,
+          status: "PROCESSING",
+          fileName,
+          isReexport,
+          note: input.reason ?? null,
+          ...(batchIds.length > 0
+            ? { batches: { connect: batchIds.map((id) => ({ id })) } }
+            : {}),
+        },
+      });
 
-    for (const order of orders) {
-      const previousStatus = order.status;
-      const nextStatus: OrderStatus = isReexport
-        ? (order.status as OrderStatus)
+      const orderIds = orders.map((o) => o.id);
+      const targetStatus: OrderStatus | undefined = isReexport
+        ? undefined
         : ((input.targetStatus ?? "PROCESSING") as OrderStatus);
 
-      await tx.order.update({
-        where: { id: order.id },
+      await tx.order.updateMany({
+        where: { id: { in: orderIds } },
         data: {
-          status: nextStatus,
+          ...(targetStatus ? { status: targetStatus } : {}),
           exportBatchId: created.id,
           exportCount: { increment: 1 },
           lastExportedAt: exportedAt,
@@ -216,28 +219,25 @@ export async function exportOrdersToExcel(
         },
       });
 
-      if (previousStatus !== nextStatus) {
-        await tx.orderStatusHistory.create({
-          data: {
-            orderId: order.id,
-            status: nextStatus,
-            previousStatus,
+      if (targetStatus) {
+        const historyRows = orders
+          .filter((o) => o.status !== targetStatus)
+          .map((o) => ({
+            orderId: o.id,
+            status: targetStatus,
+            previousStatus: o.status,
             note: `Exported in ${exportCode} by ${input.actor.label}`,
             changedBy: input.actor.label,
-          },
-        });
+          }));
+        if (historyRows.length > 0) {
+          await tx.orderStatusHistory.createMany({ data: historyRows });
+        }
       }
-    }
 
-    if (batchIds.length > 0) {
-      await tx.exportBatch.update({
-        where: { id: created.id },
-        data: { batches: { set: batchIds.map((id) => ({ id })) } },
-      });
-    }
-
-    return created;
-  });
+      return created;
+    },
+    { maxWait: 10000, timeout: 30000 }
+  );
 
   // Recompute affected order-batch statuses
   for (const batchId of batchIds) {
