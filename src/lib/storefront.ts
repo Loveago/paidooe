@@ -435,13 +435,15 @@ export interface SettleStorefrontPaymentInput {
 
 export async function settleStorefrontPayment(
   input: SettleStorefrontPaymentInput
-): Promise<{ settled: boolean; reason?: string }> {
+): Promise<{ settled: boolean; alreadySettled?: boolean; orderId?: number; reason?: string }> {
   const row = await prisma.storefrontOrder.findUnique({
     where: { paymentReference: input.reference },
     include: { product: { include: { dataPackage: true } } },
   });
   if (!row) return { settled: false, reason: "unknown reference" };
-  if (row.underlyingOrderId) return { settled: true }; // already settled — idempotent
+  if (row.underlyingOrderId) {
+    return { settled: true, alreadySettled: true, orderId: row.underlyingOrderId }; // already settled — idempotent
+  }
 
   if (!row.sellingPrice || row.sellingPrice <= 0) {
     return { settled: false, reason: "Invalid product price" };
@@ -486,7 +488,40 @@ export async function settleStorefrontPayment(
     console.warn("MTN check warning during storefront settlement:", err);
   }
 
-  await prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
+    // Serialize concurrent settlement attempts (webhook, callback, track page, reconcile cron)
+    // across all PM2 cluster workers for the same paymentReference.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`storefront_settle:${input.reference}`}))`;
+
+    const freshRow = await tx.storefrontOrder.findUnique({
+      where: { id: row.id },
+      select: { underlyingOrderId: true },
+    });
+    if (!freshRow) {
+      return { settled: false, reason: "unknown reference" };
+    }
+    if (freshRow.underlyingOrderId) {
+      return { settled: true, alreadySettled: true, orderId: freshRow.underlyingOrderId };
+    }
+
+    // Belt-and-suspenders guard: if an Order already exists for this paymentReference,
+    // relink it instead of creating a second Order.
+    const existingOrder = await tx.order.findFirst({
+      where: { externalReference: row.paymentReference, source: "STOREFRONT" },
+      select: { id: true },
+    });
+    if (existingOrder) {
+      await tx.storefrontOrder.updateMany({
+        where: { id: row.id, underlyingOrderId: null },
+        data: {
+          status: "PENDING",
+          underlyingOrderId: existingOrder.id,
+          paidAt: input.paidAt ?? new Date(),
+        },
+      });
+      return { settled: true, alreadySettled: true, orderId: existingOrder.id };
+    }
+
     // 1. Underlying system order so the order lifecycle stays uniform.
     const order = await tx.order.create({
       data: {
@@ -503,15 +538,18 @@ export async function settleStorefrontPayment(
       },
     });
 
-    // 2. Link + mark the storefront order paid (now in fulfillment).
-    await tx.storefrontOrder.update({
-      where: { id: row.id },
+    // 2. Link + mark the storefront order paid atomically only if still unsettled.
+    const claimed = await tx.storefrontOrder.updateMany({
+      where: { id: row.id, underlyingOrderId: null },
       data: {
         status: "PENDING",
         underlyingOrderId: order.id,
         paidAt: input.paidAt ?? new Date(),
       },
     });
+    if (claimed.count === 0) {
+      throw new Error(`Concurrent storefront settlement detected for ${row.id}`);
+    }
 
     // 3. Commission enters the wallet as pending (§25).
     await applyLedgerEntry(tx, wallet.id, {
@@ -530,9 +568,11 @@ export async function settleStorefrontPayment(
       network: row.product.dataPackage.network,
       amount: fromPesewas(row.productCost),
     });
+
+    return { settled: true, alreadySettled: false, orderId: order.id };
   });
 
-  return { settled: true };
+  return txResult;
 }
 
 /**
@@ -606,18 +646,24 @@ export async function verifyAndSettleStorefrontOrder(reference: string): Promise
     });
 
     if (result.settled) {
-      const updated = await prisma.storefrontOrder.findUnique({
-        where: { id: row.id },
-        select: { underlyingOrderId: true },
-      });
-      if (updated?.underlyingOrderId) {
+      const orderId =
+        result.orderId ??
+        (
+          await prisma.storefrontOrder.findUnique({
+            where: { id: row.id },
+            select: { underlyingOrderId: true },
+          })
+        )?.underlyingOrderId ??
+        undefined;
+
+      if (orderId && !result.alreadySettled) {
         // Automatically dispatch storefront order to assigned API provider (TSKCONNECT / Bigwindata / GHConnect)
         try {
           const { getProviderRoutingConfig, dispatchOrder, shouldAutoDispatch } = await import("./provider-apis/router");
           const config = await getProviderRoutingConfig();
           if (shouldAutoDispatch(config)) {
-            dispatchOrder(updated.underlyingOrderId).catch((err) => {
-              console.error(`Auto-dispatch failed for storefront order #${updated.underlyingOrderId}:`, err);
+            dispatchOrder(orderId).catch((err) => {
+              console.error(`Auto-dispatch failed for storefront order #${orderId}:`, err);
             });
           }
         } catch (err) {
@@ -626,8 +672,8 @@ export async function verifyAndSettleStorefrontOrder(reference: string): Promise
       }
       return {
         settled: true,
-        alreadySettled: false,
-        orderId: updated?.underlyingOrderId ?? undefined,
+        alreadySettled: Boolean(result.alreadySettled),
+        orderId,
       };
     }
 

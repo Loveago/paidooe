@@ -156,22 +156,11 @@ export async function settleBuyNowCheckout(input: {
   }
 
   // Create orders atomically only if none exist yet for this reference
-  const createdOrders: SettleBuyNowResult["orders"] = [];
-  const createdIds: number[] = [];
+  const txResult = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`buy_now_settle:${reference}`}))`;
 
-  for (const item of items) {
-    const order = await prisma.order.create({
-      data: {
-        userId,
-        packageId: item.packageId,
-        phoneNumber: item.phoneNumber,
-        network: item.network,
-        gbAmount: Number(item.gbAmount),
-        amount: Number(item.amount),
-        status: "PENDING",
-        externalReference: reference,
-        source: "PORTAL",
-      },
+    const freshExisting = await tx.order.findMany({
+      where: { externalReference: reference, source: "PORTAL" },
       select: {
         id: true,
         phoneNumber: true,
@@ -182,11 +171,63 @@ export async function settleBuyNowCheckout(input: {
         externalReference: true,
       },
     });
-    createdIds.push(order.id);
-    createdOrders.push(order);
-  }
+    if (freshExisting.length > 0) {
+      return {
+        alreadySettled: true,
+        orders: freshExisting,
+        createdIds: [] as number[],
+      };
+    }
+
+    const createdOrders: SettleBuyNowResult["orders"] = [];
+    const createdIds: number[] = [];
+
+    for (const item of items) {
+      const order = await tx.order.create({
+        data: {
+          userId,
+          packageId: item.packageId,
+          phoneNumber: item.phoneNumber,
+          network: item.network,
+          gbAmount: Number(item.gbAmount),
+          amount: Number(item.amount),
+          status: "PENDING",
+          externalReference: reference,
+          source: "PORTAL",
+        },
+        select: {
+          id: true,
+          phoneNumber: true,
+          network: true,
+          gbAmount: true,
+          amount: true,
+          status: true,
+          externalReference: true,
+        },
+      });
+      createdIds.push(order.id);
+      createdOrders.push(order);
+    }
+
+    return {
+      alreadySettled: false,
+      orders: createdOrders,
+      createdIds,
+    };
+  });
 
   await deletePendingBuyNowCheckout(reference);
+
+  if (txResult.alreadySettled) {
+    return {
+      settled: true,
+      alreadySettled: true,
+      orders: txResult.orders,
+      totalAmount: Math.round(txResult.orders.reduce((s, o) => s + Number(o.amount || 0), 0) * 100) / 100,
+    };
+  }
+
+  const { orders: createdOrders, createdIds } = txResult;
 
   // Trigger auto-dispatch according to routing config (keeps TopUpGH timer/batch rules)
   try {

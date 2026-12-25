@@ -55,13 +55,13 @@ export async function settleStorefrontAfaRegistration(reference: string): Promis
   }
 
   await prisma.$transaction(async (tx) => {
-    const fresh = await tx.afaRegistration.findUnique({ where: { id: row.id } });
-    if (!fresh || fresh.paymentStatus === "PAID") return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`afa_settle:${reference}`}))`;
 
-    await tx.afaRegistration.update({
-      where: { id: row.id },
+    const claimed = await tx.afaRegistration.updateMany({
+      where: { id: row.id, paymentStatus: { not: "PAID" } },
       data: { paymentStatus: "PAID" },
     });
+    if (claimed.count === 0) return;
 
     if (row.storefront && row.commissionPesewas > 0) {
       await ensureWallet(row.storefront.userId);

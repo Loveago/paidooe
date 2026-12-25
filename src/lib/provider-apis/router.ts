@@ -441,6 +441,30 @@ export async function dispatchOrder(
       idempotencyKey,
     };
 
+    const tskLockRef = `TSKCONNECT_LOCK:${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+    if (!options.force) {
+      const claim = await prisma.order.updateMany({
+        where: {
+          id: order.id,
+          status: "PENDING",
+          isSandbox: false,
+          providerReference: null,
+        },
+        data: {
+          provider: "TSKCONNECT",
+          providerReference: tskLockRef,
+        },
+      });
+      if (claim.count === 0) {
+        return {
+          success: true,
+          provider: "TSKCONNECT",
+          status: "PROCESSING",
+          error: "Order already claimed or dispatched by another request.",
+        };
+      }
+    }
+
     try {
       const submitRes = await client.submitOrder(submitPayload);
       const durationMs = Date.now() - tskStartTime;
@@ -532,9 +556,13 @@ export async function dispatchOrder(
         } catch {}
       }
 
-      await prisma.order.update({
-        where: { id: order.id },
+      await prisma.order.updateMany({
+        where: {
+          id: order.id,
+          ...(options.force ? {} : { providerReference: tskLockRef }),
+        },
         data: {
+          providerReference: null,
           failureReason: errMsg,
           ...(isUnverified ? { status: "FAILED" } : {}),
         },

@@ -375,6 +375,22 @@ export async function POST(request: NextRequest) {
     try {
       const txResult = await prisma.$transaction(
         async (tx) => {
+          // Serialize concurrent order submissions from the same user so double-clicks
+          // or retries cannot bypass the active-order check or double-create orders.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`user_orders:${user.id}`}))`;
+
+          const txLatestOrders = await tx.order.findMany({
+            where: { phoneNumber: { in: uniquePhones } },
+            orderBy: { createdAt: "desc" },
+            select: { phoneNumber: true, status: true },
+            distinct: ["phoneNumber"],
+          });
+          for (const latestOrder of txLatestOrders) {
+            if (isBlockingOrderStatus(latestOrder.status)) {
+              throw new Error(`ACTIVE_ORDER_EXISTS:${latestOrder.phoneNumber}`);
+            }
+          }
+
           // 1. Atomic balance deduction with balance check
           const debited = await tx.user.updateMany({
             where: { id: user.id, balance: { gte: total }, status: "ACTIVE" },
@@ -492,6 +508,10 @@ export async function POST(request: NextRequest) {
       created = txResult.orders;
       updatedBalance = txResult.newBalance;
     } catch (err: any) {
+      if (err?.message?.startsWith("ACTIVE_ORDER_EXISTS:")) {
+        const phone = err.message.slice("ACTIVE_ORDER_EXISTS:".length);
+        return apiError(400, `An order already exists for ${phone}.`);
+      }
       if (err?.message?.includes("INSUFFICIENT_BALANCE")) {
         return apiError(402, "Insufficient balance. Please top up and try again.");
       }
