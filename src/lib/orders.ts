@@ -730,13 +730,13 @@ export async function changeOrderStatus(
       }
 
       const curReason = order.failureReason || reason || "";
-      if (!curReason.toLowerCase().includes("refund")) {
+      if (!curReason.toLowerCase().includes("refund") && !curReason.toLowerCase().includes("credited to wallet")) {
         await prisma.order.update({
           where: { id: orderId },
           data: {
             failureReason: curReason
-              ? `${curReason} [Full order amount refunded to storefront payout]`
-              : "Full order amount refunded to storefront payout",
+              ? `${curReason} [Amount has been credited to wallet]`
+              : "Amount has been credited to wallet",
           },
         });
       }
