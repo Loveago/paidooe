@@ -135,7 +135,10 @@ export default function AdminSettingsPage() {
     []
   );
 
-  const SYSTEM_DEFAULT_CATEGORIES = React.useMemo(() => ["MTN", "TELECEL", "AIRTELTIGO"], []);
+  const SYSTEM_DEFAULT_CATEGORIES = React.useMemo(
+    () => ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"],
+    []
+  );
 
   const customAnnouncementTemplates: string[] = React.useMemo(() => {
     try {
@@ -681,7 +684,7 @@ export default function AdminSettingsPage() {
                   Package &amp; Order Categories
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Manage network bundle categories beyond the default 3 (MTN, Telecel, AirtelTigo).
+                  Manage network bundle categories beyond the default 4 (MTN, Telecel, AirtelTigo, AirtelTigo Big Time).
                   Custom categories appear in the package manager, pricing matrix, and ordering filters.
                 </p>
               </div>

@@ -125,6 +125,7 @@ export default function AffiliateDashboardPage() {
   // Pricing sheet
   const [pricingSheet, setPricingSheet] = useState<PricingPackage[]>([]);
   const [editedPrices, setEditedPrices] = useState<Record<string, number>>({});
+  const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
   const [selectedNetwork, setSelectedNetwork] = useState<string>("ALL");
 
   // Code editor state
@@ -227,22 +228,28 @@ export default function AffiliateDashboardPage() {
   };
 
   const handlePriceChange = (packageId: string, val: string) => {
-    const num = parseFloat(val);
+    // Allow clearing completely and strip unnecessary leading zeros (e.g. "06" -> "6")
+    const cleaned = val.replace(/^0+(?=\d)/, "");
+    setDraftPrices((prev) => ({ ...prev, [packageId]: cleaned }));
+    const num = parseFloat(cleaned);
     setEditedPrices((prev) => ({
       ...prev,
-      [packageId]: isNaN(num) ? 0 : num,
+      [packageId]: Number.isFinite(num) ? num : 0,
     }));
   };
 
   const handleBulkMarkup = (markupGHS: number) => {
     setEditedPrices((prev) => {
       const next = { ...prev };
+      const nextDraft: Record<string, string> = {};
       pricingSheet.forEach((pkg) => {
         if (selectedNetwork === "ALL" || pkg.network.toUpperCase() === selectedNetwork.toUpperCase()) {
           const newPrice = Math.round((pkg.agentCost + markupGHS) * 100) / 100;
           next[pkg.packageId] = newPrice;
+          nextDraft[pkg.packageId] = String(newPrice);
         }
       });
+      setDraftPrices((d) => ({ ...d, ...nextDraft }));
       return next;
     });
     toast(`Applied +GHS ${markupGHS.toFixed(2)} markup to ${selectedNetwork} packages`, "info");
@@ -251,11 +258,14 @@ export default function AffiliateDashboardPage() {
   const handleResetToCost = () => {
     setEditedPrices((prev) => {
       const next = { ...prev };
+      const nextDraft: Record<string, string> = {};
       pricingSheet.forEach((pkg) => {
         if (selectedNetwork === "ALL" || pkg.network.toUpperCase() === selectedNetwork.toUpperCase()) {
           next[pkg.packageId] = pkg.agentCost;
+          nextDraft[pkg.packageId] = String(pkg.agentCost);
         }
       });
+      setDraftPrices((d) => ({ ...d, ...nextDraft }));
       return next;
     });
     toast(`Reset prices to your wholesale cost for ${selectedNetwork} packages`, "info");
@@ -977,13 +987,29 @@ export default function AffiliateDashboardPage() {
           {/* Controls Bar */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm">
             {/* Network Filters */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-              {[
-                { id: "ALL", label: "All Networks", color: "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white" },
-                { id: "MTN", label: "MTN (Yellow)", color: "bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/30" },
-                { id: "TELECEL", label: "Telecel (Red)", color: "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30" },
-                { id: "AIRTELTIGO", label: "AirtelTigo (Blue)", color: "bg-indigo-500/20 text-indigo-700 dark:text-blue-300 border-indigo-500/30" },
-              ].map((net) => (
+            <div className="flex flex-wrap items-center gap-1.5 pb-1 sm:pb-0">
+              {(() => {
+                const base = [
+                  { id: "ALL", label: "All Networks", color: "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white" },
+                  { id: "MTN", label: "MTN (Yellow)", color: "bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/30" },
+                  { id: "TELECEL", label: "Telecel (Red)", color: "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30" },
+                  { id: "AIRTELTIGO", label: "AirtelTigo iShare", color: "bg-indigo-500/20 text-indigo-700 dark:text-blue-300 border-indigo-500/30" },
+                  { id: "AIRTELTIGO_BIGTIME", label: "AirtelTigo Big Time", color: "bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/30" },
+                ];
+                const seen = new Set(base.map((b) => b.id));
+                const extras = Array.from(
+                  new Set(
+                    pricingSheet
+                      .map((p) => p.network.toUpperCase())
+                      .filter((n) => !seen.has(n))
+                  )
+                ).map((n) => ({
+                  id: n,
+                  label: n.replace(/_/g, " "),
+                  color: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300/50",
+                }));
+                return [...base, ...extras];
+              })().map((net) => (
                 <button
                   key={net.id}
                   onClick={() => setSelectedNetwork(net.id)}
@@ -1046,6 +1072,9 @@ export default function AffiliateDashboardPage() {
               } else if (netUpper === "TELECEL") {
                 borderClass = "border-rose-300 dark:border-rose-500/30 shadow-rose-500/5";
                 headerBadge = "bg-[#E4002B] text-white font-black";
+              } else if (netUpper === "AIRTELTIGO_BIGTIME") {
+                borderClass = "border-sky-300 dark:border-sky-500/30 shadow-sky-500/5";
+                headerBadge = "bg-[#0284C7] text-white font-black";
               } else if (netUpper.includes("AIRTEL")) {
                 borderClass = "border-blue-300 dark:border-indigo-500/30 shadow-indigo-500/5";
                 headerBadge = "bg-[#005fb8] text-white font-black";
@@ -1059,7 +1088,7 @@ export default function AffiliateDashboardPage() {
                   {/* Top Carrier / Package Pill */}
                   <div className="flex items-center justify-between">
                     <span className={`px-2.5 py-1 rounded-lg text-xs tracking-wider uppercase ${headerBadge}`}>
-                      {pkg.network}
+                      {pkg.network.replace(/_/g, " ")}
                     </span>
                     <span className="text-lg font-black text-slate-900 dark:text-white font-mono">
                       {pkg.gbAmount} GB
@@ -1104,8 +1133,19 @@ export default function AffiliateDashboardPage() {
                         type="number"
                         step="0.05"
                         min={pkg.agentCost}
-                        value={currentPrice}
+                        value={
+                          pkg.packageId in draftPrices
+                            ? draftPrices[pkg.packageId]
+                            : String(currentPrice)
+                        }
                         onChange={(e) => handlePriceChange(pkg.packageId, e.target.value)}
+                        onBlur={() => {
+                          setDraftPrices((prev) => {
+                            const next = { ...prev };
+                            delete next[pkg.packageId];
+                            return next;
+                          });
+                        }}
                         className="pl-12 h-10 font-mono font-bold text-slate-900 dark:text-white rounded-xl focus:border-emerald-500"
                       />
                     </div>
