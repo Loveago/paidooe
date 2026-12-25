@@ -125,6 +125,39 @@ export async function POST(request: NextRequest) {
         { status: 402 }
       );
     }
+    const smsActive = await isArkeselSmsVerificationActive();
+    const isAdmin = user.role === "ADMIN";
+    const secretaryNoOtp = (await getSetting("secretary_login_without_otp", "false")) === "true";
+    const isSecretaryExempt = user.role === "SECRETARY" && secretaryNoOtp;
+
+    if (user.status === "PENDING_VERIFICATION" || (user.status === "ACTIVE" && !user.phoneVerified && !isAdmin && !isSecretaryExempt && smsActive)) {
+      if (smsActive && user.phone) {
+        const smsRes = await createAndSendPhoneOtp({
+          userId: user.id,
+          phone: user.phone,
+          purpose: "SIGNUP",
+        });
+        if (!smsRes.success) {
+          return apiError(502, smsRes.error || "Please verify your phone number. Failed to send OTP code.");
+        }
+
+        await recordAudit({
+          userId: user.id,
+          actorLabel: user.email,
+          action: "auth.login_phone_otp_required",
+          target: `user:${user.id}`,
+          ip,
+          userAgent: request.headers.get("user-agent"),
+        });
+
+        return NextResponse.json({
+          requirePhoneOtp: true,
+          userId: user.id,
+          phone: user.phone,
+        });
+      }
+      return apiError(403, "Your account is pending OTP verification. Please verify your phone number before signing in.");
+    }
     if (user.status !== "ACTIVE") {
       return apiError(403, "This account has been disabled. Contact support.");
     }
@@ -135,16 +168,13 @@ export async function POST(request: NextRequest) {
 
     const loginPhoneOtpEnabled = (await getSetting("login_phone_otp_enabled", "false")) === "true";
     const loginOtpEnabled = (await getSetting("login_otp_enabled", "false")) === "true";
-    const secretaryNoOtp = (await getSetting("secretary_login_without_otp", "false")) === "true";
-    const isAdmin = user.role === "ADMIN";
-    const isSecretaryExempt = user.role === "SECRETARY" && secretaryNoOtp;
 
     if (
       loginPhoneOtpEnabled &&
       !isAdmin &&
       !isSecretaryExempt &&
       user.phone &&
-      (await isArkeselSmsVerificationActive())
+      smsActive
     ) {
       await createAndSendPhoneOtp({
         userId: user.id,

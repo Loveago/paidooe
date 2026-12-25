@@ -31,9 +31,21 @@ export async function POST(request: NextRequest) {
       return apiError(400, result.error || "Invalid verification code.");
     }
 
+    const existing = await prisma.user.findUnique({
+      where: { id: result.userId },
+      select: { status: true },
+    });
+    if (!existing) {
+      return apiError(404, "Account not found.");
+    }
+    const nextStatus = existing.status === "PENDING_VERIFICATION" ? "ACTIVE" : existing.status;
+
     const user = await prisma.user.update({
       where: { id: result.userId },
-      data: { phoneVerified: true },
+      data: {
+        phoneVerified: true,
+        status: nextStatus,
+      },
       select: {
         id: true,
         email: true,

@@ -124,6 +124,108 @@ export function AdminStorefrontPanel({
     [toast]
   );
   const [busy, setBusy] = React.useState(false);
+  const [approvingAppId, setApprovingAppId] = React.useState<string | null>(null);
+  const [bulkApproving, setBulkApproving] = React.useState(false);
+  const [selectedAppIds, setSelectedAppIds] = React.useState<Set<string>>(new Set());
+
+  const pendingApps = React.useMemo(
+    () => applications.filter((a) => a.status === "PENDING"),
+    [applications]
+  );
+  const allPendingSelected =
+    pendingApps.length > 0 && pendingApps.every((a) => selectedAppIds.has(a.id));
+
+  const toggleAppSelection = (id: string) => {
+    setSelectedAppIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllPending = () => {
+    if (allPendingSelected) {
+      setSelectedAppIds(new Set());
+    } else {
+      setSelectedAppIds(new Set(pendingApps.map((a) => a.id)));
+    }
+  };
+
+  async function approveSingleApp(a: ApplicationRow) {
+    setApprovingAppId(a.id);
+    toast(`Approving ${a.name}…`, "info");
+    try {
+      const ok = await call(
+        "/api/admin/storefronts",
+        { userId: a.userId, action: "APPROVE", slug: approveSlugs[a.id] ?? a.slug },
+        `Approved ${a.name} — store is live.`
+      );
+      if (ok) {
+        setSelectedAppIds((prev) => {
+          const next = new Set(prev);
+          next.delete(a.id);
+          return next;
+        });
+      }
+    } finally {
+      setApprovingAppId(null);
+    }
+  }
+
+  async function bulkApproveApps(targets: ApplicationRow[]) {
+    if (targets.length === 0) return;
+    setBulkApproving(true);
+    setBusy(true);
+    setMsgState(null);
+    toast(`Approving ${targets.length} storefront${targets.length === 1 ? "" : "s"}…`, "info");
+    let okCount = 0;
+    const errors: string[] = [];
+    try {
+      for (const a of targets) {
+        try {
+          const res = await fetch("/api/admin/storefronts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: a.userId,
+              action: "APPROVE",
+              slug: approveSlugs[a.id] ?? a.slug,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            errors.push(`${a.name}: ${data?.error || "failed"}`);
+          } else {
+            okCount += 1;
+          }
+        } catch {
+          errors.push(`${a.name}: network error`);
+        }
+      }
+      setSelectedAppIds(new Set());
+      if (errors.length === 0) {
+        setMsg({
+          kind: "ok",
+          text: `Approved ${okCount} storefront${okCount === 1 ? "" : "s"} — stores are live.`,
+        });
+      } else if (okCount > 0) {
+        setMsg({
+          kind: "ok",
+          text: `Approved ${okCount} storefront${okCount === 1 ? "" : "s"}. ${errors.length} failed: ${errors.join("; ")}`,
+        });
+      } else {
+        setMsg({
+          kind: "err",
+          text: `Bulk approve failed: ${errors.join("; ")}`,
+        });
+      }
+      router.refresh();
+    } finally {
+      setBulkApproving(false);
+      setBusy(false);
+    }
+  }
 
   const totalAvailableBalance = React.useMemo(
     () => storefronts.reduce((sum, s) => sum + (s.availableBalance ?? 0), 0),
@@ -566,9 +668,54 @@ export function AdminStorefrontPanel({
 
       {/* Store applications (user-submitted) */}
       <section>
-        <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-          Store applications ({applications.filter((a) => a.status === "PENDING").length} pending)
-        </h2>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+              Store applications ({pendingApps.length} pending)
+            </h2>
+            {pendingApps.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allPendingSelected}
+                  onChange={toggleSelectAllPending}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600"
+                />
+                Select all
+              </label>
+            )}
+          </div>
+          {pendingApps.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedAppIds.size > 0 && (
+                <button
+                  type="button"
+                  disabled={busy || bulkApproving}
+                  onClick={() =>
+                    bulkApproveApps(pendingApps.filter((a) => selectedAppIds.has(a.id)))
+                  }
+                  className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                >
+                  {bulkApproving
+                    ? "Approving…"
+                    : `Approve Selected (${selectedAppIds.size})`}
+                </button>
+              )}
+              {pendingApps.length > 1 && selectedAppIds.size === 0 && (
+                <button
+                  type="button"
+                  disabled={busy || bulkApproving}
+                  onClick={() => bulkApproveApps(pendingApps)}
+                  className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                >
+                  {bulkApproving
+                    ? "Approving…"
+                    : `Approve All (${pendingApps.length})`}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         <div className="space-y-3">
           {applications.length === 0 && (
             <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
@@ -578,7 +725,17 @@ export function AdminStorefrontPanel({
           {applications.map((a) => (
             <div key={a.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="flex items-start gap-3">
+                  {a.status === "PENDING" && (
+                    <input
+                      type="checkbox"
+                      checked={selectedAppIds.has(a.id)}
+                      onChange={() => toggleAppSelection(a.id)}
+                      className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600 cursor-pointer"
+                      aria-label={`Select ${a.name}`}
+                    />
+                  )}
+                  <div>
                   <p className="font-bold text-slate-900 dark:text-white">
                     {a.name}
                     <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:bg-white/10">
@@ -609,6 +766,7 @@ export function AdminStorefrontPanel({
                     </div>
                   )}
                 </div>
+                </div>
                 {a.status === "PENDING" ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative">
@@ -623,11 +781,11 @@ export function AdminStorefrontPanel({
                       />
                     </div>
                     <button
-                      onClick={() => call("/api/admin/storefronts", { userId: a.userId, action: "APPROVE", slug: approveSlugs[a.id] ?? a.slug }, "Application approved — store is live.")}
-                      disabled={busy}
-                      className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      onClick={() => approveSingleApp(a)}
+                      disabled={busy || bulkApproving}
+                      className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
                     >
-                      Approve
+                      {approvingAppId === a.id ? "Approving…" : "Approve"}
                     </button>
                     <input
                       value={notes[a.id] ?? ""}

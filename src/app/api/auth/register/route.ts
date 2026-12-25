@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       include: { signupCodeUsage: true },
     });
 
-    if (existing && existing.status !== "PENDING_PAYMENT") {
+    if (existing && existing.status !== "PENDING_PAYMENT" && existing.status !== "PENDING_VERIFICATION") {
       return apiError(409, "An account with this email already exists");
     }
 
@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
     const existingPhone = await prisma.user.findFirst({
       where: {
         phone: { in: phoneVariants },
-        status: { not: "PENDING_PAYMENT" },
+        status: { notIn: ["PENDING_PAYMENT", "PENDING_VERIFICATION"] },
       },
       select: { id: true },
     });
@@ -256,28 +256,47 @@ export async function POST(request: NextRequest) {
     // Perform registration and signup code usage inside a transaction
     const smsRequired = await isArkeselSmsVerificationActive();
     const { user, usedCode } = await prisma.$transaction(async (tx) => {
-      const newUser = await tx.user.create({
-        data: {
-          name: fullName,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          username: input.username,
-          email: input.email.toLowerCase(),
-          phone: input.phone,
-          whatsappNumber: input.whatsappNumber || null,
-          phoneVerified: !smsRequired,
-          passwordHash,
-          role: assignedRole,
-          status: "ACTIVE",
-          pricingProfileId: defaultProfileId,
-          referredById,
-        },
-      });
+      const newUser =
+        existing && existing.status === "PENDING_VERIFICATION"
+          ? await tx.user.update({
+              where: { id: existing.id },
+              data: {
+                name: fullName,
+                firstName: input.firstName,
+                lastName: input.lastName,
+                username: input.username,
+                phone: input.phone,
+                whatsappNumber: input.whatsappNumber || null,
+                phoneVerified: !smsRequired,
+                passwordHash,
+                role: assignedRole,
+                status: smsRequired ? "PENDING_VERIFICATION" : "ACTIVE",
+                pricingProfileId: defaultProfileId,
+                ...(referredById ? { referredById } : {}),
+              },
+            })
+          : await tx.user.create({
+              data: {
+                name: fullName,
+                firstName: input.firstName,
+                lastName: input.lastName,
+                username: input.username,
+                email: input.email.toLowerCase(),
+                phone: input.phone,
+                whatsappNumber: input.whatsappNumber || null,
+                phoneVerified: !smsRequired,
+                passwordHash,
+                role: assignedRole,
+                status: smsRequired ? "PENDING_VERIFICATION" : "ACTIVE",
+                pricingProfileId: defaultProfileId,
+                referredById,
+              },
+            });
 
       await ensureUserAffiliateCode(newUser.id, newUser.name, tx);
 
       let codeResult: { signupCodeId?: string; code: string; isAffiliate?: boolean } | null = null;
-      if (codeProvided && mode !== "DISABLED") {
+      if (codeProvided && mode !== "DISABLED" && !existing?.signupCodeUsage) {
         codeResult = await applySignupCodeInTx(tx, {
           rawCode: effectiveCode,
           userId: newUser.id,
