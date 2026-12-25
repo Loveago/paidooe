@@ -406,8 +406,12 @@ export async function POST(request: NextRequest) {
           const txBatches: any[] = [];
           const txOrders: any[] = [];
 
+          if (groups.size > 0) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('next_batch_code'))`;
+          }
+
           for (const [network, lines] of groups) {
-            const batchCode = await nextBatchCode();
+            const batchCode = await nextBatchCode(tx);
             const batch = await tx.orderBatch.create({
               data: {
                 batchCode,

@@ -7,22 +7,26 @@ export interface ActorInfo {
 }
 
 /** Generates the next unique batch code, e.g. CF-BATCH-000184. */
-export async function nextBatchCode(): Promise<string> {
-  const count = await prisma.orderBatch.count();
+export async function nextBatchCode(
+  client: Pick<typeof prisma, "orderBatch"> = prisma
+): Promise<string> {
+  const count = await client.orderBatch.count();
   for (let i = 0; i < 50; i += 1) {
     const code = `CF-BATCH-${String(count + 1 + i).padStart(6, "0")}`;
-    const exists = await prisma.orderBatch.findUnique({ where: { batchCode: code }, select: { id: true } });
+    const exists = await client.orderBatch.findUnique({ where: { batchCode: code }, select: { id: true } });
     if (!exists) return code;
   }
   return `CF-BATCH-${Date.now().toString().slice(-8)}`;
 }
 
 /** Generates the next unique export code, e.g. CF-EXPORT-00091. */
-export async function nextExportCode(): Promise<string> {
-  const count = await prisma.exportBatch.count();
+export async function nextExportCode(
+  client: Pick<typeof prisma, "exportBatch"> = prisma
+): Promise<string> {
+  const count = await client.exportBatch.count();
   for (let i = 0; i < 50; i += 1) {
     const code = `CF-EXPORT-${String(count + 1 + i).padStart(5, "0")}`;
-    const exists = await prisma.exportBatch.findUnique({ where: { exportCode: code }, select: { id: true } });
+    const exists = await client.exportBatch.findUnique({ where: { exportCode: code }, select: { id: true } });
     if (!exists) return code;
   }
   return `CF-EXPORT-${Date.now().toString().slice(-8)}`;
