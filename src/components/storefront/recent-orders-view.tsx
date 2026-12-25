@@ -25,13 +25,23 @@ export interface StorefrontOrderData {
 }
 
 const ORDER_BADGES: Record<string, { label: string; cls: string; dot: string }> = {
+  AWAITING_MOMO: {
+    label: "Awaiting MoMo",
+    cls: "border border-amber-500/30 bg-amber-500/10 text-amber-400",
+    dot: "bg-amber-400",
+  },
   PENDING: {
     label: "Awaiting MoMo",
     cls: "border border-amber-500/30 bg-amber-500/10 text-amber-400",
     dot: "bg-amber-400",
   },
+  ABANDONED: {
+    label: "Abandoned",
+    cls: "border border-slate-400/30 bg-slate-500/10 text-slate-500 dark:text-slate-400",
+    dot: "bg-slate-400",
+  },
   PROCESSING: {
-    label: "Fulfilling USSD",
+    label: "Processing",
     cls: "border border-sky-500/30 bg-sky-500/10 text-sky-400",
     dot: "bg-sky-400 animate-pulse",
   },
@@ -39,6 +49,16 @@ const ORDER_BADGES: Record<string, { label: string; cls: string; dot: string }> 
     label: "Delivered",
     cls: "border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/10 dark:bg-[#22C55E]/15 text-[#15803D] dark:text-[#22C55E]",
     dot: "bg-[#15803D] dark:bg-[#22C55E]",
+  },
+  SUCCESS: {
+    label: "Delivered",
+    cls: "border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/10 dark:bg-[#22C55E]/15 text-[#15803D] dark:text-[#22C55E]",
+    dot: "bg-[#15803D] dark:bg-[#22C55E]",
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    cls: "border border-rose-500/30 bg-rose-500/10 text-rose-400",
+    dot: "bg-rose-400",
   },
   FAILED: {
     label: "Failed",

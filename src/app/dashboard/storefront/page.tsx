@@ -53,7 +53,10 @@ export default async function StorefrontOverviewPage({
         orderBy: { createdAt: "desc" },
         skip: (orderPage - 1) * orderPageSize,
         take: orderPageSize,
-        include: { product: { include: { dataPackage: true } } },
+        include: {
+          product: { include: { dataPackage: true } },
+          underlyingOrder: { select: { status: true } },
+        },
       }),
       prisma.storefrontOrder.count({ where: { storefrontId: storefront.id } }),
       prisma.storefrontWithdrawal.findFirst({ where: { userId: user.id, status: "PENDING" } }),
@@ -298,23 +301,44 @@ export default async function StorefrontOverviewPage({
           </h2>
         </div>
         <RecentOrdersView
-          orders={recentOrders.map((o) => ({
-            id: o.id,
-            seq: o.seq,
-            paymentReference: o.paymentReference,
-            customerPhone: o.customerPhone,
-            customerEmail: o.customerEmail,
-            sellingPrice: o.sellingPrice,
-            commission: o.commission,
-            status: o.status,
-            createdAt: o.createdAt.toISOString(),
-            product: {
-              dataPackage: {
-                network: o.product.dataPackage.network,
-                gbAmount: o.product.dataPackage.gbAmount,
+          orders={recentOrders.map((o) => {
+            const ABANDON_MS = 30 * 60 * 1000;
+            const isPaid = Boolean(o.paidAt || o.underlyingOrderId);
+            let displayStatus: string;
+            if (o.underlyingOrder) {
+              const u = o.underlyingOrder.status;
+              if (u === "SUCCESS") displayStatus = "COMPLETED";
+              else if (u === "PENDING" || u === "PROCESSING") displayStatus = "PROCESSING";
+              else displayStatus = u;
+            } else if (isPaid) {
+              displayStatus =
+                o.status === "COMPLETED"
+                  ? "COMPLETED"
+                  : o.status === "FAILED" || o.status === "CANCELLED" || o.status === "REFUNDED"
+                    ? o.status
+                    : "PROCESSING";
+            } else {
+              displayStatus =
+                Date.now() - o.createdAt.getTime() > ABANDON_MS ? "ABANDONED" : "AWAITING_MOMO";
+            }
+            return {
+              id: o.id,
+              seq: o.seq,
+              paymentReference: o.paymentReference,
+              customerPhone: o.customerPhone,
+              customerEmail: o.customerEmail,
+              sellingPrice: o.sellingPrice,
+              commission: o.commission,
+              status: displayStatus,
+              createdAt: o.createdAt.toISOString(),
+              product: {
+                dataPackage: {
+                  network: o.product.dataPackage.network,
+                  gbAmount: o.product.dataPackage.gbAmount,
+                },
               },
-            },
-          }))}
+            };
+          })}
           totalOrders={totalStoreOrders}
           page={orderPage}
           pageSize={orderPageSize}
