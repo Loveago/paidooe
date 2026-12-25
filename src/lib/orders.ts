@@ -688,17 +688,23 @@ export async function changeOrderStatus(
         ]);
       }
     } else if (order.source === "STOREFRONT") {
-      // Credit the order's product cost (what the agent/sub-agent paid us)
-      // to the storefront owner's withdrawable Payout balance (StorefrontWallet.balance).
-      // Their markup/commission is already reversed by syncCommissionForOrder above,
-      // affiliate commissions are reversed below by reverseAffiliateCommissions, and
-      // admin profit is automatically excluded from Profit Analytics once status != SUCCESS.
+      // Credit the full storefront order sellingPrice (what the customer paid via Paystack,
+      // excluding gateway fees) to the storefront owner's withdrawable Payout balance
+      // (StorefrontWallet.balance) so the agent can refund the customer directly.
+      // Their markup/commission is reversed by syncCommissionForOrder above (from pending
+      // if undelivered, or from available balance if already delivered), affiliate commissions
+      // are reversed below by reverseAffiliateCommissions, and admin profit is automatically
+      // excluded from Profit Analytics once status != SUCCESS.
       try {
         const storeOrder = await prisma.storefrontOrder.findUnique({
           where: { underlyingOrderId: orderId },
           include: { storefront: { select: { userId: true } } },
         });
-        if (storeOrder && storeOrder.storefront?.userId && storeOrder.productCost > 0) {
+        const refundAmountP =
+          storeOrder && storeOrder.sellingPrice > 0
+            ? storeOrder.sellingPrice
+            : storeOrder?.productCost ?? 0;
+        if (storeOrder && storeOrder.storefront?.userId && refundAmountP > 0) {
           const { ensureWallet, applyLedgerEntry, storefrontOrderCode } = await import("./storefront");
           const walletRow = await ensureWallet(storeOrder.storefront.userId);
           const costRefundRef = `REF-COST-ORDER-${order.id}`;
@@ -712,15 +718,15 @@ export async function changeOrderStatus(
             await prisma.$transaction(async (tx) => {
               await applyLedgerEntry(tx, walletRow.id, {
                 type: "ADJUSTMENT",
-                amount: storeOrder.productCost,
+                amount: refundAmountP,
                 reference: costRefundRef,
-                description: `Cost price refund for ${target === "FAILED" ? "failed" : "cancelled"} order ${storefrontOrderCode(storeOrder.seq)} (${order.phoneNumber}) — added to payout`,
+                description: `Full order refund for ${target === "FAILED" ? "failed" : "cancelled"} order ${storefrontOrderCode(storeOrder.seq)} (${order.phoneNumber}) — added to payout`,
               });
             });
           }
         }
       } catch (sfRefundErr) {
-        console.error(`Failed to credit storefront payout cost refund for order #${orderId}:`, sfRefundErr);
+        console.error(`Failed to credit storefront payout refund for order #${orderId}:`, sfRefundErr);
       }
 
       const curReason = order.failureReason || reason || "";
@@ -729,8 +735,8 @@ export async function changeOrderStatus(
           where: { id: orderId },
           data: {
             failureReason: curReason
-              ? `${curReason} [Cost price refunded to storefront payout]`
-              : "Cost price refunded to storefront payout",
+              ? `${curReason} [Full order amount refunded to storefront payout]`
+              : "Full order amount refunded to storefront payout",
           },
         });
       }

@@ -233,6 +233,12 @@ export interface LedgerEntry {
   amount: number;
   reference?: string;
   description?: string;
+  /**
+   * Optional hint for COMMISSION_REVERSAL so we drain the exact bucket that
+   * currently holds this order's commission ("PENDING" for undelivered orders,
+   * "BALANCE" for already-delivered orders).
+   */
+  sourceBucket?: "PENDING" | "BALANCE";
 }
 
 export async function applyLedgerEntry(
@@ -257,12 +263,21 @@ export async function applyLedgerEntry(
       balanceAfter += entry.amount;
       break;
     case "COMMISSION_REVERSAL": {
-      // Refund/failure after crediting — take pending first, then balance (§38).
-      // If the commission was already withdrawn the balance clamps at 0
-      // (platform absorbs it) so the ledger stays consistent.
-      const fromPending = Math.min(pendingBefore, entry.amount);
-      pendingAfter = pendingBefore - fromPending;
-      balanceAfter = Math.max(0, balanceBefore - (entry.amount - fromPending));
+      // Scenario A (order not delivered -> commission still PENDING): drain pending first.
+      // Scenario B (order already delivered -> commission in BALANCE): drain balance first.
+      if (entry.sourceBucket === "PENDING") {
+        const fromPending = Math.min(pendingBefore, entry.amount);
+        pendingAfter = pendingBefore - fromPending;
+        balanceAfter = Math.max(0, balanceBefore - (entry.amount - fromPending));
+      } else if (entry.sourceBucket === "BALANCE") {
+        const fromBalance = Math.min(balanceBefore, entry.amount);
+        balanceAfter = balanceBefore - fromBalance;
+        pendingAfter = Math.max(0, pendingBefore - (entry.amount - fromBalance));
+      } else {
+        const fromPending = Math.min(pendingBefore, entry.amount);
+        pendingAfter = pendingBefore - fromPending;
+        balanceAfter = Math.max(0, balanceBefore - (entry.amount - fromPending));
+      }
       break;
     }
     case "WITHDRAWAL":
@@ -358,11 +373,14 @@ export async function syncCommissionForOrder(
       });
     } else if (reversing) {
       if (storeOrder.commissionState !== "REVERSED") {
+        const sourceBucket: "PENDING" | "BALANCE" =
+          storeOrder.commissionState === "PENDING" ? "PENDING" : "BALANCE";
         await applyLedgerEntry(tx, walletRow.id, {
           type: "COMMISSION_REVERSAL",
           amount: storeOrder.commission,
           reference: storefrontOrderCode(storeOrder.seq),
-          description: `Order ${status.toLowerCase()} — commission reversed`,
+          sourceBucket,
+          description: `Order ${status.toLowerCase()} — commission reversed from ${sourceBucket === "PENDING" ? "pending" : "available"} balance`,
         });
       }
       await tx.storefrontOrder.update({
