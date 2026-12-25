@@ -718,6 +718,19 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {/* Top Table Summary & Page Size Selector */}
+      <Pagination
+        page={page}
+        pages={pages}
+        total={total}
+        pageSize={pageSize}
+        onPage={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
+
       {/* Main Users Table */}
       <AdminUsersTable
         data={data}
@@ -746,17 +759,12 @@ export default function AdminUsersPage() {
         onToggleFreeze={handleFreeze}
       />
 
-      {/* Pagination */}
+      {/* Bottom Pagination */}
       <Pagination
         page={page}
         pages={pages}
         total={total}
-        pageSize={pageSize}
         onPage={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
       />
 
       {/* Single User Deletion Confirmation Dialog */}
