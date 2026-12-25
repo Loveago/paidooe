@@ -887,7 +887,7 @@ export async function syncAllStorefrontsForProfile(
     select: { id: true },
   });
   for (const u of users) {
-    await syncAllStorefrontsForUser(u.id, { force: true });
+    await syncAllStorefrontsForUser(u.id);
   }
 
   // Also check if this profile is the active RESELLER profile
@@ -904,7 +904,7 @@ export async function syncAllStorefrontsForProfile(
       select: { id: true },
     });
     for (const u of inheritedUsers) {
-      await syncAllStorefrontsForUser(u.id, { force: true });
+      await syncAllStorefrontsForUser(u.id);
     }
   }
 }

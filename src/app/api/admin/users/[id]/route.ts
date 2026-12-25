@@ -102,14 +102,16 @@ export async function PATCH(
 
     const updated = await prisma.user.update({ where: { id }, data });
 
-    // Sync storefront prices if pricing profile or role changed
+    // Sync storefront prices if pricing profile or role changed (preserve custom markups)
+    const nextProfileId = input.pricingProfileId || null;
+    const prevProfileId = existing.pricingProfileId || null;
     if (
-      (input.pricingProfileId !== undefined && input.pricingProfileId !== existing.pricingProfileId) ||
+      (input.pricingProfileId !== undefined && nextProfileId !== prevProfileId) ||
       (input.role !== undefined && input.role !== existing.role)
     ) {
       try {
         const { syncAllStorefrontsForUser } = await import("@/lib/storefront");
-        await syncAllStorefrontsForUser(id, { force: true });
+        await syncAllStorefrontsForUser(id);
       } catch (syncErr) {
         console.error(`Failed to sync storefront for user ${id}:`, syncErr);
       }

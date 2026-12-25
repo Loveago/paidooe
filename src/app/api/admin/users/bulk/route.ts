@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
       try {
         const { syncAllStorefrontsForUser } = await import("@/lib/storefront");
         for (const uId of targetUserIds) {
-          await syncAllStorefrontsForUser(uId, { force: true });
+          await syncAllStorefrontsForUser(uId);
         }
       } catch (syncErr) {
         console.error("Failed to sync storefronts during bulk profile update:", syncErr);

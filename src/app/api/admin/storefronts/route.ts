@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
       await ensureWallet(input.userId);
       try {
         const { syncStorefrontProducts } = await import("@/lib/storefront");
-        await syncStorefrontProducts(storefront.id, { force: true });
+        await syncStorefrontProducts(storefront.id);
       } catch (syncErr) {
         console.error("Failed to sync storefront products on enable:", syncErr);
       }
@@ -270,7 +270,7 @@ export async function POST(request: NextRequest) {
       await ensureWallet(input.userId);
       try {
         const { syncStorefrontProducts } = await import("@/lib/storefront");
-        await syncStorefrontProducts(storefront.id, { force: true });
+        await syncStorefrontProducts(storefront.id);
       } catch (syncErr) {
         console.error("Failed to sync storefront products on enable:", syncErr);
       }

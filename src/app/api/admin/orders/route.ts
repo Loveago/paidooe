@@ -74,7 +74,16 @@ export async function GET(request: NextRequest) {
             select: {
               seq: true,
               paymentReference: true,
+              productCost: true,
+              sellingPrice: true,
               storefront: { select: { name: true, slug: true } },
+            },
+          },
+          affiliateCommissions: {
+            orderBy: { agentCost: "asc" },
+            take: 1,
+            select: {
+              agentCost: true,
             },
           },
         },
@@ -113,8 +122,21 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const formatted = data.map((o) => {
+      const adminAmount =
+        o.affiliateCommissions && o.affiliateCommissions.length > 0
+          ? o.affiliateCommissions[0].agentCost
+          : o.storefrontOrder && o.storefrontOrder.productCost > 0
+            ? o.storefrontOrder.productCost / 100
+            : o.amount;
+      return {
+        ...o,
+        adminAmount,
+      };
+    });
+
     return NextResponse.json({
-      data,
+      data: formatted,
       total,
       page,
       pageSize,

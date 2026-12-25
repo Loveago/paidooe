@@ -13,6 +13,7 @@ export interface AdminOrderRow {
   network: string;
   gbAmount: number;
   amount: number;
+  adminAmount?: number;
   status: string;
   source?: string;
   externalReference?: string | null;
@@ -130,7 +131,7 @@ export function SingleOrdersTable({
                       {o.gbAmount} GB
                     </span>
                     <span className="font-mono font-bold text-slate-900 dark:text-white">
-                      {formatGHS(o.amount)}
+                      {formatGHS(o.adminAmount ?? o.amount)}
                     </span>
                   </div>
 
@@ -245,7 +246,7 @@ export function SingleOrdersTable({
                     </span>
                   </td>
                   <td className="px-4 py-3 font-semibold">{o.gbAmount} GB</td>
-                  <td className="px-4 py-3 font-semibold">{formatGHS(o.amount)}</td>
+                  <td className="px-4 py-3 font-semibold">{formatGHS(o.adminAmount ?? o.amount)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={o.status} />
                   </td>
