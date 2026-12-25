@@ -4,6 +4,7 @@ import { Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
+import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
 import { getAfaSettings } from "@/lib/afa";
 import { NETWORK_ORDER, storeHref } from "@/components/store/brands";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
@@ -154,10 +155,16 @@ export default async function PublicStorePage({
 
   await syncStorefrontProducts(storefront.id);
 
-  const products = await prisma.storefrontProduct.findMany({
-    where: { storefrontId: storefront.id, isActive: true, dataPackage: { active: true } },
-    include: { dataPackage: true },
-  });
+  const [rawProducts, networkMap] = await Promise.all([
+    prisma.storefrontProduct.findMany({
+      where: { storefrontId: storefront.id, isActive: true, dataPackage: { active: true } },
+      include: { dataPackage: true },
+    }),
+    getNetworkAvailabilityMap(),
+  ]);
+  const products = rawProducts.filter(
+    (p) => networkMap[normalizeNetworkKey(p.dataPackage.network)] !== false
+  );
 
   const seenNetworks = new Set<string>(NETWORK_ORDER);
   const extraNetworks = Array.from(
@@ -246,7 +253,7 @@ export default async function PublicStorePage({
             ...customCategories,
             ...activePackageNetworks.map((p) => p.network),
           ])
-        )}
+        ).filter((n) => networkMap[normalizeNetworkKey(n)] !== false)}
       />
     </div>
   );

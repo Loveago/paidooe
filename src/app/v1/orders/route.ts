@@ -15,6 +15,7 @@ import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { sanitizeCustomerRefundNote } from "@/lib/types";
 import { detectNetworkNameByPrefix } from "@/lib/phone-utils";
 import { handleBatchOrderSubmission } from "@/lib/api-batch-orders";
+import { getNetworkAvailabilityMap, getNetworkDisplayLabel, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -445,6 +446,16 @@ export async function POST(request: NextRequest) {
 
     if (!price || price <= 0) {
       throw new ApiError("INVALID_PACKAGE", "No price configured for this package", 400);
+    }
+
+    // Check if network is enabled by admin
+    const netAvailMap = await getNetworkAvailabilityMap();
+    if (netAvailMap[normalizeNetworkKey(pkg.network)] === false) {
+      throw new ApiError(
+        "NETWORK_DISABLED",
+        `${getNetworkDisplayLabel(pkg.network)} is currently turned off. Please try again later.`,
+        400
+      );
     }
 
     // Check if recipient number already has an active order (PENDING or PROCESSING)

@@ -12,7 +12,7 @@ import { cleanDomain } from "@/lib/storefront-utils";
 import { createAndSendPhoneOtp, isArkeselSmsVerificationActive } from "@/lib/arkesel";
 import { normalizeSignupPhone } from "@/lib/validation";
 
-const MAIN_DOMAIN = cleanDomain(process.env.MAIN_DOMAIN, "toppify.com");
+const MAIN_DOMAIN = cleanDomain(process.env.MAIN_DOMAIN, "topit9.com");
 
 function getCanonicalResetOrigin(request: NextRequest): string {
   if (process.env.APP_URL) {

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { sendOrdersSchema } from "@/lib/validation";
 import { createOrder, getOrderAvailabilityStatus, resolveUserWholesalePrice } from "@/lib/orders";
+import { getNetworkAvailabilityMap, getNetworkDisplayLabel, normalizeNetworkKey } from "@/lib/network-availability";
 import { distributeAffiliateCommissions } from "@/lib/affiliate";
 import {
   validateMtnOrderRecipient,
@@ -60,13 +61,25 @@ export async function POST(request: NextRequest) {
 
     // Enforce package availability: admin-disabled packages must not be
     // orderable, even from a stale page or a crafted request.
-    const activePackages = await prisma.dataPackage.findMany({
-      where: { active: true },
-      select: { id: true, network: true, gbAmount: true },
-    });
-    const activeKeys = new Set(activePackages.map((p) => `${p.network}:${p.gbAmount}`));
-    const activeIds = new Set(activePackages.map((p) => p.id));
+    const [activePackages, networkMap] = await Promise.all([
+      prisma.dataPackage.findMany({
+        where: { active: true },
+        select: { id: true, network: true, gbAmount: true },
+      }),
+      getNetworkAvailabilityMap(),
+    ]);
+    const availablePackages = activePackages.filter(
+      (p) => networkMap[normalizeNetworkKey(p.network)] !== false
+    );
+    const activeKeys = new Set(availablePackages.map((p) => `${p.network}:${p.gbAmount}`));
+    const activeIds = new Set(availablePackages.map((p) => p.id));
     for (const o of deduplicatedOrders) {
+      if (networkMap[normalizeNetworkKey(o.network)] === false) {
+        return apiError(
+          400,
+          `${getNetworkDisplayLabel(o.network)} is currently turned off. Please try again later.`
+        );
+      }
       if (o.packageId) {
         if (!activeIds.has(o.packageId)) {
           return apiError(400, "One or more selected packages are currently unavailable.");

@@ -3,14 +3,19 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { getOrderAvailabilityStatus, getSetting, resolveUserWholesalePrice } from "@/lib/orders";
+import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function GET(request: NextRequest) {
   try {
     const user = await requireUser();
-    const packages = await prisma.dataPackage.findMany({
-      where: { active: true },
-      orderBy: [{ network: "asc" }, { gbAmount: "asc" }, { sortOrder: "asc" }],
-    });
+    const [allPackages, networkMap] = await Promise.all([
+      prisma.dataPackage.findMany({
+        where: { active: true },
+        orderBy: [{ network: "asc" }, { gbAmount: "asc" }, { sortOrder: "asc" }],
+      }),
+      getNetworkAvailabilityMap(),
+    ]);
+    const packages = allPackages.filter((p) => networkMap[normalizeNetworkKey(p.network)] !== false);
 
     const showPricesSetting = await getSetting("show_package_prices_to_users", "true");
     const showPrices = showPricesSetting !== "false";

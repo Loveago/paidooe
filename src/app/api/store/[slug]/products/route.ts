@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleRouteError } from "@/lib/api-helpers";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
+import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
 import { getNetworkValidity } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +99,7 @@ export async function GET(
 
     await syncStorefrontProducts(storefront.id);
 
-    const [products, validitySetting] = await Promise.all([
+    const [rawProducts, validitySetting, networkMap] = await Promise.all([
       prisma.storefrontProduct.findMany({
         where: {
           storefrontId: storefront.id,
@@ -120,7 +121,11 @@ export async function GET(
         },
       }),
       prisma.systemSetting.findUnique({ where: { key: "network_validity_labels" } }),
+      getNetworkAvailabilityMap(),
     ]);
+    const products = rawProducts.filter(
+      (p) => networkMap[normalizeNetworkKey(p.dataPackage.network)] !== false
+    );
 
     let validityMap: Record<string, string> = {};
     if (validitySetting?.value) {

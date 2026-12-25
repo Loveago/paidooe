@@ -10,16 +10,26 @@ import { useToast } from "@/components/toast";
 
 interface Initial {
   name: string;
+  firstName: string;
+  lastName: string;
+  username: string;
   email: string;
   phone: string;
+  whatsappNumber: string;
 }
 
 export function ProfileForms({ initial }: { initial: Initial }) {
   const { toast } = useToast();
   const router = useRouter();
-  const [name, setName] = React.useState(initial.name);
+  const nameParts = initial.name.trim().split(/\s+/);
+  const [firstName, setFirstName] = React.useState(initial.firstName || nameParts[0] || "");
+  const [lastName, setLastName] = React.useState(
+    initial.lastName || nameParts.slice(1).join(" ") || ""
+  );
+  const [username, setUsername] = React.useState(initial.username || "");
   const [email, setEmail] = React.useState(initial.email);
   const [phone, setPhone] = React.useState(initial.phone);
+  const [whatsappNumber, setWhatsappNumber] = React.useState(initial.whatsappNumber || "");
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
@@ -42,7 +52,16 @@ export function ProfileForms({ initial }: { initial: Initial }) {
     }
     setSaving(true);
     try {
-      const body: Record<string, string> = { name, email, phone };
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim() || initial.name;
+      const body: Record<string, string> = {
+        name: fullName,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: username.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        whatsappNumber: whatsappNumber.trim(),
+      };
       if (newPassword) {
         body.newPassword = newPassword;
         body.currentPassword = currentPassword;
@@ -90,15 +109,38 @@ export function ProfileForms({ initial }: { initial: Initial }) {
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="name" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              Full Name
+            <Label htmlFor="firstName" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              First Name
             </Label>
             <Input
-              id="name"
+              id="firstName"
               className={inputCls}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
               required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lastName" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              Last Name
+            </Label>
+            <Input
+              id="lastName"
+              className={inputCls}
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="username" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              Username
+            </Label>
+            <Input
+              id="username"
+              className={inputCls}
+              placeholder="e.g. kofi_data"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/\s+/g, "").toLowerCase())}
             />
           </div>
           <div className="space-y-1.5">
@@ -114,7 +156,7 @@ export function ProfileForms({ initial }: { initial: Initial }) {
               required
             />
           </div>
-          <div className="space-y-1.5 sm:col-span-2">
+          <div className="space-y-1.5">
             <Label htmlFor="phone" className="text-xs font-bold text-slate-700 dark:text-slate-300">
               Phone Number
             </Label>
@@ -128,10 +170,25 @@ export function ProfileForms({ initial }: { initial: Initial }) {
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
               maxLength={10}
             />
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Used for account verification, urgent delivery alerts, and billing receipts.
-            </p>
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="whatsappNumber" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              WhatsApp Number
+            </Label>
+            <Input
+              id="whatsappNumber"
+              type="tel"
+              inputMode="tel"
+              placeholder="0241234567"
+              className={inputCls}
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              maxLength={10}
+            />
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 sm:col-span-2">
+            Used for account verification, urgent delivery alerts, and billing receipts.
+          </p>
         </div>
       </div>
 

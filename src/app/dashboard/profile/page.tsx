@@ -29,8 +29,12 @@ export default async function ProfilePage() {
     where: { id: current.id },
     select: {
       name: true,
+      firstName: true,
+      lastName: true,
+      username: true,
       email: true,
       phone: true,
+      whatsappNumber: true,
       role: true,
       status: true,
       balance: true,
@@ -229,7 +233,17 @@ export default async function ProfilePage() {
 
         {/* Right Column: Forms */}
         <div className="lg:col-span-2">
-          <ProfileForms initial={{ name: user.name, email: user.email, phone: user.phone ?? "" }} />
+          <ProfileForms
+            initial={{
+              name: user.name,
+              firstName: user.firstName ?? "",
+              lastName: user.lastName ?? "",
+              username: user.username ?? "",
+              email: user.email,
+              phone: user.phone ?? "",
+              whatsappNumber: user.whatsappNumber ?? "",
+            }}
+          />
         </div>
       </div>
     </div>

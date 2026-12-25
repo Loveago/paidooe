@@ -10,7 +10,12 @@ import { Spinner } from "@/components/shared";
 export interface AdminUser {
   id: string;
   name: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  username?: string | null;
   email: string;
+  phone?: string | null;
+  whatsappNumber?: string | null;
   role: string;
   status: string;
   balance: number;
@@ -46,8 +51,12 @@ export function UserFormDialog({
   onSaved: () => void;
 }) {
   const { toast } = useToast();
-  const [name, setName] = React.useState("");
+  const [firstName, setFirstName] = React.useState("");
+  const [lastName, setLastName] = React.useState("");
+  const [username, setUsername] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [whatsappNumber, setWhatsappNumber] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [role, setRole] = React.useState("USER");
   const [status, setStatus] = React.useState("ACTIVE");
@@ -57,8 +66,13 @@ export function UserFormDialog({
 
   React.useEffect(() => {
     if (open) {
-      setName(user?.name ?? "");
+      const parts = (user?.name ?? "").trim().split(/\s+/);
+      setFirstName(user?.firstName || parts[0] || "");
+      setLastName(user?.lastName || parts.slice(1).join(" ") || "");
+      setUsername(user?.username ?? "");
       setEmail(user?.email ?? "");
+      setPhone(user?.phone ?? "");
+      setWhatsappNumber(user?.whatsappNumber ?? "");
       setPassword("");
       setRole(user?.role ?? "USER");
       setStatus(user?.status ?? "ACTIVE");
@@ -71,7 +85,20 @@ export function UserFormDialog({
     setSaving(true);
     try {
       const url = user ? `/api/admin/users/${user.id}` : "/api/admin/users";
-      const body: Record<string, unknown> = { name, email, role, status, balance: Number(balance), pricingProfileId: profileId };
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim() || user?.name || "";
+      const body: Record<string, unknown> = {
+        name: fullName,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: username.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        whatsappNumber: whatsappNumber.trim(),
+        role,
+        status,
+        balance: Number(balance),
+        pricingProfileId: profileId,
+      };
       if (!user) body.password = password || undefined;
       else if (password) body.password = password;
 
@@ -133,13 +160,51 @@ export function UserFormDialog({
             </Button>
           </div>
         )}
-        <div className="space-y-1.5">
-          <Label>Name</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label>First Name</Label>
+            <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Last Name</Label>
+            <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          </div>
         </div>
-        <div className="space-y-1.5">
-          <Label>Email</Label>
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label>Username</Label>
+            <Input
+              value={username}
+              placeholder="e.g. kofi_data"
+              onChange={(e) => setUsername(e.target.value.replace(/\s+/g, "").toLowerCase())}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Email</Label>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label>Phone Number</Label>
+            <Input
+              type="tel"
+              placeholder="0241234567"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              maxLength={10}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>WhatsApp Number</Label>
+            <Input
+              type="tel"
+              placeholder="0241234567"
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              maxLength={10}
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label>{user ? "New password (leave blank to keep)" : "Password"}</Label>

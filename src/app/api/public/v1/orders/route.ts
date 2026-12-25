@@ -6,6 +6,7 @@ import { changeOrderStatus, isOrderProcessingHalted, getPricingForProfile, resol
 import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { detectNetworkNameByPrefix } from "@/lib/phone-utils";
 import { handleRouteError } from "@/lib/api-helpers";
+import { getNetworkAvailabilityMap, getNetworkDisplayLabel, normalizeNetworkKey } from "@/lib/network-availability";
 import { z } from "zod";
 
 const ipOf = (req: NextRequest) =>
@@ -92,6 +93,16 @@ export async function POST(request: NextRequest) {
     if (amount <= 0) return fail(request, keyId, endpoint, 400, "No price configured for this package");
 
     // Check if recipient number already has an active order
+    const netAvailMap = await getNetworkAvailabilityMap();
+    if (netAvailMap[normalizeNetworkKey(network)] === false) {
+      return fail(
+        request,
+        keyId,
+        endpoint,
+        400,
+        `${getNetworkDisplayLabel(network)} is currently turned off. Please try again later.`
+      );
+    }
     const latestOrder = await prisma.order.findFirst({
       where: {
         phoneNumber: input.phoneNumber,

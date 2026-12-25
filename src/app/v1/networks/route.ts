@@ -8,6 +8,7 @@ import {
   ApiError,
 } from "@/lib/developer-api";
 import { isOrderProcessingHalted } from "@/lib/orders";
+import { getNetworkAvailabilityMap } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -40,15 +41,17 @@ export async function GET(request: NextRequest) {
     const activeSet = new Set(activePackages.map((p) => p.network.toUpperCase()));
     const halted = await isOrderProcessingHalted();
 
-    const [mtnEnabled, telecelEnabled, atEnabled] = await Promise.all([
+    const [mtnEnabled, telecelEnabled, atEnabled, netMap] = await Promise.all([
       prisma.systemSetting.findUnique({ where: { key: "network_mtn_enabled" } }),
       prisma.systemSetting.findUnique({ where: { key: "network_telecel_enabled" } }),
       prisma.systemSetting.findUnique({ where: { key: "network_airteltigo_enabled" } }),
+      getNetworkAvailabilityMap(),
     ]);
 
-    const mtnOk = !halted && activeSet.has("MTN") && mtnEnabled?.value !== "false";
-    const telecelOk = !halted && activeSet.has("TELECEL") && telecelEnabled?.value !== "false";
-    const atOk = !halted && activeSet.has("AIRTELTIGO") && atEnabled?.value !== "false";
+    const mtnOk = !halted && activeSet.has("MTN") && mtnEnabled?.value !== "false" && netMap.MTN !== false;
+    const telecelOk = !halted && activeSet.has("TELECEL") && telecelEnabled?.value !== "false" && netMap.TELECEL !== false;
+    const atOk = !halted && activeSet.has("AIRTELTIGO") && atEnabled?.value !== "false" && netMap.AIRTELTIGO !== false;
+    const atBigTimeOk = !halted && activeSet.has("AIRTELTIGO_BIGTIME") && netMap.AIRTELTIGO_BIGTIME !== false;
 
     const networks = [
       {
@@ -65,6 +68,11 @@ export async function GET(request: NextRequest) {
         id: "airteltigo",
         name: "AirtelTigo",
         status: atOk ? "AVAILABLE" : "UNAVAILABLE",
+      },
+      {
+        id: "airteltigo_bigtime",
+        name: "AirtelTigo Big Time",
+        status: atBigTimeOk ? "AVAILABLE" : "UNAVAILABLE",
       },
     ];
 

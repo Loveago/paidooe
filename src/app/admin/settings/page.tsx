@@ -34,6 +34,7 @@ import {
   Clock,
 } from "lucide-react";
 import { ProviderApisSettings } from "@/components/admin/provider-apis-settings";
+import { NetworkSwitchesCard } from "@/components/admin/network-switches-card";
 import { DEFAULT_NETWORK_VALIDITY } from "@/lib/types";
 import {
   DEFAULT_SCHEDULED_OFFLINE_END,
@@ -349,6 +350,8 @@ export default function AdminSettingsPage() {
         {/* Category 1: Orders & Submission */}
         {activeCat === "orders" && (
           <div className="space-y-4">
+            <NetworkSwitchesCard />
+
             {/* Number submission kill switch */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between gap-4">

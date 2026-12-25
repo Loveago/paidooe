@@ -18,8 +18,12 @@ export async function GET(
       select: {
         id: true,
         name: true,
+        firstName: true,
+        lastName: true,
+        username: true,
         email: true,
         phone: true,
+        whatsappNumber: true,
         role: true,
         status: true,
         balance: true,
@@ -49,20 +53,48 @@ export async function PATCH(
     const body = await request.json();
     const input = updateUserSchema.parse(body);
 
+    const firstName = typeof body?.firstName === "string" ? body.firstName.trim() : undefined;
+    const lastName = typeof body?.lastName === "string" ? body.lastName.trim() : undefined;
+    const rawUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase() : undefined;
+    const phone = typeof body?.phone === "string" ? body.phone.trim() : undefined;
+    const whatsappNumber =
+      typeof body?.whatsappNumber === "string" ? body.whatsappNumber.trim() : undefined;
+
     const email = input.email.toLowerCase();
     if (email !== existing.email) {
       const dup = await prisma.user.findUnique({ where: { email } });
       if (dup) return apiError(409, "A user with this email already exists");
     }
 
+    if (rawUsername !== undefined && rawUsername.length > 0) {
+      if (rawUsername.length < 3 || rawUsername.length > 40 || !/^[a-z0-9._-]+$/.test(rawUsername)) {
+        return apiError(400, "Username must be 3–40 characters (letters, numbers, ., _, - only)");
+      }
+      const dupUsername = await prisma.user.findFirst({
+        where: { username: rawUsername, NOT: { id } },
+        select: { id: true },
+      });
+      if (dupUsername) return apiError(409, "A user with this username already exists");
+    }
+
+    const derivedName =
+      firstName !== undefined || lastName !== undefined
+        ? `${firstName ?? ""} ${lastName ?? ""}`.trim() || input.name
+        : input.name;
+
     const data: Record<string, unknown> = {
-      name: input.name,
+      name: derivedName,
       email,
       role: input.role,
       status: input.status,
       balance: input.balance,
       pricingProfileId: input.pricingProfileId || null,
     };
+    if (firstName !== undefined) data.firstName = firstName || null;
+    if (lastName !== undefined) data.lastName = lastName || null;
+    if (rawUsername !== undefined) data.username = rawUsername || null;
+    if (phone !== undefined) data.phone = phone || null;
+    if (whatsappNumber !== undefined) data.whatsappNumber = whatsappNumber || null;
     if (input.password) {
       data.passwordHash = await bcrypt.hash(input.password, 10);
       data.tokenVersion = { increment: 1 }; // force re-login everywhere

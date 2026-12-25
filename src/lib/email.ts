@@ -292,7 +292,7 @@ export async function sendApiApprovalEmail(userEmail: string, userName: string, 
   const appUrl = (
     process.env.APP_URL ||
     process.env.NEXTAUTH_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://toppify.com")
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://topit9.com")
   ).replace(/\/$/, "");
 
   await sendEmail({

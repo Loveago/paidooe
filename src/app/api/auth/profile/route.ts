@@ -13,17 +13,43 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const input = updateProfileSchema.parse(body);
 
+    const firstName = typeof body?.firstName === "string" ? body.firstName.trim() : undefined;
+    const lastName = typeof body?.lastName === "string" ? body.lastName.trim() : undefined;
+    const rawUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase() : undefined;
+    const whatsappNumber =
+      typeof body?.whatsappNumber === "string" ? body.whatsappNumber.trim() : undefined;
+
     const email = input.email.toLowerCase();
     if (email !== current.email) {
       const existing = await prisma.user.findUnique({ where: { email } });
       if (existing) return apiError(409, "This email is already in use");
     }
 
+    if (rawUsername !== undefined && rawUsername.length > 0) {
+      if (rawUsername.length < 3 || rawUsername.length > 40 || !/^[a-z0-9._-]+$/.test(rawUsername)) {
+        return apiError(400, "Username must be 3–40 characters (letters, numbers, ., _, - only)");
+      }
+      const existingUsername = await prisma.user.findFirst({
+        where: { username: rawUsername, NOT: { id: current.id } },
+        select: { id: true },
+      });
+      if (existingUsername) return apiError(409, "This username is already taken");
+    }
+
+    const derivedName =
+      firstName !== undefined || lastName !== undefined
+        ? `${firstName ?? ""} ${lastName ?? ""}`.trim() || input.name
+        : input.name;
+
     let data: Record<string, unknown> = {
-      name: input.name,
+      name: derivedName,
       email,
       phone: input.phone || null,
     };
+    if (firstName !== undefined) data.firstName = firstName || null;
+    if (lastName !== undefined) data.lastName = lastName || null;
+    if (rawUsername !== undefined) data.username = rawUsername || null;
+    if (whatsappNumber !== undefined) data.whatsappNumber = whatsappNumber || null;
     let bumpToken = false;
 
     if (input.newPassword) {

@@ -8,6 +8,7 @@ import {
   ApiError,
 } from "@/lib/developer-api";
 import { getDefaultProfileId, getEffectivePricingProfileForUser } from "@/lib/orders";
+import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
       whereClause.active = false;
     }
 
-    const [packages, user, defaultProfileId] = await Promise.all([
+    const [rawPackages, user, defaultProfileId, networkMap] = await Promise.all([
       prisma.dataPackage.findMany({
         where: whereClause,
         orderBy: [{ network: "asc" }, { gbAmount: "asc" }, { sortOrder: "asc" }],
@@ -55,7 +56,11 @@ export async function GET(request: NextRequest) {
         select: { id: true, role: true, pricingProfileId: true },
       }),
       getDefaultProfileId(),
+      getNetworkAvailabilityMap(),
     ]);
+    const packages = rawPackages.filter(
+      (p) => networkMap[normalizeNetworkKey(p.network)] !== false
+    );
 
     // Load price tiers for this user's effective profile
     const profile = await getEffectivePricingProfileForUser(user || { id: authContext.userId });

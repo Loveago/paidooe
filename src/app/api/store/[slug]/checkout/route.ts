@@ -15,6 +15,7 @@ import { getPaystackFeePercentAsync } from "@/lib/paystack";
 import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
 import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { resolveUserWholesalePrice, getOrderAvailabilityStatus } from "@/lib/orders";
+import { getNetworkAvailabilityMap, getNetworkDisplayLabel, normalizeNetworkKey } from "@/lib/network-availability";
 
 /**
  * Public storefront checkout (no sign-in): validates the bundle + recipient
@@ -83,6 +84,13 @@ export async function POST(
     });
     if (!product || !product.isActive) {
       return apiError(404, "That bundle is not available");
+    }
+    const networkMap = await getNetworkAvailabilityMap();
+    if (networkMap[normalizeNetworkKey(product.dataPackage.network)] === false) {
+      return apiError(
+        400,
+        `${getNetworkDisplayLabel(product.dataPackage.network)} is currently turned off. Please try again later.`
+      );
     }
 
     // Central MTN Number Verification Check (§16, §17)
