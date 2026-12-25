@@ -131,6 +131,8 @@ export async function GET(request: NextRequest) {
             : o.amount;
       return {
         ...o,
+        amount: adminAmount,
+        rawAmount: o.amount,
         adminAmount,
       };
     });
