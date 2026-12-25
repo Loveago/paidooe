@@ -452,7 +452,7 @@ export async function POST(request: NextRequest) {
     const netAvailMap = await getNetworkAvailabilityMap();
     if (netAvailMap[normalizeNetworkKey(pkg.network)] === false) {
       throw new ApiError(
-        "NETWORK_DISABLED",
+        "INVALID_PACKAGE",
         `${getNetworkDisplayLabel(pkg.network)} is currently turned off. Please try again later.`,
         400
       );
