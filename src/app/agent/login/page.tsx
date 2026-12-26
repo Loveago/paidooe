@@ -338,10 +338,7 @@ export default function AgentLoginPage() {
             )}
 
             <div className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-500 dark:border-emerald-900/50 dark:text-slate-400">
-              New Sub-Agent?{" "}
-              <Link href="/agent/register" className="font-semibold text-[#059669] dark:text-[#10B981] hover:underline">
-                Create partner account
-              </Link>
+              No account yet? Ask your agent for referral program link.
             </div>
           </div>
         </div>

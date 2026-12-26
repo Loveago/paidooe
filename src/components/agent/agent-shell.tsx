@@ -90,12 +90,11 @@ export function AgentShell({
     setSigningOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
+      setDrawerOpen(false);
       toast("Signed out of Sub-Agent Hub", "info");
-      router.push("/agent/login");
-      router.refresh();
+      window.location.assign("/agent/login?logged_out=1");
     } catch {
       toast("Failed to sign out. Please try again.", "error");
-    } finally {
       setSigningOut(false);
     }
   };
