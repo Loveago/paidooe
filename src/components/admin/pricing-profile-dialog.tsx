@@ -194,6 +194,7 @@ export function PricingProfileDialog({
           MTN: parseAndDeduplicateTiers(netTiers.MTN, "MTN"),
           TELECEL: parseAndDeduplicateTiers(netTiers.TELECEL, "Telecel"),
           AIRTELTIGO: parseAndDeduplicateTiers(netTiers.AIRTELTIGO, "AirtelTigo"),
+          AIRTELTIGO_BIGTIME: parseAndDeduplicateTiers(netTiers.AIRTELTIGO_BIGTIME, "AT Big Time"),
         };
       } catch (err: any) {
         return toast(err.message, "error");
@@ -205,7 +206,9 @@ export function PricingProfileDialog({
           ? formattedNetworkTiers.MTN
           : formattedNetworkTiers.TELECEL.length > 0
           ? formattedNetworkTiers.TELECEL
-          : formattedNetworkTiers.AIRTELTIGO;
+          : formattedNetworkTiers.AIRTELTIGO.length > 0
+          ? formattedNetworkTiers.AIRTELTIGO
+          : formattedNetworkTiers.AIRTELTIGO_BIGTIME;
 
       if (fallbackTiers.length === 0) {
         return toast("Please configure at least one tier for at least one network", "error");
