@@ -1548,33 +1548,6 @@ export default function AdminSettingsPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2">
-                <div className="space-y-1.5">
-                  <Label>Min markup (GHS)</Label>
-                  <Input
-                    value={settings.storefront_min_markup ?? "0.50"}
-                    onChange={(e) => setSettings((s) => ({ ...s, storefront_min_markup: e.target.value }))}
-                    placeholder="0.50"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Max markup (GHS)</Label>
-                  <Input
-                    value={settings.storefront_max_markup ?? "10.00"}
-                    onChange={(e) => setSettings((s) => ({ ...s, storefront_max_markup: e.target.value }))}
-                    placeholder="10.00"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Min MoMo withdrawal (GHS)</Label>
-                  <Input
-                    value={settings.storefront_min_withdrawal ?? "50.00"}
-                    onChange={(e) => setSettings((s) => ({ ...s, storefront_min_withdrawal: e.target.value }))}
-                    placeholder="50.00"
-                  />
-                </div>
-              </div>
-
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <Link href="/admin/storefronts" className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400">
                   Manage Storefront Applications &amp; Withdrawals →

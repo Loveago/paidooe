@@ -727,6 +727,18 @@ export default function OrdersPage() {
         </div>
       </div>
 
+      <Pagination
+        page={page}
+        pages={pages}
+        total={viewMode === "api" ? apiTotal : viewMode === "single" ? singleTotal : undefined}
+        pageSize={pageSize}
+        onPage={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
+
       {loading ? (
         <div className="flex justify-center rounded-2xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] py-12">
           <Spinner className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
@@ -1335,18 +1347,6 @@ export default function OrdersPage() {
           </div>
         </>
       )}
-
-      <Pagination
-        page={page}
-        pages={pages}
-        total={viewMode === "api" ? apiTotal : viewMode === "single" ? singleTotal : undefined}
-        pageSize={pageSize}
-        onPage={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
 
       <Dialog
         open={!!detail || detailLoading}

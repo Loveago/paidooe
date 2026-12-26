@@ -825,6 +825,24 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
+      <Pagination
+        page={page}
+        pages={currentPages}
+        total={currentTotal}
+        onPage={(p) => {
+          setPage(p);
+          setSelectedOrderIds(new Set());
+          setSelectedBatchIds(new Set());
+        }}
+        pageSize={pageSize}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setPage(1);
+          setSelectedOrderIds(new Set());
+          setSelectedBatchIds(new Set());
+        }}
+      />
+
       {/* Tables */}
       {viewMode === "storefront" ? (
         <StorefrontOrdersTable orders={sfOrders} loading={loading} displayStyle={displayStyle} />
@@ -900,24 +918,6 @@ export default function AdminOrdersPage() {
           onChangeStatus={handleBatchStatusChange}
         />
       )}
-
-      <Pagination
-        page={page}
-        pages={currentPages}
-        total={currentTotal}
-        onPage={(p) => {
-          setPage(p);
-          setSelectedOrderIds(new Set());
-          setSelectedBatchIds(new Set());
-        }}
-        pageSize={pageSize}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPage(1);
-          setSelectedOrderIds(new Set());
-          setSelectedBatchIds(new Set());
-        }}
-      />
 
       <BatchDetailSheet
         batchId={detailId}

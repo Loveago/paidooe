@@ -20,7 +20,10 @@ export async function GET() {
     ] = await Promise.all([
       // INCOMING MOMO TODAY (sum of amount of incoming MoMo today)
       prisma.incomingMomoTransaction.aggregate({
-        where: { createdAt: { gte: startOfDay } },
+        where: {
+          createdAt: { gte: startOfDay },
+          status: { in: ["AVAILABLE", "CLAIMED"] },
+        },
         _sum: { amount: true },
         _count: { id: true },
       }),

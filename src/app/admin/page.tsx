@@ -77,7 +77,10 @@ export default async function AdminDashboardPage() {
     isOrderProcessingHalted(),
     // INCOMING MOMO TODAY
     prisma.incomingMomoTransaction.aggregate({
-      where: { createdAt: { gte: startOfDay } },
+      where: {
+        createdAt: { gte: startOfDay },
+        status: { in: ["AVAILABLE", "CLAIMED"] },
+      },
       _sum: { amount: true },
       _count: { id: true },
     }),
