@@ -696,6 +696,30 @@ export default function AdminUsersPage() {
               Bulk Unfreeze
             </Button>
 
+            {/* Export Selected */}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const ids = encodeURIComponent(selectedIds.join(","));
+                window.open(`/api/admin/export?type=users&format=csv&ids=${ids}`, "_blank");
+              }}
+              className="h-8 text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Export CSV
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const ids = encodeURIComponent(selectedIds.join(","));
+                window.open(`/api/admin/export?type=users&format=xlsx&ids=${ids}`, "_blank");
+              }}
+              className="h-8 text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Export Excel
+            </Button>
+
             {/* Bulk Delete */}
             <Button
               size="sm"
