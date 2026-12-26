@@ -599,20 +599,35 @@ export async function approveAffiliateWithdrawal(
   withdrawalId: string,
   adminLabel: string
 ) {
-  const row = await prisma.affiliateWithdrawal.findUnique({
-    where: { id: withdrawalId },
-  });
+  return await prisma.$transaction(async (tx) => {
+    const row = await tx.affiliateWithdrawal.findUnique({
+      where: { id: withdrawalId },
+    });
 
-  if (!row) throw new Error("Withdrawal request not found.");
-  if (row.status !== "PENDING") throw new Error(`Withdrawal is already ${row.status}.`);
+    if (!row) throw new Error("Withdrawal request not found.");
+    if (row.status !== "PENDING") throw new Error(`Withdrawal is already ${row.status}.`);
 
-  return await prisma.affiliateWithdrawal.update({
-    where: { id: withdrawalId },
-    data: {
-      status: "APPROVED",
-      processedBy: adminLabel,
-      processedAt: new Date(),
-    },
+    const updated = await tx.affiliateWithdrawal.update({
+      where: { id: withdrawalId },
+      data: {
+        status: "APPROVED",
+        processedBy: adminLabel,
+        processedAt: new Date(),
+      },
+    });
+
+    await tx.notification.create({
+      data: {
+        userId: row.userId,
+        type: "SUCCESS",
+        title: "Affiliate Withdrawal Approved",
+        message: `Your affiliate withdrawal of GHS ${Number(row.amount).toFixed(2)}${row.momoNumber ? ` to ${row.momoNumber}` : ""} has been approved.`,
+        link: "/dashboard/affiliate",
+        read: false,
+      },
+    });
+
+    return updated;
   });
 }
 
@@ -638,15 +653,29 @@ export async function rejectAffiliateWithdrawal(
       data: { affiliateBalance: { increment: row.amount } },
     });
 
-    return await tx.affiliateWithdrawal.update({
+    const reasonText = (reason || "").trim();
+    const updated = await tx.affiliateWithdrawal.update({
       where: { id: withdrawalId },
       data: {
         status: "REJECTED",
-        adminNote: reason || "Rejected by administrator",
+        adminNote: reasonText || "Rejected by administrator",
         processedBy: adminLabel,
         processedAt: new Date(),
       },
     });
+
+    await tx.notification.create({
+      data: {
+        userId: row.userId,
+        type: "DANGER",
+        title: "Affiliate Withdrawal Rejected",
+        message: `Your affiliate withdrawal of GHS ${Number(row.amount).toFixed(2)} was rejected and refunded to your affiliate balance.${reasonText ? ` Reason: ${reasonText}` : ""}`,
+        link: "/dashboard/affiliate",
+        read: false,
+      },
+    });
+
+    return updated;
   });
 }
 

@@ -775,14 +775,17 @@ export async function approveWithdrawal(withdrawalId: string, adminNote?: string
     const wallet = await tx.storefrontWallet.findUnique({ where: { userId: wd.userId } });
     if (!wallet || wallet.balance < wd.amount) throw new Error("Insufficient wallet balance");
 
+    const ref = wd.reference ?? withdrawalCode(wd.seq);
+    const payoutGHS = fromPesewas(wd.netAmount ?? Math.max(0, wd.amount - (wd.fee ?? 0))).toFixed(2);
+
     await applyLedgerEntry(tx, wallet.id, {
       type: "WITHDRAWAL",
       amount: -wd.amount,
-      reference: withdrawalCode(wd.seq),
+      reference: ref,
       description: wd.network ? `MoMo payout via ${wd.network}` : "MoMo payout",
     });
 
-    return tx.storefrontWithdrawal.update({
+    const updated = await tx.storefrontWithdrawal.update({
       where: { id: withdrawalId },
       data: {
         status: "APPROVED",
@@ -791,22 +794,55 @@ export async function approveWithdrawal(withdrawalId: string, adminNote?: string
         processedAt: new Date(),
       },
     });
+
+    await tx.notification.create({
+      data: {
+        userId: wd.userId,
+        type: "SUCCESS",
+        title: "Withdrawal Approved",
+        message: `Your storefront withdrawal ${ref} (GHS ${payoutGHS} net${wd.momoNumber ? ` to ${wd.momoNumber}` : ""}) has been approved.`,
+        link: "/dashboard/storefront/wallet",
+        read: false,
+      },
+    });
+
+    return updated;
   });
 }
 
 /** Rejects a pending withdrawal without touching the wallet (§28). */
 export async function rejectWithdrawal(withdrawalId: string, adminNote?: string, processedBy?: string) {
-  const wd = await prisma.storefrontWithdrawal.findUnique({ where: { id: withdrawalId } });
-  if (!wd) throw new Error("Withdrawal not found");
-  if (wd.status !== "PENDING") throw new Error("Withdrawal is not pending review");
-  return prisma.storefrontWithdrawal.update({
-    where: { id: withdrawalId },
-    data: {
-      status: "REJECTED",
-      adminNote: adminNote ?? wd.adminNote,
-      processedBy,
-      processedAt: new Date(),
-    },
+  return prisma.$transaction(async (tx) => {
+    const wd = await tx.storefrontWithdrawal.findUnique({ where: { id: withdrawalId } });
+    if (!wd) throw new Error("Withdrawal not found");
+    if (wd.status !== "PENDING") throw new Error("Withdrawal is not pending review");
+
+    const ref = wd.reference ?? withdrawalCode(wd.seq);
+    const amountGHS = fromPesewas(wd.amount).toFixed(2);
+    const reasonText = (adminNote ?? "").trim();
+
+    const updated = await tx.storefrontWithdrawal.update({
+      where: { id: withdrawalId },
+      data: {
+        status: "REJECTED",
+        adminNote: adminNote ?? wd.adminNote,
+        processedBy,
+        processedAt: new Date(),
+      },
+    });
+
+    await tx.notification.create({
+      data: {
+        userId: wd.userId,
+        type: "DANGER",
+        title: "Withdrawal Rejected",
+        message: `Your storefront withdrawal ${ref} (GHS ${amountGHS}) was rejected.${reasonText ? ` Reason: ${reasonText}` : ""}`,
+        link: "/dashboard/storefront/wallet",
+        read: false,
+      },
+    });
+
+    return updated;
   });
 }
 
