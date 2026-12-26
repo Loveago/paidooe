@@ -22,9 +22,9 @@ export async function GET(request: NextRequest) {
     if (network && network !== "ALL") where.network = network;
     if (search) {
       where.OR = [
-        { externalReference: { contains: search } },
-        { phoneNumber: { contains: search } },
-        { user: { email: { contains: search } } },
+        { externalReference: { contains: search, mode: "insensitive" } },
+        { phoneNumber: { contains: search, mode: "insensitive" } },
+        { user: { email: { contains: search, mode: "insensitive" } } },
       ];
     }
 

@@ -19,9 +19,9 @@ export async function GET(request: NextRequest) {
     if (network) where.network = network;
     if (q) {
       where.OR = [
-        { transactionReference: { contains: q } },
-        { user: { name: { contains: q } } },
-        { user: { email: { contains: q } } },
+        { transactionReference: { contains: q, mode: "insensitive" } },
+        { user: { name: { contains: q, mode: "insensitive" } } },
+        { user: { email: { contains: q, mode: "insensitive" } } },
       ];
     }
 

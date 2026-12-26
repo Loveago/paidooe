@@ -56,8 +56,8 @@ export async function GET(request: NextRequest) {
     if (q) {
       const orderId = parseOrderCode(q);
       where.OR = [
-        { order: { is: { phoneNumber: { contains: q } } } },
-        { user: { is: { OR: [{ name: { contains: q } }, { email: { contains: q } }] } } },
+        { order: { is: { phoneNumber: { contains: q, mode: "insensitive" } } } },
+        { user: { is: { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } } },
         ...(orderId && orderId > 0 ? [{ orderId }] : []),
       ];
     }

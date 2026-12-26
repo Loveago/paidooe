@@ -133,14 +133,20 @@ export async function GET(request: NextRequest) {
     }
 
     if (q) {
-      where.OR = [
-        { email: { contains: q } },
-        { name: { contains: q } },
-        { username: { contains: q } },
-        { phone: { contains: q } },
-        { whatsappNumber: { contains: q } },
-        { walletTransactions: { some: { type: "SIGNUP_FEE", reference: { contains: q } } } },
-      ];
+      const cleaned = q.trim().replace(/^@+/, "");
+      if (cleaned) {
+        where.OR = [
+          { email: { contains: cleaned, mode: "insensitive" } },
+          { name: { contains: cleaned, mode: "insensitive" } },
+          { firstName: { contains: cleaned, mode: "insensitive" } },
+          { lastName: { contains: cleaned, mode: "insensitive" } },
+          { username: { contains: cleaned, mode: "insensitive" } },
+          { affiliateCode: { contains: cleaned, mode: "insensitive" } },
+          { phone: { contains: cleaned, mode: "insensitive" } },
+          { whatsappNumber: { contains: cleaned, mode: "insensitive" } },
+          { walletTransactions: { some: { type: "SIGNUP_FEE", reference: { contains: cleaned, mode: "insensitive" } } } },
+        ];
+      }
     }
 
     const [data, total, awaitingPaymentCount, zeroBalanceCount, frozenCount, activeCount, paidRegistrationCount] = await Promise.all([

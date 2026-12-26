@@ -33,11 +33,11 @@ export async function GET(request: NextRequest) {
     if (search) {
       const searchNum = parseInt(search.replace(/^(?:CT|CDI|CF|TSK)-WD-0*/i, ""), 10);
       where.OR = [
-        { momoNumber: { contains: search } },
-        { accountName: { contains: search } },
-        { reference: { contains: search } },
-        { user: { name: { contains: search } } },
-        { user: { email: { contains: search } } },
+        { momoNumber: { contains: search, mode: "insensitive" } },
+        { accountName: { contains: search, mode: "insensitive" } },
+        { reference: { contains: search, mode: "insensitive" } },
+        { user: { name: { contains: search, mode: "insensitive" } } },
+        { user: { email: { contains: search, mode: "insensitive" } } },
         ...(isNaN(searchNum) ? [] : [{ seq: searchNum }]),
       ];
     }

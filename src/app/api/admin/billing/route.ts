@@ -45,9 +45,9 @@ export async function GET(request: NextRequest) {
     if (type) where.type = type;
     if (q) {
       where.OR = [
-        { reference: { contains: q } },
-        { user: { is: { name: { contains: q } } } },
-        { user: { is: { email: { contains: q } } } },
+        { reference: { contains: q, mode: "insensitive" } },
+        { user: { is: { name: { contains: q, mode: "insensitive" } } } },
+        { user: { is: { email: { contains: q, mode: "insensitive" } } } },
       ];
     }
 

@@ -43,10 +43,10 @@ export async function GET(request: NextRequest) {
     }
     if (q) {
       where.OR = [
-        { customerPhone: { contains: q } },
-        { customerEmail: { contains: q } },
-        { paymentReference: { contains: q.toUpperCase() } },
-        { storefront: { is: { name: { contains: q } } } },
+        { customerPhone: { contains: q, mode: "insensitive" } },
+        { customerEmail: { contains: q, mode: "insensitive" } },
+        { paymentReference: { contains: q.toUpperCase(), mode: "insensitive" } },
+        { storefront: { is: { name: { contains: q, mode: "insensitive" } } } },
       ];
     }
 
