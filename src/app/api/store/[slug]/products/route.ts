@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { handleRouteError } from "@/lib/api-helpers";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
-import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
+import {
+  getNetworkAvailabilityState,
+  getNetworkUnavailableReason,
+  normalizeNetworkKey,
+} from "@/lib/network-availability";
 import { getNetworkValidity } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -99,33 +103,32 @@ export async function GET(
 
     await syncStorefrontProducts(storefront.id);
 
-    const [rawProducts, validitySetting, networkMap] = await Promise.all([
-      prisma.storefrontProduct.findMany({
-        where: {
-          storefrontId: storefront.id,
-          isActive: true,
-          dataPackage: {
-            active: true,
-            ...(networkParam ? { network: networkParam } : {}),
-          },
-        },
-        include: {
-          dataPackage: {
-            select: {
-              id: true,
-              gbAmount: true,
-              name: true,
-              network: true,
+    const [rawProducts, validitySetting, { networks: networkMap, reasons: networkReasons }] =
+      await Promise.all([
+        prisma.storefrontProduct.findMany({
+          where: {
+            storefrontId: storefront.id,
+            isActive: true,
+            dataPackage: {
+              active: true,
+              ...(networkParam ? { network: networkParam } : {}),
             },
           },
-        },
-      }),
-      prisma.systemSetting.findUnique({ where: { key: "network_validity_labels" } }),
-      getNetworkAvailabilityMap(),
-    ]);
-    const products = rawProducts.filter(
-      (p) => networkMap[normalizeNetworkKey(p.dataPackage.network)] !== false
-    );
+          include: {
+            dataPackage: {
+              select: {
+                id: true,
+                gbAmount: true,
+                name: true,
+                network: true,
+              },
+            },
+          },
+        }),
+        prisma.systemSetting.findUnique({ where: { key: "network_validity_labels" } }),
+        getNetworkAvailabilityState(),
+      ]);
+    const products = rawProducts;
 
     let validityMap: Record<string, string> = {};
     if (validitySetting?.value) {
@@ -152,16 +155,26 @@ export async function GET(
         storefrontFeatureEnabled: true,
         isActive: true,
         availability,
+        networkAvailability: networkMap,
+        networkReasons,
         reason: null,
         syncedAt: new Date().toISOString(),
-        products: products.map((p) => ({
-          packageId: p.packageId,
-          gbAmount: p.dataPackage.gbAmount,
-          name: p.dataPackage.name,
-          price: fromPesewas(p.sellingPrice),
-          network: p.dataPackage.network,
-          validity: getNetworkValidity(p.dataPackage.network, validityMap),
-        })),
+        products: products.map((p) => {
+          const netKey = normalizeNetworkKey(p.dataPackage.network);
+          const available = networkMap[netKey] !== false;
+          return {
+            packageId: p.packageId,
+            gbAmount: p.dataPackage.gbAmount,
+            name: p.dataPackage.name,
+            price: fromPesewas(p.sellingPrice),
+            network: p.dataPackage.network,
+            validity: getNetworkValidity(p.dataPackage.network, validityMap),
+            available,
+            unavailableReason: available
+              ? null
+              : getNetworkUnavailableReason(p.dataPackage.network, networkReasons),
+          };
+        }),
       },
       { headers: NO_STORE_HEADERS }
     );

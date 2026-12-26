@@ -33,6 +33,8 @@ export interface StorefrontProductItem {
   price: number; // in GHS
   network: string;
   validity?: string;
+  available?: boolean;
+  unavailableReason?: string | null;
 }
 
 interface StorefrontPortalProps {
@@ -51,6 +53,19 @@ interface StorefrontPortalProps {
   };
   products: StorefrontProductItem[];
   availableNetworks: string[];
+  networkAvailability?: Record<string, boolean>;
+  networkReasons?: Record<string, string>;
+}
+
+function normalizeNetKey(network: string): string {
+  const upper = (network || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "AT_ISHARE" || upper === "AIRTELTIGO_ISHARE" || upper === "AT") {
+    return "AIRTELTIGO";
+  }
+  if (upper === "AT_BIGTIME" || upper === "AIRTELTIGO_BIG_TIME" || upper === "AT_BIG_TIME") {
+    return "AIRTELTIGO_BIGTIME";
+  }
+  return upper;
 }
 
 // Carrier prefix detection helper for Ghana
@@ -135,11 +150,34 @@ export function StorefrontPortal({
   storefront,
   products: initialProducts,
   availableNetworks,
+  networkAvailability: initialNetworkAvailability,
+  networkReasons: initialNetworkReasons,
 }: StorefrontPortalProps) {
   const [liveProducts, setLiveProducts] = React.useState<StorefrontProductItem[]>(initialProducts);
+  const [netAvailability, setNetAvailability] = React.useState<Record<string, boolean>>(
+    initialNetworkAvailability ?? {}
+  );
+  const [netReasons, setNetReasons] = React.useState<Record<string, string>>(
+    initialNetworkReasons ?? {}
+  );
   React.useEffect(() => {
     setLiveProducts(initialProducts);
   }, [initialProducts]);
+  React.useEffect(() => {
+    if (initialNetworkAvailability) setNetAvailability(initialNetworkAvailability);
+  }, [initialNetworkAvailability]);
+  React.useEffect(() => {
+    if (initialNetworkReasons) setNetReasons(initialNetworkReasons);
+  }, [initialNetworkReasons]);
+
+  const isNetEnabled = React.useCallback(
+    (network: string) => netAvailability[normalizeNetKey(network)] !== false,
+    [netAvailability]
+  );
+  const getNetReason = React.useCallback(
+    (network: string) => netReasons[normalizeNetKey(network)]?.trim() || null,
+    [netReasons]
+  );
 
   // Navigation tabs: data | track | afa | reviews
   const isReviewsEnabled = storefront.reviewsEnabled ?? true;
@@ -207,6 +245,16 @@ export function StorefrontPortal({
         return;
       }
       setUnavailableReason(null);
+      const nextMap: Record<string, boolean> | undefined =
+        data?.networkAvailability && typeof data.networkAvailability === "object"
+          ? data.networkAvailability
+          : undefined;
+      const nextReasons: Record<string, string> | undefined =
+        data?.networkReasons && typeof data.networkReasons === "object"
+          ? data.networkReasons
+          : undefined;
+      if (nextMap) setNetAvailability(nextMap);
+      if (nextReasons) setNetReasons(nextReasons);
       if (!Array.isArray(data?.products)) return;
       const fresh: StorefrontProductItem[] = data.products;
       setLiveProducts(fresh);
@@ -217,13 +265,24 @@ export function StorefrontPortal({
           setCheckoutError("This bundle or network is currently unavailable. Please choose another option.");
           return prev;
         }
+        const netKey = normalizeNetKey(match.network);
+        const netOff = nextMap ? nextMap[netKey] === false : match.available === false;
+        if (netOff) {
+          const r = nextReasons?.[netKey]?.trim() || match.unavailableReason || null;
+          setCheckoutError(
+            r
+              ? `${carrierMeta(match.network).label} is currently unavailable: ${r}.`
+              : `${carrierMeta(match.network).label} is currently turned off. Please try again later.`
+          );
+          return { ...match, available: false, unavailableReason: r };
+        }
         if (Math.abs(match.price - prev.price) >= 0.01) {
           setPriceNotice(
             `Price updated from GHS ${prev.price.toFixed(2)} to GHS ${match.price.toFixed(2)}. Please review before paying.`
           );
           return match;
         }
-        return prev;
+        return match;
       });
     } catch {
       // ignore transient background sync errors
@@ -321,6 +380,7 @@ export function StorefrontPortal({
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const handleOpenBuy = (pkg: StorefrontProductItem) => {
+    if (pkg.available === false || !isNetEnabled(pkg.network)) return;
     setSelectedProduct(pkg);
     setCheckoutError("");
     setPriceNotice("");
@@ -336,6 +396,15 @@ export function StorefrontPortal({
 
   const executeProceedCheckout = async (cleanPhone: string) => {
     if (!selectedProduct) return;
+    if (selectedProduct.available === false || !isNetEnabled(selectedProduct.network)) {
+      const r = selectedProduct.unavailableReason || getNetReason(selectedProduct.network);
+      setCheckoutError(
+        r
+          ? `${carrierMeta(selectedProduct.network).label} is currently unavailable: ${r}.`
+          : `${carrierMeta(selectedProduct.network).label} is currently turned off. Please try again later.`
+      );
+      return;
+    }
 
     setCheckingOut(true);
     setCheckoutError("");
@@ -725,8 +794,13 @@ export function StorefrontPortal({
                   : "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] border-[#E2E8F0] dark:border-[#252B3B] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C]"
               }`}
             >
-              <span className={`h-2 w-2 rounded-full ${activeNetwork === "MTN" ? "bg-[#0F172A]" : "bg-[#FFCB05]"}`} />
+              <span className={`h-2 w-2 rounded-full ${!isNetEnabled("MTN") ? "bg-rose-500" : activeNetwork === "MTN" ? "bg-[#0F172A]" : "bg-[#FFCB05]"}`} />
               <span>MTN</span>
+              {!isNetEnabled("MTN") && (
+                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-600 dark:text-rose-400">
+                  Off
+                </span>
+              )}
             </button>
 
             {/* Telecel */}
@@ -739,8 +813,13 @@ export function StorefrontPortal({
                   : "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] border-[#E2E8F0] dark:border-[#252B3B] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C]"
               }`}
             >
-              <span className={`h-2 w-2 rounded-full ${activeNetwork === "TELECEL" ? "bg-white" : "bg-[#E4002B]"}`} />
+              <span className={`h-2 w-2 rounded-full ${!isNetEnabled("TELECEL") ? "bg-rose-500" : activeNetwork === "TELECEL" ? "bg-white" : "bg-[#E4002B]"}`} />
               <span>Telecel</span>
+              {!isNetEnabled("TELECEL") && (
+                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-600 dark:text-rose-400">
+                  Off
+                </span>
+              )}
             </button>
 
             {/* AirtelTigo iShare */}
@@ -755,12 +834,19 @@ export function StorefrontPortal({
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  activeNetwork === "AIRTELTIGO_ISHARE" || activeNetwork === "AIRTELTIGO"
-                    ? "bg-white"
-                    : "bg-[#005FB8]"
+                  !isNetEnabled("AIRTELTIGO")
+                    ? "bg-rose-500"
+                    : activeNetwork === "AIRTELTIGO_ISHARE" || activeNetwork === "AIRTELTIGO"
+                      ? "bg-white"
+                      : "bg-[#005FB8]"
                 }`}
               />
               <span>AT iShare</span>
+              {!isNetEnabled("AIRTELTIGO") && (
+                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-600 dark:text-rose-400">
+                  Off
+                </span>
+              )}
             </button>
 
             {/* AirtelTigo Big Time */}
@@ -774,8 +860,13 @@ export function StorefrontPortal({
                     : "bg-white dark:bg-[#11141D] text-[#0F172A] dark:text-[#F8FAFC] border-[#E2E8F0] dark:border-[#252B3B] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F2C]"
                 }`}
               >
-                <span className={`h-2 w-2 rounded-full ${activeNetwork === "AIRTELTIGO_BIGTIME" ? "bg-white" : "bg-[#0284C7]"}`} />
+                <span className={`h-2 w-2 rounded-full ${!isNetEnabled("AIRTELTIGO_BIGTIME") ? "bg-rose-500" : activeNetwork === "AIRTELTIGO_BIGTIME" ? "bg-white" : "bg-[#0284C7]"}`} />
                 <span>AT Big Time</span>
+                {!isNetEnabled("AIRTELTIGO_BIGTIME") && (
+                  <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-600 dark:text-rose-400">
+                    Off
+                  </span>
+                )}
               </button>
             )}
 
@@ -818,6 +909,27 @@ export function StorefrontPortal({
               })}
           </div>
 
+          {/* Disabled Network Banner */}
+          {!isNetEnabled(activeNetwork) && (
+            <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-3.5 flex items-start gap-2.5">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-rose-700 dark:text-rose-300">
+                    {carrierMeta(activeNetwork).label}
+                  </span>
+                  <span className="inline-flex items-center rounded-md bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                    Unavailable
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-rose-700/90 dark:text-rose-300/90">
+                  {getNetReason(activeNetwork) ||
+                    "This network is currently turned off. Please try again later."}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Neutral High-Contrast Bundle Card Grid */}
           {filteredProducts.length === 0 ? (
             <div className="mt-6 rounded-xl bg-white dark:bg-[#11141D] p-8 text-center text-xs text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#252B3B]">
@@ -827,20 +939,32 @@ export function StorefrontPortal({
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
               {filteredProducts.map((pkg) => {
                 const meta = carrierMeta(pkg.network);
+                const pkgAvailable = pkg.available !== false && isNetEnabled(pkg.network);
 
                 return (
                   <button
                     key={pkg.packageId}
                     type="button"
+                    disabled={!pkgAvailable}
                     onClick={() => handleOpenBuy(pkg)}
-                    className="group flex flex-col justify-between rounded-xl bg-white dark:bg-[#11141D] border border-[#E2E8F0] dark:border-[#252B3B] p-3.5 text-left transition-all hover:border-[#4F46E5]/50 dark:hover:border-[#6366F1]/60 hover:bg-[#F8FAFC] dark:hover:bg-[#1A1F2C] active:scale-[0.98] cursor-pointer"
+                    className={`group flex flex-col justify-between rounded-xl bg-white dark:bg-[#11141D] border p-3.5 text-left transition-all ${
+                      pkgAvailable
+                        ? "border-[#E2E8F0] dark:border-[#252B3B] hover:border-[#4F46E5]/50 dark:hover:border-[#6366F1]/60 hover:bg-[#F8FAFC] dark:hover:bg-[#1A1F2C] active:scale-[0.98] cursor-pointer"
+                        : "border-rose-200 dark:border-rose-900/50 opacity-60 cursor-not-allowed"
+                    }`}
                   >
-                    {/* Top Row: Validity + Status Dot */}
+                    {/* Top Row: Validity + Status Dot / Unavailable Pill */}
                     <div className="flex items-center justify-between gap-2 w-full">
                       <span className="text-[11px] font-medium text-[#475569] dark:text-[#94A3B8]">
                         {pkg.validity || "Non-Expiry"}
                       </span>
-                      <span className="h-2 w-2 rounded-full bg-[#0D9488] dark:bg-[#14B8A6]" />
+                      {pkgAvailable ? (
+                        <span className="h-2 w-2 rounded-full bg-[#0D9488] dark:bg-[#14B8A6]" />
+                      ) : (
+                        <span className="inline-flex items-center rounded bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                          Unavailable
+                        </span>
+                      )}
                     </div>
 
                     {/* Center: Bold Centered GB Size */}
@@ -859,7 +983,11 @@ export function StorefrontPortal({
                         ₵{pkg.price.toFixed(2)}
                       </span>
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-0.5 ${meta.arrowPill}`}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform ${
+                          pkgAvailable
+                            ? `group-hover:translate-x-0.5 ${meta.arrowPill}`
+                            : "bg-slate-200 dark:bg-slate-800 text-slate-400"
+                        }`}
                       >
                         <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
                       </span>
@@ -1478,7 +1606,13 @@ export function StorefrontPortal({
                 {/* Pay Button */}
                 <button
                   type="submit"
-                  disabled={checkingOut || recipientCheck.blockedByLimit || !emailValid}
+                  disabled={
+                    checkingOut ||
+                    recipientCheck.blockedByLimit ||
+                    !emailValid ||
+                    selectedProduct.available === false ||
+                    !isNetEnabled(selectedProduct.network)
+                  }
                   className="w-full py-3 bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-semibold text-sm rounded-lg transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {checkingOut ? (

@@ -15,7 +15,7 @@ import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { sanitizeCustomerRefundNote } from "@/lib/types";
 import { detectNetworkNameByPrefix } from "@/lib/phone-utils";
 import { handleBatchOrderSubmission } from "@/lib/api-batch-orders";
-import { getNetworkAvailabilityMap, getNetworkDisplayLabel, normalizeNetworkKey } from "@/lib/network-availability";
+import { getNetworkAvailabilityState, getNetworkUnavailableMessage, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -449,11 +449,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if network is enabled by admin
-    const netAvailMap = await getNetworkAvailabilityMap();
+    const { networks: netAvailMap, reasons: netReasons } = await getNetworkAvailabilityState();
     if (netAvailMap[normalizeNetworkKey(pkg.network)] === false) {
       throw new ApiError(
         "INVALID_PACKAGE",
-        `${getNetworkDisplayLabel(pkg.network)} is currently turned off. Please try again later.`,
+        getNetworkUnavailableMessage(pkg.network, netReasons),
         400
       );
     }

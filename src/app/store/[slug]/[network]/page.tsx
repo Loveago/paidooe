@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
+import {
+  getNetworkAvailabilityState,
+  getNetworkUnavailableReason,
+  normalizeNetworkKey,
+} from "@/lib/network-availability";
 import { NetworkLogo } from "@/components/store/network-logo";
 import { NETWORK_BRANDS, NETWORK_ORDER, ghs, networkBySlug, networkHref, storeHref } from "@/components/store/brands";
 import { NetworkBuyForm } from "./buy-form";
@@ -94,10 +99,13 @@ export default async function NetworkPage({
 
   await syncStorefrontProducts(storefront.id);
 
-  const allActiveProducts = await prisma.storefrontProduct.findMany({
-    where: { storefrontId: storefront.id, isActive: true, dataPackage: { active: true } },
-    include: { dataPackage: true },
-  });
+  const [allActiveProducts, { networks: networkMap, reasons: networkReasons }] = await Promise.all([
+    prisma.storefrontProduct.findMany({
+      where: { storefrontId: storefront.id, isActive: true, dataPackage: { active: true } },
+      include: { dataPackage: true },
+    }),
+    getNetworkAvailabilityState(),
+  ]);
 
   const availableNetworks = NETWORK_ORDER.filter((n) =>
     allActiveProducts.some((p) => p.dataPackage.network === n)
@@ -105,6 +113,11 @@ export default async function NetworkPage({
 
   const products = allActiveProducts.filter((p) => p.dataPackage.network === network);
   if (products.length === 0) notFound();
+
+  const isNetworkAvailable = networkMap[normalizeNetworkKey(network)] !== false;
+  const networkUnavailableReason = isNetworkAvailable
+    ? null
+    : getNetworkUnavailableReason(network, networkReasons);
 
   products.sort(
     (a, b) => a.dataPackage.gbAmount - b.dataPackage.gbAmount || a.sellingPrice - b.sellingPrice
@@ -162,12 +175,19 @@ export default async function NetworkPage({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-mono">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  USSD Switch Active
-                </span>
+                {isNetworkAvailable ? (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/30 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    USSD Switch Active
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 dark:bg-rose-950/30 px-2.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/50 font-mono">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    Unavailable
+                  </span>
+                )}
                 <span className="text-xs font-mono text-[#475569] dark:text-[#94A3B8]">
-                  {products.length} packages online
+                  {products.length} {isNetworkAvailable ? "packages online" : "packages paused"}
                 </span>
               </div>
               <h1 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
@@ -200,11 +220,15 @@ export default async function NetworkPage({
           slug={slug}
           network={network}
           storeName={storefront.name}
+          networkAvailable={isNetworkAvailable}
+          networkUnavailableReason={networkUnavailableReason}
           products={products.map((p) => ({
             packageId: p.packageId,
             gbAmount: p.dataPackage.gbAmount,
             name: p.dataPackage.name,
             price: fromPesewas(p.sellingPrice),
+            available: isNetworkAvailable,
+            unavailableReason: networkUnavailableReason,
           }))}
         />
       </div>

@@ -8,7 +8,7 @@ import {
   ApiError,
 } from "@/lib/developer-api";
 import { getDefaultProfileId, getEffectivePricingProfileForUser } from "@/lib/orders";
-import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
+import { getNetworkAvailabilityState, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       whereClause.active = false;
     }
 
-    const [rawPackages, user, defaultProfileId, networkMap] = await Promise.all([
+    const [packages, user, defaultProfileId, { networks: networkMap, reasons: networkReasons }] = await Promise.all([
       prisma.dataPackage.findMany({
         where: whereClause,
         orderBy: [{ network: "asc" }, { gbAmount: "asc" }, { sortOrder: "asc" }],
@@ -56,11 +56,8 @@ export async function GET(request: NextRequest) {
         select: { id: true, role: true, pricingProfileId: true },
       }),
       getDefaultProfileId(),
-      getNetworkAvailabilityMap(),
+      getNetworkAvailabilityState(),
     ]);
-    const packages = rawPackages.filter(
-      (p) => networkMap[normalizeNetworkKey(p.network)] !== false
-    );
 
     // Load price tiers for this user's effective profile
     const profile = await getEffectivePricingProfileForUser(user || { id: authContext.userId });
@@ -105,6 +102,9 @@ export async function GET(request: NextRequest) {
       }
 
       const slugId = `${pkg.network.toLowerCase()}-${pkg.gbAmount}gb`;
+      const netKey = normalizeNetworkKey(pkg.network);
+      const isNetEnabled = networkMap[netKey] !== false;
+      const isAvailable = pkg.active && isNetEnabled;
 
       return {
         id: slugId,
@@ -114,7 +114,8 @@ export async function GET(request: NextRequest) {
         dataGb: pkg.gbAmount,
         price: Number((distinctPrice ?? 0).toFixed(2)),
         currency: "GHS",
-        available: pkg.active,
+        available: isAvailable,
+        unavailableReason: isNetEnabled ? null : (networkReasons[netKey] ?? "Temporarily unavailable"),
       };
     });
 

@@ -4,7 +4,11 @@ import { Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
-import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
+import {
+  getNetworkAvailabilityState,
+  getNetworkUnavailableReason,
+  normalizeNetworkKey,
+} from "@/lib/network-availability";
 import { getAfaSettings } from "@/lib/afa";
 import { NETWORK_ORDER, storeHref } from "@/components/store/brands";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
@@ -155,16 +159,13 @@ export default async function PublicStorePage({
 
   await syncStorefrontProducts(storefront.id);
 
-  const [rawProducts, networkMap] = await Promise.all([
+  const [products, { networks: networkMap, reasons: networkReasons }] = await Promise.all([
     prisma.storefrontProduct.findMany({
       where: { storefrontId: storefront.id, isActive: true, dataPackage: { active: true } },
       include: { dataPackage: true },
     }),
-    getNetworkAvailabilityMap(),
+    getNetworkAvailabilityState(),
   ]);
-  const products = rawProducts.filter(
-    (p) => networkMap[normalizeNetworkKey(p.dataPackage.network)] !== false
-  );
 
   const seenNetworks = new Set<string>(NETWORK_ORDER);
   const extraNetworks = Array.from(
@@ -238,14 +239,22 @@ export default async function PublicStorePage({
               ? fromPesewas(storefront.afaPricePesewas)
               : afaSettings.feeGHS,
         }}
-        products={products.map((p) => ({
-          packageId: p.packageId,
-          gbAmount: p.dataPackage.gbAmount,
-          name: p.dataPackage.name,
-          price: fromPesewas(p.sellingPrice),
-          network: p.dataPackage.network,
-          validity: getNetworkValidity(p.dataPackage.network, validityMap),
-        }))}
+        products={products.map((p) => {
+          const netKey = normalizeNetworkKey(p.dataPackage.network);
+          const available = networkMap[netKey] !== false;
+          return {
+            packageId: p.packageId,
+            gbAmount: p.dataPackage.gbAmount,
+            name: p.dataPackage.name,
+            price: fromPesewas(p.sellingPrice),
+            network: p.dataPackage.network,
+            validity: getNetworkValidity(p.dataPackage.network, validityMap),
+            available,
+            unavailableReason: available
+              ? null
+              : getNetworkUnavailableReason(p.dataPackage.network, networkReasons),
+          };
+        })}
         availableNetworks={Array.from(
           new Set([
             ...groups.map((g) => g.network),
@@ -253,7 +262,9 @@ export default async function PublicStorePage({
             ...customCategories,
             ...activePackageNetworks.map((p) => p.network),
           ])
-        ).filter((n) => networkMap[normalizeNetworkKey(n)] !== false)}
+        )}
+        networkAvailability={networkMap}
+        networkReasons={networkReasons}
       />
     </div>
   );

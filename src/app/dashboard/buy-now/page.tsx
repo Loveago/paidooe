@@ -36,6 +36,19 @@ interface DataPackage {
   description: string | null;
   price: number | null;
   retailPriceGHS: number | null;
+  available?: boolean;
+  unavailableReason?: string | null;
+}
+
+function normalizeNetKey(network: string): string {
+  const upper = (network || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "AT_ISHARE" || upper === "AIRTELTIGO_ISHARE" || upper === "AT") {
+    return "AIRTELTIGO";
+  }
+  if (upper === "AT_BIGTIME" || upper === "AIRTELTIGO_BIG_TIME" || upper === "AT_BIG_TIME") {
+    return "AIRTELTIGO_BIGTIME";
+  }
+  return upper;
 }
 
 const NETWORK_TABS: Array<{ id: Network; label: string; dot: string; arrowPill: string }> = [
@@ -53,7 +66,13 @@ const NETWORK_TABS: Array<{ id: Network; label: string; dot: string; arrowPill: 
   },
   {
     id: "AIRTELTIGO",
-    label: "AirtelTigo",
+    label: "AT iShare",
+    dot: "bg-[#0284C7]",
+    arrowPill: "bg-[#0284C7] text-white",
+  },
+  {
+    id: "AIRTELTIGO_BIGTIME",
+    label: "AT Big Time",
     dot: "bg-[#0284C7]",
     arrowPill: "bg-[#0284C7] text-white",
   },
@@ -97,6 +116,8 @@ const CART_STORAGE_KEY = "toppify_buy_now_cart_v1";
 export default function BuyNowPage() {
   const { toast } = useToast();
   const [packages, setPackages] = useState<DataPackage[]>([]);
+  const [networkAvailability, setNetworkAvailability] = useState<Record<string, boolean>>({});
+  const [networkReasons, setNetworkReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [verifyingRef, setVerifyingRef] = useState(false);
@@ -225,6 +246,12 @@ export default function BuyNowPage() {
         const data = await res.json();
         const pkgs: DataPackage[] = data.packages || [];
         setPackages(pkgs);
+        if (data.networkAvailability && typeof data.networkAvailability === "object") {
+          setNetworkAvailability(data.networkAvailability);
+        }
+        if (data.networkReasons && typeof data.networkReasons === "object") {
+          setNetworkReasons(data.networkReasons);
+        }
         if (data.submissionEnabled === false) setSubmissionEnabled(false);
 
         // Autofill from Re-order link (?phone=...&network=...&gb=...)
@@ -270,6 +297,12 @@ export default function BuyNowPage() {
       const data = await res.json();
       const pkgs: DataPackage[] = data.packages || [];
       setPackages(pkgs);
+      if (data.networkAvailability && typeof data.networkAvailability === "object") {
+        setNetworkAvailability(data.networkAvailability);
+      }
+      if (data.networkReasons && typeof data.networkReasons === "object") {
+        setNetworkReasons(data.networkReasons);
+      }
       if (typeof data.userBalance === "number") {
         setWalletBalance(data.userBalance);
       }
@@ -389,10 +422,31 @@ export default function BuyNowPage() {
       .sort((a, b) => a.gbAmount - b.gbAmount);
   }, [packages, selectedNetwork, sizeFilter]);
 
+  const isNetworkOff = (net: string) => networkAvailability[normalizeNetKey(net)] === false;
+  const getOffReason = (net: string) => networkReasons[normalizeNetKey(net)]?.trim() || null;
+  const getOffMessage = (net: string) => {
+    const label = getCarrierMeta(net).label;
+    const reason = getOffReason(net);
+    return reason
+      ? `${label} is currently unavailable: ${reason}.`
+      : `${label} is currently turned off. Please try again later.`;
+  };
+
+  const selectedNetworkOff = isNetworkOff(selectedNetwork);
+  const selectedNetworkOffReason = getOffReason(selectedNetwork);
+  const disabledCartItems = useMemo(
+    () => cart.filter((item) => networkAvailability[normalizeNetKey(item.network)] === false),
+    [cart, networkAvailability]
+  );
+
   const detectedCarrier = useMemo(() => detectCarrier(phone), [phone]);
   const recipientCheck = useRecipientMtnCheck(phone, modalPkg?.network, modalPkg?.gbAmount);
 
   const handleOpenModal = (pkg: DataPackage) => {
+    if (isNetworkOff(pkg.network) || pkg.available === false) {
+      toast(getOffMessage(pkg.network), "error");
+      return;
+    }
     setModalPkg(pkg);
     setModalError(null);
     setLastSuccess(null);
@@ -429,6 +483,11 @@ export default function BuyNowPage() {
     if (!modalPkg) return;
     setModalError(null);
 
+    if (isNetworkOff(modalPkg.network) || modalPkg.available === false) {
+      setModalError(getOffMessage(modalPkg.network));
+      return;
+    }
+
     const cleanPhone = phone.trim().replace(/\D/g, "").slice(0, 10);
     if (!cleanPhone || cleanPhone.length !== 10 || !cleanPhone.startsWith("0")) {
       setModalError("Enter a valid 10-digit Ghanaian phone number (e.g. 0241234567).");
@@ -458,6 +517,10 @@ export default function BuyNowPage() {
 
   const handleWalletCheckout = async () => {
     if (cart.length === 0) return;
+    if (disabledCartItems.length > 0) {
+      toast(getOffMessage(disabledCartItems[0].network), "error");
+      return;
+    }
     if (walletBalance !== null && walletBalance < cartTotal) {
       toast(
         `Insufficient wallet balance. Available: ${formatGHS(walletBalance)}, Needed: ${formatGHS(cartTotal)}`,
@@ -508,6 +571,10 @@ export default function BuyNowPage() {
 
   const handlePaystackCheckout = async () => {
     if (cart.length === 0) return;
+    if (disabledCartItems.length > 0) {
+      toast(getOffMessage(disabledCartItems[0].network), "error");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/dashboard/buy-now/checkout", {
@@ -643,6 +710,7 @@ export default function BuyNowPage() {
         <div className="inline-flex flex-wrap items-center gap-2">
           {networkTabs.map((net) => {
             const active = selectedNetwork === net.id;
+            const off = isNetworkOff(net.id);
             const count = packages.filter((p) => p.network === net.id).length;
             return (
               <button
@@ -651,21 +719,37 @@ export default function BuyNowPage() {
                 onClick={() => setSelectedNetwork(net.id)}
                 className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? "border-[#4F46E5] bg-[#4F46E5] text-white dark:border-[#6366F1] dark:bg-[#6366F1]"
-                    : "border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F1F5F9] dark:border-[#252B3B] dark:bg-[#11141D] dark:text-[#F8FAFC] dark:hover:bg-[#1A1F2C]"
+                    ? off
+                      ? "border-amber-500 bg-amber-600 text-white dark:border-amber-500 dark:bg-amber-600"
+                      : "border-[#4F46E5] bg-[#4F46E5] text-white dark:border-[#6366F1] dark:bg-[#6366F1]"
+                    : off
+                      ? "border-amber-300/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
+                      : "border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F1F5F9] dark:border-[#252B3B] dark:bg-[#11141D] dark:text-[#F8FAFC] dark:hover:bg-[#1A1F2C]"
                 }`}
               >
-                <span className={`h-2 w-2 rounded-full ${net.dot}`} />
+                <span className={`h-2 w-2 rounded-full ${off ? "bg-amber-500" : net.dot}`} />
                 <span>{net.label}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-[#F1F5F9] text-[#475569] dark:bg-[#1A1F2C] dark:text-[#94A3B8]"
-                  }`}
-                >
-                  {count}
-                </span>
+                {off ? (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-amber-200/80 text-amber-900 dark:bg-amber-500/25 dark:text-amber-200"
+                    }`}
+                  >
+                    Off
+                  </span>
+                ) : (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-[#F1F5F9] text-[#475569] dark:bg-[#1A1F2C] dark:text-[#94A3B8]"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -697,6 +781,23 @@ export default function BuyNowPage() {
         </div>
       </div>
 
+      {/* Selected Network Disabled Banner */}
+      {!loading && selectedNetworkOff && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-3.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <WifiOff className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              {getCarrierMeta(selectedNetwork).label} is currently unavailable
+            </p>
+            <p>
+              {selectedNetworkOffReason
+                ? `Reason: ${selectedNetworkOffReason}`
+                : "This network has been temporarily turned off by the administrator. Please try again later."}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ── FULL-CLICK COMPACT BUNDLE TILES (STOREFRONT FLOW) ──────────────── */}
       {loading ? (
         <div className="flex items-center justify-center py-20">
@@ -704,28 +805,39 @@ export default function BuyNowPage() {
         </div>
       ) : filteredPackages.length === 0 ? (
         <div className="rounded-xl border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] p-10 text-center text-xs text-[#475569] dark:text-[#94A3B8]">
-          No packages available for this selection. Try another network or size filter.
+          {selectedNetworkOff
+            ? getOffMessage(selectedNetwork)
+            : "No packages available for this selection. Try another network or size filter."}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {filteredPackages.map((pkg) => {
             const meta = getCarrierMeta(pkg.network);
             const price = pkg.price ?? pkg.retailPriceGHS ?? 0;
+            const pkgDisabled = !submissionEnabled || selectedNetworkOff || pkg.available === false;
 
             return (
               <button
                 key={pkg.id}
                 type="button"
-                disabled={!submissionEnabled}
+                disabled={pkgDisabled}
                 onClick={() => handleOpenModal(pkg)}
                 className="group flex flex-col justify-between rounded-xl bg-white dark:bg-[#11141D] border border-[#E2E8F0] dark:border-[#252B3B] p-3.5 text-left transition-all hover:border-[#4F46E5]/50 dark:hover:border-[#6366F1]/60 hover:bg-[#F8FAFC] dark:hover:bg-[#1A1F2C] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {/* Top Row: Validity + Status Dot */}
                 <div className="flex items-center justify-between gap-2 w-full">
                   <span className="text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] truncate">
-                    {pkg.description || "Non-Expiry"}
+                    {pkgDisabled && (selectedNetworkOff || pkg.available === false)
+                      ? "Unavailable"
+                      : pkg.description || "Non-Expiry"}
                   </span>
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      selectedNetworkOff || pkg.available === false
+                        ? "bg-amber-500"
+                        : "bg-[#15803D] dark:bg-[#22C55E]"
+                    }`}
+                  />
                 </div>
 
                 {/* Center: Bold Centered GB Size */}
@@ -877,7 +989,7 @@ export default function BuyNowPage() {
               {/* Actions */}
               <button
                 type="submit"
-                disabled={!submissionEnabled || recipientCheck.blockedByLimit}
+                disabled={!submissionEnabled || recipientCheck.blockedByLimit || isNetworkOff(modalPkg.network) || modalPkg.available === false}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
@@ -1035,6 +1147,12 @@ export default function BuyNowPage() {
                   </p>
                 )}
 
+                {disabledCartItems.length > 0 && (
+                  <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] font-medium text-red-700 dark:text-red-300">
+                    {getOffMessage(disabledCartItems[0].network)} Remove unavailable item(s) to continue.
+                  </p>
+                )}
+
                 <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                   {paymentMethod === "wallet"
                     ? "Paid instantly from your Main Wallet with 0% gateway fee."
@@ -1051,7 +1169,7 @@ export default function BuyNowPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={submitting || !submissionEnabled}
+                    disabled={submitting || !submissionEnabled || disabledCartItems.length > 0}
                     onClick={() => {
                       if (paymentMethod === "wallet") {
                         handleWalletCheckout();

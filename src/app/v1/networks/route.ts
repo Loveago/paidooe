@@ -8,7 +8,7 @@ import {
   ApiError,
 } from "@/lib/developer-api";
 import { isOrderProcessingHalted } from "@/lib/orders";
-import { getNetworkAvailabilityMap } from "@/lib/network-availability";
+import { getNetworkAvailabilityState } from "@/lib/network-availability";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -41,11 +41,11 @@ export async function GET(request: NextRequest) {
     const activeSet = new Set(activePackages.map((p) => p.network.toUpperCase()));
     const halted = await isOrderProcessingHalted();
 
-    const [mtnEnabled, telecelEnabled, atEnabled, netMap] = await Promise.all([
+    const [mtnEnabled, telecelEnabled, atEnabled, { networks: netMap, reasons: netReasons }] = await Promise.all([
       prisma.systemSetting.findUnique({ where: { key: "network_mtn_enabled" } }),
       prisma.systemSetting.findUnique({ where: { key: "network_telecel_enabled" } }),
       prisma.systemSetting.findUnique({ where: { key: "network_airteltigo_enabled" } }),
-      getNetworkAvailabilityMap(),
+      getNetworkAvailabilityState(),
     ]);
 
     const mtnOk = !halted && activeSet.has("MTN") && mtnEnabled?.value !== "false" && netMap.MTN !== false;
@@ -53,26 +53,33 @@ export async function GET(request: NextRequest) {
     const atOk = !halted && activeSet.has("AIRTELTIGO") && atEnabled?.value !== "false" && netMap.AIRTELTIGO !== false;
     const atBigTimeOk = !halted && activeSet.has("AIRTELTIGO_BIGTIME") && netMap.AIRTELTIGO_BIGTIME !== false;
 
+    const reasonFor = (key: string, ok: boolean) =>
+      ok ? null : (netReasons[key] ?? (halted ? "System maintenance" : "Temporarily unavailable"));
+
     const networks = [
       {
         id: "mtn",
         name: "MTN",
         status: mtnOk ? "AVAILABLE" : "UNAVAILABLE",
+        reason: reasonFor("MTN", mtnOk),
       },
       {
         id: "telecel",
         name: "Telecel",
         status: telecelOk ? "AVAILABLE" : "UNAVAILABLE",
+        reason: reasonFor("TELECEL", telecelOk),
       },
       {
         id: "airteltigo",
         name: "AirtelTigo",
         status: atOk ? "AVAILABLE" : "UNAVAILABLE",
+        reason: reasonFor("AIRTELTIGO", atOk),
       },
       {
         id: "airteltigo_bigtime",
         name: "AirtelTigo Big Time",
         status: atBigTimeOk ? "AVAILABLE" : "UNAVAILABLE",
+        reason: reasonFor("AIRTELTIGO_BIGTIME", atBigTimeOk),
       },
     ];
 

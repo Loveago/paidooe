@@ -49,6 +49,19 @@ interface Pkg {
   name: string;
   gbAmount: number;
   price: number | null;
+  available?: boolean;
+  unavailableReason?: string | null;
+}
+
+function normalizeNetKey(network: string): string {
+  const upper = (network || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "AT_ISHARE" || upper === "AIRTELTIGO_ISHARE" || upper === "AT") {
+    return "AIRTELTIGO";
+  }
+  if (upper === "AT_BIGTIME" || upper === "AIRTELTIGO_BIG_TIME" || upper === "AT_BIG_TIME") {
+    return "AIRTELTIGO_BIGTIME";
+  }
+  return upper;
 }
 
 interface PortedNumberItem {
@@ -68,6 +81,8 @@ function extractGhanaPhoneFromLine(rawLine: string): string | null {
 export default function SendOrderPage() {
   const { toast } = useToast();
   const [packages, setPackages] = React.useState<Pkg[]>([]);
+  const [networkAvailability, setNetworkAvailability] = React.useState<Record<string, boolean>>({});
+  const [networkReasons, setNetworkReasons] = React.useState<Record<string, string>>({});
   const [submissionEnabled, setSubmissionEnabled] = React.useState(true);
   const [loading, setLoading] = React.useState(true);
   const [network, setNetwork] = React.useState<NetworkProvider>("MTN");
@@ -163,6 +178,12 @@ export default function SendOrderPage() {
       .then((r) => r.json())
       .then((d) => {
         setPackages(d.packages ?? []);
+        if (d.networkAvailability && typeof d.networkAvailability === "object") {
+          setNetworkAvailability(d.networkAvailability);
+        }
+        if (d.networkReasons && typeof d.networkReasons === "object") {
+          setNetworkReasons(d.networkReasons);
+        }
         if (d.submissionEnabled !== undefined) {
           setSubmissionEnabled(d.submissionEnabled);
         }
@@ -189,26 +210,52 @@ export default function SendOrderPage() {
       .catch(() => setMtnVerificationEnabled(false));
   }, []);
 
-  // Compute available networks strictly from active packages (0 packages = excluded!)
+  const isNetworkOff = React.useCallback(
+    (net: string) => networkAvailability[normalizeNetKey(net)] === false,
+    [networkAvailability]
+  );
+
+  const getOffReason = React.useCallback(
+    (net: string) => networkReasons[normalizeNetKey(net)]?.trim() || null,
+    [networkReasons]
+  );
+
+  const getOffMessage = React.useCallback(
+    (net: string) => {
+      const label = NETWORK_LABELS[net] ?? net;
+      const reason = getOffReason(net);
+      return reason
+        ? `${label} is currently unavailable: ${reason}.`
+        : `${label} is currently turned off. Please try again later.`;
+    },
+    [getOffReason]
+  );
+
+  // All networks visible in selector (never hide disabled networks)
+  const allDisplayNetworks = React.useMemo(() => {
+    const extras = Array.from(
+      new Set(packages.map((p) => p.network).filter((n) => !(NETWORKS as readonly string[]).includes(n)))
+    );
+    return [...NETWORKS, ...extras] as string[];
+  }, [packages]);
+
+  // Compute available (enabled) networks from active packages
   const availableNetworks = React.useMemo(() => {
     if (loading) return [];
     const present = new Set(
       packages
-        .filter((p) => p.price == null || p.price > 0)
+        .filter((p) => !isNetworkOff(p.network) && (p.price == null || p.price > 0))
         .map((p) => p.network)
     );
     const ordered = NETWORKS.filter((n) => present.has(n)) as string[];
     const extras = Array.from(present).filter((n) => !(NETWORKS as readonly string[]).includes(n));
     return [...ordered, ...extras];
-  }, [packages, loading]);
+  }, [packages, loading, isNetworkOff]);
 
-  // Safe active network resolution: always falls back to the first available network
-  // if current selection is disabled or not in availableNetworks
-  const activeNetwork: NetworkProvider = React.useMemo(() => {
-    if (availableNetworks.length === 0) return network;
-    if (availableNetworks.includes(network)) return network as NetworkProvider;
-    return availableNetworks[0] as NetworkProvider;
-  }, [network, availableNetworks]);
+  // Keep user's selected network even when disabled so they can see the off banner & reason
+  const activeNetwork: NetworkProvider = network;
+  const activeNetworkOff = !loading && isNetworkOff(activeNetwork);
+  const activeNetworkOffReason = getOffReason(activeNetwork);
 
   const activeNetworkPackages = React.useMemo(
     () =>
@@ -326,20 +373,13 @@ export default function SendOrderPage() {
     }
   }, [bulkText, lines, activeNetwork, draftLoaded]);
 
-  // If the selected network has no packages (disabled), synchronize state immediately!
-  React.useEffect(() => {
-    if (loading || !packages.length || !availableNetworks.length) return;
-    if (network !== activeNetwork) {
-      setNetwork(activeNetwork);
-    }
-  }, [packages, loading, network, activeNetwork, availableNetworks]);
-
   // Identify any queued orders whose network or package has been disabled by admin
   const unavailableIndices = React.useMemo(() => {
     if (loading || packages.length === 0) return new Set<number>();
     const indices = new Set<number>();
     lines.forEach((line, idx) => {
-      const isNetActive = availableNetworks.includes(line.network as NetworkProvider);
+      const isNetOff = isNetworkOff(line.network);
+      const isNetActive = !isNetOff && availableNetworks.includes(line.network as NetworkProvider);
       const isPkgActive = packages.some(
         (p) => p.network === line.network && p.gbAmount === line.gbAmount && (p.price == null || p.price > 0)
       );
@@ -348,7 +388,7 @@ export default function SendOrderPage() {
       }
     });
     return indices;
-  }, [lines, availableNetworks, packages, loading]);
+  }, [lines, availableNetworks, packages, loading, isNetworkOff]);
 
   const removeUnavailableLines = React.useCallback(() => {
     if (unavailableIndices.size === 0) return;
@@ -740,6 +780,10 @@ export default function SendOrderPage() {
   };
 
   const handleText = (text: string, source: string) => {
+    if (activeNetworkOff) {
+      toast(getOffMessage(activeNetwork), "error");
+      return;
+    }
     const rawLines = splitOrderLines(text);
     const parsed: Line[] = [];
     const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
@@ -765,6 +809,10 @@ export default function SendOrderPage() {
   };
 
   const handleFile = async (file: File) => {
+    if (activeNetworkOff) {
+      toast(getOffMessage(activeNetwork), "error");
+      return;
+    }
     setFileName(file.name);
     if (!/\.xlsx$/i.test(file.name)) {
       toast("Please upload an Excel (.xlsx) file — one row per order: number, then GB", "error");
@@ -897,6 +945,11 @@ export default function SendOrderPage() {
       toast("Add at least one order", "error");
       return;
     }
+    const offOrder = ordersToSend.find((o) => isNetworkOff(o.network));
+    if (offOrder) {
+      toast(getOffMessage(offOrder.network), "error");
+      return;
+    }
     setSubmitting(true);
     setResult(null);
     setDispatchProgress(12);
@@ -983,6 +1036,10 @@ export default function SendOrderPage() {
   const submit = async () => {
     let ordersToSubmit = lines;
     if (!ordersToSubmit.length && tab === "paste" && bulkText.trim()) {
+      if (activeNetworkOff) {
+        toast(getOffMessage(activeNetwork), "error");
+        return;
+      }
       const rawLines = splitOrderLines(bulkText);
       const parsed: Line[] = [];
       const skippedList: Array<{ lineNumber: number; text: string; reason: string }> = [];
@@ -1103,53 +1160,85 @@ export default function SendOrderPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F1F5F9] dark:bg-[#1A1F2C] p-1.5 border border-[#E2E8F0]/70 dark:border-[#252B3B]">
-                  {Array.from(new Set([...NETWORKS, ...availableNetworks])).map((n) => {
-                    const isAvailable = availableNetworks.includes(n);
-                    const isSelected = isAvailable && activeNetwork === n;
+                  {allDisplayNetworks.map((n) => {
+                    const isOff = isNetworkOff(n);
+                    const isAvailable = !isOff && availableNetworks.includes(n);
+                    const isSelected = activeNetwork === n;
                     const isMtn = n === "MTN";
                     const isTelecel = n === "TELECEL";
                     const isBigTime = n === "AIRTELTIGO_BIGTIME";
 
-                    const activeStyle = isMtn
-                      ? "bg-[#FFCB05] text-slate-950 shadow-sm"
-                      : isTelecel
-                        ? "bg-[#E4002B] text-white shadow-sm"
-                        : isBigTime
-                          ? "bg-[#0284C7] text-white shadow-sm"
-                          : "bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-sm";
+                    const activeStyle = isOff
+                      ? "bg-amber-600 text-white shadow-sm"
+                      : isMtn
+                        ? "bg-[#FFCB05] text-slate-950 shadow-sm"
+                        : isTelecel
+                          ? "bg-[#E4002B] text-white shadow-sm"
+                          : isBigTime
+                            ? "bg-[#0284C7] text-white shadow-sm"
+                            : "bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-sm";
 
-                    const inactiveText = isMtn
-                      ? "text-[#B45309] dark:text-[#FBBF24]"
-                      : isTelecel
-                        ? "text-[#DC2626] dark:text-[#F87171]"
-                        : isBigTime
-                          ? "text-[#0284C7] dark:text-[#38BDF8]"
-                          : "text-[#4F46E5] dark:text-[#818CF8]";
+                    const inactiveText = isOff
+                      ? "text-amber-700 dark:text-amber-300"
+                      : isMtn
+                        ? "text-[#B45309] dark:text-[#FBBF24]"
+                        : isTelecel
+                          ? "text-[#DC2626] dark:text-[#F87171]"
+                          : isBigTime
+                            ? "text-[#0284C7] dark:text-[#38BDF8]"
+                            : "text-[#4F46E5] dark:text-[#818CF8]";
 
                     return (
                       <button
                         key={n}
                         type="button"
-                        disabled={!isAvailable || !submissionEnabled}
-                        onClick={() => isAvailable && setNetwork(n as NetworkProvider)}
+                        disabled={!submissionEnabled}
+                        onClick={() => setNetwork(n as NetworkProvider)}
                         className={cn(
-                          "flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs sm:text-sm font-bold transition-all",
-                          !isAvailable
-                            ? "cursor-not-allowed text-slate-400 dark:text-slate-500 bg-white/40 dark:bg-white/[0.02]"
-                            : isSelected
-                              ? `${activeStyle} cursor-pointer`
-                              : `${inactiveText} hover:bg-white/70 dark:hover:bg-white/5 cursor-pointer`
+                          "flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                          isSelected
+                            ? activeStyle
+                            : `${inactiveText} hover:bg-white/70 dark:hover:bg-white/5`,
+                          isOff && !isSelected && "bg-amber-50/70 dark:bg-amber-500/10"
                         )}
                       >
                         <span className="truncate">{NETWORK_LABELS[n] ?? n}</span>
-                        {!isAvailable && (
-                          <span className="rounded-md bg-slate-200/80 dark:bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
-                            Deactivated
+                        {isOff ? (
+                          <span
+                            className={cn(
+                              "rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shrink-0",
+                              isSelected
+                                ? "bg-white/20 text-white"
+                                : "bg-amber-200/80 dark:bg-amber-500/25 text-amber-900 dark:text-amber-200"
+                            )}
+                          >
+                            Off
                           </span>
-                        )}
+                        ) : !isAvailable ? (
+                          <span className="rounded-md bg-slate-200/80 dark:bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0">
+                            No Pkg
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Selected Network Disabled Banner */}
+              {!loading && activeNetworkOff && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/80 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <div className="space-y-0.5">
+                    <p className="font-bold">
+                      {NETWORK_LABELS[activeNetwork] ?? activeNetwork} is currently unavailable
+                    </p>
+                    <p>
+                      {activeNetworkOffReason
+                        ? `Reason: ${activeNetworkOffReason}`
+                        : "This network has been temporarily turned off by the administrator. Please try again later."}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
@@ -1198,6 +1287,17 @@ export default function SendOrderPage() {
               ) : !submissionEnabled ? (
                 <div className="py-12 text-center text-sm text-slate-500">
                   Order submission is temporarily disabled by admin.
+                </div>
+              ) : activeNetworkOff ? (
+                <div className="py-10 text-center space-y-1.5 text-xs text-amber-800 dark:text-amber-300">
+                  <p className="font-bold text-sm">
+                    {NETWORK_LABELS[activeNetwork] ?? activeNetwork} Orders Temporarily Paused
+                  </p>
+                  <p>
+                    {activeNetworkOffReason
+                      ? activeNetworkOffReason
+                      : "This network has been turned off by the administrator."}
+                  </p>
                 </div>
               ) : tab === "upload" ? (
                 /* Excel Upload Area */
@@ -1661,7 +1761,7 @@ export default function SendOrderPage() {
                           handleText(bulkText, "pasted text");
                         }
                       }}
-                      disabled={parsingQueue || (taggedLines.length === 0 && !bulkText.trim()) || !submissionEnabled}
+                      disabled={parsingQueue || (taggedLines.length === 0 && !bulkText.trim()) || !submissionEnabled || activeNetworkOff}
                       className="inline-flex h-9 items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600 px-4 text-xs font-black text-white shadow-md transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       {parsingQueue ? (

@@ -3,19 +3,18 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { getOrderAvailabilityStatus, getSetting, resolveUserWholesalePrice } from "@/lib/orders";
-import { getNetworkAvailabilityMap, normalizeNetworkKey } from "@/lib/network-availability";
+import { getNetworkAvailabilityState, normalizeNetworkKey } from "@/lib/network-availability";
 
 export async function GET(request: NextRequest) {
   try {
     const user = await requireUser();
-    const [allPackages, networkMap] = await Promise.all([
+    const [packages, { networks: networkAvailability, reasons: networkReasons }] = await Promise.all([
       prisma.dataPackage.findMany({
         where: { active: true },
         orderBy: [{ network: "asc" }, { gbAmount: "asc" }, { sortOrder: "asc" }],
       }),
-      getNetworkAvailabilityMap(),
+      getNetworkAvailabilityState(),
     ]);
-    const packages = allPackages.filter((p) => networkMap[normalizeNetworkKey(p.network)] !== false);
 
     const showPricesSetting = await getSetting("show_package_prices_to_users", "true");
     const showPrices = showPricesSetting !== "false";
@@ -23,6 +22,8 @@ export async function GET(request: NextRequest) {
     const data = await Promise.all(
       packages.map(async (p) => {
         const distinctPrice = await resolveUserWholesalePrice(user, p);
+        const key = normalizeNetworkKey(p.network);
+        const available = networkAvailability[key] !== false;
         return {
           id: p.id,
           network: p.network,
@@ -31,6 +32,8 @@ export async function GET(request: NextRequest) {
           description: p.description,
           retailPriceGHS: showPrices ? p.retailPriceGHS : null,
           price: showPrices ? distinctPrice : null,
+          available,
+          unavailableReason: available ? null : (networkReasons[key] ?? null),
         };
       })
     );
@@ -46,6 +49,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         packages: data,
+        networkAvailability,
+        networkReasons,
         submissionEnabled,
         pricesHidden: !showPrices,
         availability,

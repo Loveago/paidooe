@@ -34,6 +34,8 @@ export interface Product {
   name: string;
   price: number; // GHS
   network?: NetworkProvider;
+  available?: boolean;
+  unavailableReason?: string | null;
 }
 
 interface NetworkBuyFormProps {
@@ -42,6 +44,19 @@ interface NetworkBuyFormProps {
   network?: NetworkProvider;
   storeName?: string;
   showCarrierFilter?: boolean;
+  networkAvailable?: boolean;
+  networkUnavailableReason?: string | null;
+}
+
+function normalizeNetKey(network: string): string {
+  const upper = (network || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "AT_ISHARE" || upper === "AIRTELTIGO_ISHARE" || upper === "AT") {
+    return "AIRTELTIGO";
+  }
+  if (upper === "AT_BIGTIME" || upper === "AIRTELTIGO_BIG_TIME" || upper === "AT_BIG_TIME") {
+    return "AIRTELTIGO_BIGTIME";
+  }
+  return upper;
 }
 
 // Carrier prefix detection helper for Ghana
@@ -71,11 +86,39 @@ export function NetworkBuyForm({
   network,
   storeName,
   showCarrierFilter = false,
+  networkAvailable: initialNetworkAvailable = true,
+  networkUnavailableReason: initialNetworkUnavailableReason = null,
 }: NetworkBuyFormProps) {
   const [liveProducts, setLiveProducts] = React.useState<Product[]>(initialProducts);
+  const [netAvailability, setNetAvailability] = React.useState<Record<string, boolean>>(() =>
+    network ? { [normalizeNetKey(network)]: initialNetworkAvailable } : {}
+  );
+  const [netReasons, setNetReasons] = React.useState<Record<string, string>>(() =>
+    network && initialNetworkUnavailableReason
+      ? { [normalizeNetKey(network)]: initialNetworkUnavailableReason }
+      : {}
+  );
   React.useEffect(() => {
     setLiveProducts(initialProducts);
   }, [initialProducts]);
+  React.useEffect(() => {
+    if (network) {
+      const k = normalizeNetKey(network);
+      setNetAvailability((prev) => ({ ...prev, [k]: initialNetworkAvailable }));
+      if (initialNetworkUnavailableReason) {
+        setNetReasons((prev) => ({ ...prev, [k]: initialNetworkUnavailableReason }));
+      }
+    }
+  }, [network, initialNetworkAvailable, initialNetworkUnavailableReason]);
+
+  const isNetEnabled = React.useCallback(
+    (net: string) => netAvailability[normalizeNetKey(net)] !== false,
+    [netAvailability]
+  );
+  const getNetReason = React.useCallback(
+    (net: string) => netReasons[normalizeNetKey(net)]?.trim() || null,
+    [netReasons]
+  );
 
   // Modal & selected bundle state
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -182,20 +225,39 @@ export function NetworkBuyForm({
         return;
       }
       setUnavailableReason(null);
+      const nextMap: Record<string, boolean> | undefined =
+        data?.networkAvailability && typeof data.networkAvailability === "object"
+          ? data.networkAvailability
+          : undefined;
+      const nextReasons: Record<string, string> | undefined =
+        data?.networkReasons && typeof data.networkReasons === "object"
+          ? data.networkReasons
+          : undefined;
+      if (nextMap) setNetAvailability(nextMap);
+      if (nextReasons) setNetReasons(nextReasons);
       if (!Array.isArray(data?.products)) return;
       const fresh: Product[] = data.products;
       setLiveProducts(fresh);
-      if (fresh.length === 0) {
-        setUnavailableReason("This network is currently paused or has no available bundles.");
-        setModalOpen(false);
-        return;
-      }
       setSelected((prev) => {
         if (!prev) return prev;
         const match = fresh.find((p) => p.packageId === prev.packageId);
         if (!match) {
           setError("This bundle or network is currently unavailable. Please choose another option.");
           return prev;
+        }
+        const netName = match.network || network || "";
+        const netKey = normalizeNetKey(netName);
+        const netOff = nextMap ? nextMap[netKey] === false : match.available === false;
+        if (netOff) {
+          const r = nextReasons?.[netKey]?.trim() || match.unavailableReason || null;
+          const label =
+            (netName && NETWORK_BRANDS[netName as NetworkProvider]?.label) || netName;
+          setError(
+            r
+              ? `${label} is currently unavailable: ${r}.`
+              : `${label} is currently turned off. Please try again later.`
+          );
+          return { ...match, available: false, unavailableReason: r };
         }
         if (Math.abs(match.price - prev.price) >= 0.01) {
           setPriceNotice(
@@ -231,6 +293,8 @@ export function NetworkBuyForm({
   }, [syncLiveProducts]);
 
   const openCheckout = (product: Product) => {
+    const pkgNet = product.network || network || "MTN";
+    if (product.available === false || !isNetEnabled(pkgNet)) return;
     setSelected(product);
     setError("");
     setPriceNotice("");
@@ -444,21 +508,54 @@ export function NetworkBuyForm({
         </span>
       </div>
 
+      {/* ── UNAVAILABLE NETWORK BANNER ─────────────────────────────────────── */}
+      {(() => {
+        const currentNet = network || activeNetwork;
+        if (!currentNet || isNetEnabled(currentNet)) return null;
+        const label =
+          NETWORK_BRANDS[currentNet as NetworkProvider]?.label || currentNet;
+        const reason = getNetReason(currentNet);
+        return (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 p-4 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold text-rose-700 dark:text-rose-300">
+                  {label}
+                </span>
+                <span className="inline-flex items-center rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                  Unavailable
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-rose-700/90 dark:text-rose-300/90">
+                {reason || "This network is currently turned off. Please try again later."}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── PACKAGE CARDS GRID ──────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
         {filteredProducts.map((p) => {
           const isPopular = [5, 10, 20].includes(p.gbAmount);
           const pkgNetwork = p.network || network || "MTN";
           const pkgBrand = NETWORK_BRANDS[pkgNetwork];
+          const pkgAvailable = p.available !== false && isNetEnabled(pkgNetwork);
 
           return (
             <div
               key={p.packageId}
-              onClick={() => openCheckout(p)}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white dark:bg-[#11141D] p-4 sm:p-5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#4F46E5]/60 dark:hover:border-[#6366F1]/60 hover:shadow-sm active:scale-[0.98] cursor-pointer ${
-                isPopular
-                  ? "border-[#4F46E5]/40 dark:border-[#6366F1]/40"
-                  : "border-[#E2E8F0] dark:border-[#252B3B]"
+              onClick={() => pkgAvailable && openCheckout(p)}
+              aria-disabled={!pkgAvailable}
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white dark:bg-[#11141D] p-4 sm:p-5 transition-all duration-150 ${
+                pkgAvailable
+                  ? `hover:-translate-y-0.5 hover:border-[#4F46E5]/60 dark:hover:border-[#6366F1]/60 hover:shadow-sm active:scale-[0.98] cursor-pointer ${
+                      isPopular
+                        ? "border-[#4F46E5]/40 dark:border-[#6366F1]/40"
+                        : "border-[#E2E8F0] dark:border-[#252B3B]"
+                    }`
+                  : "border-rose-200 dark:border-rose-900/50 opacity-60 cursor-not-allowed"
               }`}
             >
               {/* Top Row: Network Pill + Non-Expiry Badge */}
@@ -467,7 +564,11 @@ export function NetworkBuyForm({
                   <Check className="h-2.5 w-2.5 text-[#4F46E5] dark:text-[#6366F1]" />
                   Never Expires
                 </span>
-                {isPopular ? (
+                {!pkgAvailable ? (
+                  <span className="inline-flex items-center rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                    Unavailable
+                  </span>
+                ) : isPopular ? (
                   <span className="inline-flex items-center gap-1 rounded-md bg-[#D97706]/10 border border-[#D97706]/30 px-2 py-0.5 text-[10px] font-bold text-[#D97706] dark:text-[#F59E0B]">
                     <Sparkles className="h-2.5 w-2.5" /> Popular
                   </span>
@@ -502,7 +603,12 @@ export function NetworkBuyForm({
 
                 <button
                   type="button"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#4F46E5] dark:bg-[#6366F1] text-white transition-transform group-hover:scale-105"
+                  disabled={!pkgAvailable}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-transform ${
+                    pkgAvailable
+                      ? "bg-[#4F46E5] dark:bg-[#6366F1] text-white group-hover:scale-105"
+                      : "bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
+                  }`}
                 >
                   <ArrowRight className="h-4 w-4" />
                 </button>
@@ -708,7 +814,14 @@ export function NetworkBuyForm({
               <div className="pt-2 flex flex-col gap-2.5">
                 <button
                   type="submit"
-                  disabled={busy || !phoneValid || !emailValid || recipientCheck.blockedByLimit}
+                  disabled={
+                    busy ||
+                    !phoneValid ||
+                    !emailValid ||
+                    recipientCheck.blockedByLimit ||
+                    selected.available === false ||
+                    !isNetEnabled(targetNetwork)
+                  }
                   className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-sm font-semibold text-white transition-colors active:scale-[0.99] disabled:opacity-40 cursor-pointer"
                 >
                   {busy ? (
