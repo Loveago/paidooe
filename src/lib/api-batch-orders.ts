@@ -154,6 +154,7 @@ export async function validateAndFilterBatchEntries(
     const inFlight = await prisma.order.findFirst({
       where: {
         phoneNumber: normalizedPhone,
+        gbAmount: alloc,
         status: {
           notIn: [
             "SUCCESS",
@@ -177,7 +178,7 @@ export async function validateAndFilterBatchEntries(
       filteredOutEntries.push({
         number: rawNumber,
         allocationGB: alloc,
-        reason: `An order already exists for ${rawNumber}.`,
+        reason: `An order already exists for ${rawNumber} (${alloc}GB).`,
         type: "in_flight",
       });
       continue;

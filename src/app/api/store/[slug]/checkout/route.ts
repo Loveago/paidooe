@@ -20,6 +20,7 @@ import {
   getNetworkUnavailableMessage,
   normalizeNetworkKey,
 } from "@/lib/network-availability";
+import { REORDER_ALLOWED_RAW_STATUSES } from "@/lib/types";
 
 /**
  * Public storefront checkout (no sign-in): validates the bundle + recipient
@@ -64,30 +65,29 @@ export async function POST(
       return apiError(503, paymentAvailability.reason || "Online payment is not available right now.");
     }
 
-    // Check if recipient number currently has an active in-flight order (§15).
-    // In a batch or multi-order scenario, as long as the latest order for this
-    // number was completed (SUCCESS), failed, or cancelled, do not block the purchase,
-    // regardless of other pending recipients in the batch.
-    const latestOrder = await prisma.order.findFirst({
-      where: {
-        phoneNumber: input.customerPhone,
-      },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, status: true },
-    });
-    if (latestOrder && !["SUCCESS", "DELIVERED", "COMPLETED", "PROCESSED", "CANCELLED", "CANCELED", "CANCEL_AND_REFUND", "REFUNDED", "REFUND", "REFUNDED_AND_RE_IMBURSED", "REFUNDED_AND_REIMBURSED"].includes((latestOrder.status || "").toUpperCase().trim().replace(/[\s-]+/g, "_"))) {
-      return apiError(
-        400,
-        `An order already exists for ${input.customerPhone}.`
-      );
-    }
-
     const product = await prisma.storefrontProduct.findUnique({
       where: { storefrontId_packageId: { storefrontId: storefront.id, packageId: input.packageId } },
       include: { dataPackage: true },
     });
     if (!product || !product.isActive) {
       return apiError(404, "That bundle is not available");
+    }
+
+    // Block only if the same recipient number AND data volume has an outstanding order
+    // (anything other than Delivered, Cancel and Refund, or Refunded and Re-imbursed).
+    const existingOutstanding = await prisma.order.findFirst({
+      where: {
+        phoneNumber: input.customerPhone,
+        gbAmount: product.dataPackage.gbAmount,
+        status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
+      },
+      select: { id: true, status: true },
+    });
+    if (existingOutstanding) {
+      return apiError(
+        400,
+        `An order already exists for ${input.customerPhone} (${product.dataPackage.gbAmount}GB).`
+      );
     }
     const { networks: networkMap, reasons: networkReasons } = await getNetworkAvailabilityState();
     if (networkMap[normalizeNetworkKey(product.dataPackage.network)] === false) {

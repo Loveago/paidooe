@@ -16,6 +16,7 @@ import { sanitizeCustomerRefundNote } from "@/lib/types";
 import { detectNetworkNameByPrefix } from "@/lib/phone-utils";
 import { handleBatchOrderSubmission } from "@/lib/api-batch-orders";
 import { getNetworkAvailabilityState, getNetworkUnavailableMessage, normalizeNetworkKey } from "@/lib/network-availability";
+import { REORDER_ALLOWED_RAW_STATUSES } from "@/lib/types";
 
 export async function OPTIONS() {
   return new NextResponse(null, {
@@ -458,18 +459,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if recipient number already has an active order (PENDING or PROCESSING)
-    const latestOrder = await prisma.order.findFirst({
+    // Block only if the same recipient number AND data volume has an outstanding order
+    // (anything other than Delivered, Cancel and Refund, or Refunded and Re-imbursed).
+    const existingOutstanding = await prisma.order.findFirst({
       where: {
         phoneNumber: recipient,
+        gbAmount: pkg.gbAmount,
+        status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
       },
-      orderBy: { createdAt: "desc" },
       select: { id: true, status: true },
     });
-    if (latestOrder && !["SUCCESS", "DELIVERED", "COMPLETED", "PROCESSED", "CANCELLED", "CANCELED", "CANCEL_AND_REFUND", "REFUNDED", "REFUND", "REFUNDED_AND_RE_IMBURSED", "REFUNDED_AND_REIMBURSED"].includes((latestOrder.status || "").toUpperCase().trim().replace(/[\s-]+/g, "_"))) {
+    if (existingOutstanding) {
       throw new ApiError(
         "ORDER_IN_PROGRESS",
-        `An order already exists for ${recipient}.`,
+        `An order already exists for ${recipient} (${pkg.gbAmount}GB).`,
         400
       );
     }

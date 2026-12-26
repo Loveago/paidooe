@@ -184,6 +184,20 @@ export const REORDER_ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   "REFUNDED",  // Refunded and Re-imbursed
 ];
 
+export const REORDER_ALLOWED_RAW_STATUSES: string[] = [
+  "SUCCESS",
+  "DELIVERED",
+  "COMPLETED",
+  "PROCESSED",
+  "CANCELLED",
+  "CANCELED",
+  "CANCEL_AND_REFUND",
+  "REFUNDED",
+  "REFUND",
+  "REFUNDED_AND_RE_IMBURSED",
+  "REFUNDED_AND_REIMBURSED",
+];
+
 export function isBlockingOrderStatus(status: string): boolean {
   return !REORDER_ALLOWED_ORDER_STATUSES.includes(normalizeOrderStatus(status));
 }

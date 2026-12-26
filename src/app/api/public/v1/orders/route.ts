@@ -7,6 +7,7 @@ import { validateMtnOrderRecipient } from "@/lib/mtn-verification";
 import { detectNetworkNameByPrefix } from "@/lib/phone-utils";
 import { handleRouteError } from "@/lib/api-helpers";
 import { getNetworkAvailabilityState, getNetworkUnavailableMessage, normalizeNetworkKey } from "@/lib/network-availability";
+import { REORDER_ALLOWED_RAW_STATUSES } from "@/lib/types";
 import { z } from "zod";
 
 const ipOf = (req: NextRequest) =>
@@ -103,20 +104,21 @@ export async function POST(request: NextRequest) {
         getNetworkUnavailableMessage(network, netReasons)
       );
     }
-    const latestOrder = await prisma.order.findFirst({
+    const existingOutstanding = await prisma.order.findFirst({
       where: {
         phoneNumber: input.phoneNumber,
+        gbAmount: pkg.gbAmount,
+        status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
       },
-      orderBy: { createdAt: "desc" },
       select: { id: true, status: true },
     });
-    if (latestOrder && !["SUCCESS", "DELIVERED", "COMPLETED", "PROCESSED", "CANCELLED", "CANCELED", "CANCEL_AND_REFUND", "REFUNDED", "REFUND", "REFUNDED_AND_RE_IMBURSED", "REFUNDED_AND_REIMBURSED"].includes((latestOrder.status || "").toUpperCase().trim().replace(/[\s-]+/g, "_"))) {
+    if (existingOutstanding) {
       return fail(
         request,
         keyId,
         endpoint,
         400,
-        `An order already exists for ${input.phoneNumber}.`
+        `An order already exists for ${input.phoneNumber} (${pkg.gbAmount}GB).`
       );
     }
 

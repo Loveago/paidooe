@@ -17,7 +17,7 @@ import {
 import { nextBatchCode } from "@/lib/batches";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
-import { isBlockingOrderStatus, normalizeOrderStatus, sanitizeCustomerRefundNote } from "@/lib/types";
+import { isBlockingOrderStatus, normalizeOrderStatus, REORDER_ALLOWED_RAW_STATUSES, sanitizeCustomerRefundNote } from "@/lib/types";
 import { parseOrderCode } from "@/lib/utils";
 import { parsePageSize } from "@/lib/pagination";
 
@@ -97,19 +97,26 @@ export async function POST(request: NextRequest) {
       return apiError(403, "Your account is frozen. You cannot place orders. Please contact support.");
     }
 
-    // Check if any recipient number currently has an active in-flight order (§15) in ONE query.
+    // Check if any recipient number + volume pair currently has an outstanding order (§15) in ONE query.
+    // Same number with a different data volume is allowed.
     const uniquePhones = Array.from(new Set(deduplicatedOrders.map((o) => o.phoneNumber)));
-    const latestOrdersForPhones = await prisma.order.findMany({
-      where: { phoneNumber: { in: uniquePhones } },
-      orderBy: { createdAt: "desc" },
-      select: { phoneNumber: true, status: true },
-      distinct: ["phoneNumber"],
+    const activeOrdersForPhones = await prisma.order.findMany({
+      where: {
+        phoneNumber: { in: uniquePhones },
+        status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
+      },
+      select: { phoneNumber: true, gbAmount: true, status: true },
     });
-    for (const latestOrder of latestOrdersForPhones) {
-      if (isBlockingOrderStatus(latestOrder.status)) {
+    const activePairKeys = new Set(
+      activeOrdersForPhones
+        .filter((o) => isBlockingOrderStatus(o.status))
+        .map((o) => `${o.phoneNumber}:${Number(o.gbAmount)}`)
+    );
+    for (const o of deduplicatedOrders) {
+      if (activePairKeys.has(`${o.phoneNumber}:${Number(o.gbAmount)}`)) {
         return apiError(
           400,
-          `An order already exists for ${latestOrder.phoneNumber}.`
+          `An order already exists for ${o.phoneNumber} (${o.gbAmount}GB).`
         );
       }
     }
@@ -380,15 +387,21 @@ export async function POST(request: NextRequest) {
           // or retries cannot bypass the active-order check or double-create orders.
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`user_orders:${user.id}`}))`;
 
-          const txLatestOrders = await tx.order.findMany({
-            where: { phoneNumber: { in: uniquePhones } },
-            orderBy: { createdAt: "desc" },
-            select: { phoneNumber: true, status: true },
-            distinct: ["phoneNumber"],
+          const txActiveOrders = await tx.order.findMany({
+            where: {
+              phoneNumber: { in: uniquePhones },
+              status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
+            },
+            select: { phoneNumber: true, gbAmount: true, status: true },
           });
-          for (const latestOrder of txLatestOrders) {
-            if (isBlockingOrderStatus(latestOrder.status)) {
-              throw new Error(`ACTIVE_ORDER_EXISTS:${latestOrder.phoneNumber}`);
+          const txActivePairKeys = new Set(
+            txActiveOrders
+              .filter((o) => isBlockingOrderStatus(o.status))
+              .map((o) => `${o.phoneNumber}:${Number(o.gbAmount)}`)
+          );
+          for (const o of deduplicatedOrders) {
+            if (txActivePairKeys.has(`${o.phoneNumber}:${Number(o.gbAmount)}`)) {
+              throw new Error(`ACTIVE_ORDER_EXISTS:${o.phoneNumber} (${o.gbAmount}GB)`);
             }
           }
 
