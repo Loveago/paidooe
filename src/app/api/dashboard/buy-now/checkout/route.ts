@@ -8,6 +8,12 @@ import { calculatePaystackFee, getPaystackFeePercentAsync } from "@/lib/paystack
 import { checkPaymentAvailability, initializeGatewayPayment } from "@/lib/payment-gateway";
 import { savePendingBuyNowCheckout, deletePendingBuyNowCheckout } from "@/lib/buy-now";
 import { normalizeGhanaPhoneNumber, isValidGhanaPhoneNumber } from "@/lib/phone-utils";
+import {
+  getNetworkAvailabilityState,
+  getNetworkUnavailableMessage,
+  normalizeNetworkKey,
+} from "@/lib/network-availability";
+import { REORDER_ALLOWED_RAW_STATUSES } from "@/lib/types";
 
 interface CartItemInput {
   phoneNumber: string;
@@ -34,9 +40,12 @@ export async function POST(req: NextRequest) {
     }
 
     const pkgIds = Array.from(new Set(rawItems.map((i) => String(i.packageId || "")).filter(Boolean)));
-    const packages = await prisma.dataPackage.findMany({
-      where: { id: { in: pkgIds }, active: true },
-    });
+    const [packages, { networks: netAvailability, reasons: netReasons }] = await Promise.all([
+      prisma.dataPackage.findMany({
+        where: { id: { in: pkgIds }, active: true },
+      }),
+      getNetworkAvailabilityState(),
+    ]);
     const pkgMap = new Map(packages.map((p) => [p.id, p]));
 
     const validatedItems: Array<{
@@ -47,6 +56,7 @@ export async function POST(req: NextRequest) {
       amount: number;
       name: string;
     }> = [];
+    const seenPairKeys = new Set<string>();
 
     let totalGhs = 0;
     for (const raw of rawItems) {
@@ -58,6 +68,18 @@ export async function POST(req: NextRequest) {
       if (!pkg) {
         return apiError(400, "One or more selected packages are no longer available.");
       }
+      if (netAvailability[normalizeNetworkKey(pkg.network)] === false) {
+        return apiError(400, getNetworkUnavailableMessage(pkg.network, netReasons));
+      }
+      const pairKey = `${phone}:${Number(pkg.gbAmount)}`;
+      if (seenPairKeys.has(pairKey)) {
+        return apiError(
+          400,
+          `Duplicate item in cart: ${phone} (${pkg.gbAmount}GB) is listed more than once. Please remove the duplicate and try again.`
+        );
+      }
+      seenPairKeys.add(pairKey);
+
       const price = Number(await resolveUserWholesalePrice(user, pkg));
       if (!Number.isFinite(price) || price <= 0) {
         return apiError(400, `Invalid price for package ${pkg.name}.`);
@@ -89,6 +111,28 @@ export async function POST(req: NextRequest) {
         amount: roundedPrice,
         name: pkg.name,
       });
+    }
+
+    // Block checkout if any (phoneNumber, gbAmount) pair already has an outstanding order
+    // (anything other than Delivered, Cancel and Refund, or Refunded and Re-imbursed).
+    const uniquePhones = Array.from(new Set(validatedItems.map((i) => i.phoneNumber)));
+    const activeOrders = await prisma.order.findMany({
+      where: {
+        phoneNumber: { in: uniquePhones },
+        status: { notIn: REORDER_ALLOWED_RAW_STATUSES },
+      },
+      select: { phoneNumber: true, gbAmount: true },
+    });
+    const activePairSet = new Set(
+      activeOrders.map((o) => `${o.phoneNumber}:${Number(o.gbAmount)}`)
+    );
+    for (const item of validatedItems) {
+      if (activePairSet.has(`${item.phoneNumber}:${Number(item.gbAmount)}`)) {
+        return apiError(
+          400,
+          `An order already exists for ${item.phoneNumber} (${item.gbAmount}GB).`
+        );
+      }
     }
 
     totalGhs = Math.round(totalGhs * 100) / 100;
