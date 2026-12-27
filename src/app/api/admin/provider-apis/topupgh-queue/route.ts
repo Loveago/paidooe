@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isOrderAdminLocked, isProviderFailedHeld } from "@/lib/orders";
 import {
   getProviderRoutingConfig,
   getProviderForNetwork,
@@ -49,6 +50,8 @@ export async function GET() {
     }> = [];
 
     for (const c of candidates) {
+      if (isProviderFailedHeld(c.failureReason)) continue;
+      if (await isOrderAdminLocked(c.id)) continue;
       const p = await getProviderForNetwork(
         c.network,
         c.dataPackage?.name || c.dataPackage?.description

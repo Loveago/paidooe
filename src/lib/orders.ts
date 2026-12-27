@@ -597,6 +597,66 @@ export interface Actor {
   label: string;
 }
 
+const SYSTEM_ACTOR_PREFIXES = [
+  "system",
+  "topupgh",
+  "bigwin",
+  "ghconnect",
+  "tskconnect",
+  "tsk",
+  "automatic",
+  "provider",
+  "storefront",
+  "paystack",
+  "webhook",
+  "poller",
+  "worker",
+  "cron",
+];
+
+/**
+ * Returns true if the `OrderStatusHistory.changedBy` label belongs to an
+ * automated system/provider/poller process rather than a human admin/staff member.
+ */
+export function isSystemStatusActor(changedBy: string | null | undefined): boolean {
+  const s = (changedBy || "").trim().toLowerCase();
+  if (!s) return true;
+  return SYSTEM_ACTOR_PREFIXES.some((prefix) => s.startsWith(prefix));
+}
+
+/**
+ * Returns true if the order is held on PENDING after an upstream provider failure.
+ * Held orders must never be auto-dispatched or auto-refunded.
+ */
+export function isProviderFailedHeld(failureReason: string | null | undefined): boolean {
+  return (failureReason || "").toLowerCase().includes("[provider failed]");
+}
+
+/**
+ * Returns true if a human admin has manually changed this order's status
+ * (any OrderStatusHistory entry with a non-null previousStatus from a non-system actor).
+ * Admin status decisions are authoritative and must not be overwritten by APIs/pollers.
+ */
+export async function isOrderAdminLocked(orderId: number): Promise<boolean> {
+  const historyRows = await prisma.orderStatusHistory.findMany({
+    where: {
+      orderId,
+      previousStatus: { not: null },
+    },
+    select: { changedBy: true, note: true },
+    orderBy: { createdAt: "desc" },
+    take: 25,
+  });
+
+  for (const row of historyRows) {
+    if (isSystemStatusActor(row.changedBy)) continue;
+    const note = (row.note || "").trim().toLowerCase();
+    if (note.startsWith("order created")) continue;
+    return true;
+  }
+  return false;
+}
+
 export async function changeOrderStatus(
   orderId: number,
   next: string,
@@ -609,6 +669,15 @@ export async function changeOrderStatus(
 
   const target = normalizeOrderStatus(next);
   if (order.status === target) return { changed: false };
+
+  // Admin authority guard: automated system/API/poller actions must never
+  // overwrite an order whose status was manually set by an admin.
+  if (actor.id === "system") {
+    const locked = await isOrderAdminLocked(orderId);
+    if (locked) {
+      return { changed: false };
+    }
+  }
 
   const { allowed, override } = canTransition(order.status, target);
   if (!allowed && !opts.force) {

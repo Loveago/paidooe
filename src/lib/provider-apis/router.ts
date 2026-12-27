@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "../prisma";
-import { changeOrderStatus } from "../orders";
+import { changeOrderStatus, isOrderAdminLocked, isProviderFailedHeld } from "../orders";
 import { sanitizeCustomerFacingText } from "../types";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 import { recordOrderApiLog } from "../order-api-logs";
@@ -930,11 +930,17 @@ export async function syncTskconnectOrder(
       durationMs,
     });
 
-    if (mapped !== order.status && ["SUCCESS", "FAILED", "PROCESSING", "CANCELLED", "REFUNDED"].includes(mapped)) {
-      const reason =
-        mapped === "FAILED"
-          ? orderData?.failureReason || `Order failed upstream on Tskconnect (${rawStatus})`
-          : `Status updated to ${mapped} from Tskconnect`;
+    if (mapped === "FAILED") {
+      await flagProviderFailedPending(
+        order.id,
+        orderData?.failureReason || `Order failed upstream on Tskconnect (${rawStatus})`,
+        actorLabel
+      );
+      return { changed: true, previousStatus: order.status, newStatus: "PENDING" };
+    }
+
+    if (mapped !== order.status && ["SUCCESS", "PROCESSING", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      const reason = `Status updated to ${mapped} from Tskconnect`;
 
       await changeOrderStatus(
         order.id,
@@ -1066,7 +1072,48 @@ async function dispatchTopUpGhOrdersGroup(
   const client = new TopUpGhClient(config.topupgh);
 
   for (let i = 0; i < orders.length; i += TOPUPGH_MAX_BATCH_SIZE) {
-    const candidateChunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+    let candidateChunk = orders.slice(i, i + TOPUPGH_MAX_BATCH_SIZE);
+
+    // Automated dispatch guard: never auto-resend orders held after a provider
+    // failure or manually set to PENDING by an admin.
+    if (!options.allowUnderMin && candidateChunk.length > 0) {
+      const chunkRows = await prisma.order.findMany({
+        where: { id: { in: candidateChunk.map((o) => o.id) } },
+        select: { id: true, failureReason: true },
+      });
+      const reasonMap = new Map(chunkRows.map((r) => [r.id, r.failureReason]));
+      const allowed: typeof candidateChunk = [];
+      for (const o of candidateChunk) {
+        if (isProviderFailedHeld(reasonMap.get(o.id))) {
+          results.push({
+            orderId: o.id,
+            result: {
+              success: false,
+              provider: "TOPUPGH",
+              status: "PENDING",
+              error: "Held on PENDING after provider failure — will not auto-resend.",
+            },
+          });
+          continue;
+        }
+        if (await isOrderAdminLocked(o.id)) {
+          results.push({
+            orderId: o.id,
+            result: {
+              success: false,
+              provider: "TOPUPGH",
+              status: "PENDING",
+              error: "Admin-locked on PENDING — will not auto-resend.",
+            },
+          });
+          continue;
+        }
+        allowed.push(o);
+      }
+      candidateChunk = allowed;
+      if (candidateChunk.length === 0) continue;
+    }
+
     // TopUpGH API rejects requests with fewer than 5 orders (HTTP 400).
     // Wait in PENDING until at least 5 orders are queued instead of spamming 400s.
     if (!options.allowUnderMin && candidateChunk.length < 5) {
@@ -1433,8 +1480,10 @@ async function dispatchTopUpGhOrdersGroup(
         skippedPhones.size > 0 || rawMsg.toLowerCase().includes("no valid items");
 
       const baseErrMsg = isNoValidItems
-        ? "Awaiting Verification"
-        : sanitizeCustomerFacingText(rawMsg) || "Order failed";
+        ? skippedPhones.size > 0
+          ? "Awaiting Verification"
+          : "Order not sent — provider unavailable or no valid packages"
+        : sanitizeCustomerFacingText(rawMsg) || "Order not sent — provider error";
 
       const errMsg = definiteRejection
         ? baseErrMsg
@@ -1444,8 +1493,11 @@ async function dispatchTopUpGhOrdersGroup(
 
       for (const o of chunk) {
         const normPhone = normalizeGhanaPhoneNumber(o.phoneNumber);
-        const shouldMarkAwaiting =
-          isNoValidItems && (skippedPhones.size === 0 || skippedPhones.has(normPhone));
+        // Only mark AWAITING_VERIFICATION when the provider explicitly returned
+        // this specific phone number in `skipped_items`. When `skipped_items` is
+        // empty (e.g. API paused, monthly limit reached, insufficient balance,
+        // or no packages available), leave the order cleanly on PENDING.
+        const shouldMarkAwaiting = skippedPhones.has(normPhone);
 
         await recordOrderApiLog({
           orderId: o.id,
@@ -1674,6 +1726,10 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
 
   const queued: typeof candidates = [];
   for (const c of candidates) {
+    // Never auto-queue orders held after provider failure or locked by an admin
+    if (isProviderFailedHeld(c.failureReason)) continue;
+    if (await isOrderAdminLocked(c.id)) continue;
+
     const p = await getProviderForNetwork(
       c.network,
       c.dataPackage?.name || c.dataPackage?.description
@@ -1747,6 +1803,11 @@ async function flagProviderFailedPending(
   detail: string,
   actorLabel: string
 ): Promise<void> {
+  // Never overwrite an order whose status was manually set by an admin.
+  if (await isOrderAdminLocked(orderId)) {
+    return;
+  }
+
   const note = `[Provider Failed] ${detail}`;
   await prisma.$transaction([
     prisma.order.update({
