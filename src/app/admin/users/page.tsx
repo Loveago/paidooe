@@ -47,6 +47,8 @@ export default function AdminUsersPage() {
   const [hasSignupCode, setHasSignupCode] = React.useState("");
   const [registrationPayment, setRegistrationPayment] = React.useState("");
   const [affiliateLevel, setAffiliateLevel] = React.useState("");
+  const [hasStorefront, setHasStorefront] = React.useState("");
+  const [sortBy, setSortBy] = React.useState("newest");
 
   // Counts for tabs/badges
   const [counts, setCounts] = React.useState({
@@ -143,6 +145,8 @@ export default function AdminUsersPage() {
     if (hasSignupCode) params.set("hasSignupCode", hasSignupCode);
     if (registrationPayment) params.set("registrationPayment", registrationPayment);
     if (affiliateLevel) params.set("affiliateLevel", affiliateLevel);
+    if (hasStorefront) params.set("hasStorefront", hasStorefront);
+    if (sortBy && sortBy !== "newest") params.set("sortBy", sortBy);
 
     try {
       const res = await fetch(`/api/admin/users?${params}`);
@@ -158,7 +162,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, toast]);
+  }, [page, pageSize, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, hasStorefront, sortBy, toast]);
 
   React.useEffect(() => {
     const t = setTimeout(load, 250);
@@ -280,7 +284,9 @@ export default function AdminUsersPage() {
     Boolean(hasOrders) ||
     Boolean(hasSignupCode) ||
     Boolean(registrationPayment) ||
-    Boolean(affiliateLevel);
+    Boolean(affiliateLevel) ||
+    Boolean(hasStorefront) ||
+    sortBy !== "newest";
 
   const clearAllFilters = () => {
     setQ("");
@@ -292,6 +298,8 @@ export default function AdminUsersPage() {
     setHasSignupCode("");
     setRegistrationPayment("");
     setAffiliateLevel("");
+    setHasStorefront("");
+    setSortBy("newest");
     setPage(1);
   };
 
@@ -581,6 +589,37 @@ export default function AdminUsersPage() {
           <option value="L1">Sub-Agent L1</option>
           <option value="L2">Sub-Agent L2</option>
           <option value="L3">Sub-Agent L3</option>
+        </Select>
+
+        {/* Storefront Filter */}
+        <Select
+          value={hasStorefront}
+          onChange={(e) => {
+            setHasStorefront(e.target.value);
+            setPage(1);
+          }}
+          className="w-40 h-9 text-xs font-medium"
+        >
+          <option value="">All Storefronts</option>
+          <option value="yes">Has Storefront</option>
+          <option value="no">No Storefront</option>
+        </Select>
+
+        {/* Sort Order */}
+        <Select
+          value={sortBy}
+          onChange={(e) => {
+            setSortBy(e.target.value);
+            setPage(1);
+          }}
+          className="w-40 h-9 text-xs font-medium"
+        >
+          <option value="newest">Sort: Newest</option>
+          <option value="oldest">Sort: Oldest</option>
+          <option value="balance_desc">Balance: High → Low</option>
+          <option value="balance_asc">Balance: Low → High</option>
+          <option value="orders_desc">Most Orders</option>
+          <option value="name_asc">Name: A → Z</option>
         </Select>
 
         {hasActiveFilters && (

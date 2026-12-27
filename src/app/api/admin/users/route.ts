@@ -69,6 +69,8 @@ export async function GET(request: NextRequest) {
     const hasSignupCode = searchParams.get("hasSignupCode");
     const registrationPayment = searchParams.get("registrationPayment");
     const affiliateLevelFilter = searchParams.get("affiliateLevel");
+    const hasStorefront = searchParams.get("hasStorefront");
+    const sortBy = searchParams.get("sortBy") || "newest";
     const q = searchParams.get("q");
 
     const allRelations = await prisma.user.findMany({
@@ -118,6 +120,12 @@ export async function GET(request: NextRequest) {
       where.orders = { none: {} };
     }
 
+    if (hasStorefront === "yes") {
+      where.storefront = { isNot: null };
+    } else if (hasStorefront === "no") {
+      where.storefront = null;
+    }
+
     if (hasSignupCode === "yes") {
       where.signupCodeUsage = { isNot: null };
     } else if (hasSignupCode === "no") {
@@ -149,10 +157,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const orderBy: Record<string, unknown> =
+      sortBy === "oldest"
+        ? { createdAt: "asc" }
+        : sortBy === "balance_desc"
+        ? { balance: "desc" }
+        : sortBy === "balance_asc"
+        ? { balance: "asc" }
+        : sortBy === "orders_desc"
+        ? { orders: { _count: "desc" } }
+        : sortBy === "name_asc"
+        ? { name: "asc" }
+        : { createdAt: "desc" };
+
     const [data, total, awaitingPaymentCount, zeroBalanceCount, frozenCount, activeCount, paidRegistrationCount] = await Promise.all([
       prisma.user.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: {
