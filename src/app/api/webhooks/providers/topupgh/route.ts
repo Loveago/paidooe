@@ -73,11 +73,17 @@ export async function POST(request: NextRequest) {
           "";
         const mapped = mapTopUpGhStatus(rawStatus);
 
+        const itemStatus = matchedItem?.delivery_status || matchedItem?.final_status || mapped;
+        const batchInfo = orderObj.formatted_delivery_info || orderObj.delivery_info || "";
+        const historyNote = batchInfo
+          ? `TopUpGH item status: ${itemStatus} (${batchInfo})`
+          : `TopUpGH item status: ${itemStatus}`;
+
         if (mapped !== order.status && ["SUCCESS", "FAILED", "PROCESSING", "CANCELLED", "REFUNDED"].includes(mapped)) {
           await changeOrderStatus(
             order.id,
             mapped,
-            orderObj.formatted_delivery_info || orderObj.delivery_info || `TopUpGH status: ${matchedItem?.delivery_status || mapped}`,
+            historyNote,
             { id: "system", label: "TopUpGH Webhook" },
             { force: true }
           );
