@@ -9,6 +9,7 @@ import { StorefrontOrdersTable, type StorefrontOrderRow } from "@/components/adm
 import { BatchDetailSheet } from "@/components/admin/batch-detail-sheet";
 import { OrderDetailModal } from "@/components/admin/order-detail-modal";
 import { QuickExportPanel } from "@/components/admin/quick-export-panel";
+import { AdminExportExcelButton } from "@/components/admin/admin-export-modal";
 import { TopUpGhQueueBar } from "@/components/admin/topupgh-queue-bar";
 import { Pagination } from "@/components/ui/pagination";
 import { PAGE_SIZE_OPTIONS, formatPageSizeLabel } from "@/lib/pagination";
@@ -456,6 +457,7 @@ export default function AdminOrdersPage() {
                 {isManuallyPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
               </button>
             )}
+            <AdminExportExcelButton type="orders" />
             <Button
               size="sm"
               variant="outline"

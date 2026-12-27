@@ -6,7 +6,7 @@ import { UserFormDialog } from "@/components/admin/user-form-dialog";
 import { AdminUsersTable, type UserRow } from "@/components/admin/admin-users-table";
 import { UserSalesSheet } from "@/components/admin/user-sales-sheet";
 import { ManualCreditDialog } from "@/components/admin/manual-credit-dialog";
-import { ExportButtons } from "@/components/admin/export-buttons";
+import { AdminExportExcelButton } from "@/components/admin/admin-export-modal";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
@@ -302,7 +302,7 @@ export default function AdminUsersPage() {
         description={`${total} registered users found`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ExportButtons type="users" />
+            <AdminExportExcelButton type="users" />
             <Button
               className="bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] text-white font-bold cursor-pointer"
               onClick={() => {

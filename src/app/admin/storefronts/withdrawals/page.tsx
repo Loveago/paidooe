@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { fromPesewas } from "@/lib/storefront";
 import { AdminWithdrawalsView } from "@/components/admin/admin-withdrawals-view";
+import { AdminExportExcelButton } from "@/components/admin/admin-export-modal";
 import { WalletTransfersView } from "@/components/storefront/wallet-transfers-view";
 import { Store, Banknote } from "lucide-react";
 
@@ -143,6 +144,7 @@ export default async function AdminStorefrontWithdrawalsPage() {
               Manage reseller commission payouts, verify MoMo numbers, and disburse funds with automatic GHS 1.00 fee deduction.
             </p>
           </div>
+          <AdminExportExcelButton type="withdrawals" />
         </div>
 
         {/* Section Tabs */}

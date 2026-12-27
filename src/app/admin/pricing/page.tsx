@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { PageHeader, EmptyState, Spinner } from "@/components/shared";
+import { AdminExportExcelButton } from "@/components/admin/admin-export-modal";
 import {
   PricingProfileDialog,
   type PricingProfile,
@@ -225,7 +226,8 @@ export default function AdminPricingPage() {
         title="Pricing & Network Rates"
         description="Configure distinct pricing across Ghana's 3 networks (MTN, Telecel, AirtelTigo) and reseller profiles."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminExportExcelButton type="pricing" />
             <Button variant="outline" size="sm" onClick={load} title="Refresh pricing data">
               <RefreshCw className="h-4 w-4 mr-1" /> Refresh
             </Button>

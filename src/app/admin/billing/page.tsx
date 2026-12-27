@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PageHeader, EmptyState, Spinner } from "@/components/shared";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { ExportButtons } from "@/components/admin/export-buttons";
+import { AdminExportExcelButton } from "@/components/admin/admin-export-modal";
 import { Select, Label, Input } from "@/components/ui/input";
 import { useToast } from "@/components/toast";
 import { formatGHS, formatDateTime } from "@/lib/types";
@@ -46,7 +46,7 @@ export default function AdminBillingPage() {
   const [total, setTotal] = React.useState(0);
   const [pages, setPages] = React.useState(1);
   const [page, setPage] = React.useState(1);
-  const [status, setStatus] = React.useState("PENDING");
+  const [status, setStatus] = React.useState("");
   const [type, setType] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -158,7 +158,11 @@ export default function AdminBillingPage() {
               <ArrowLeftRight className="h-4 w-4" /> Credit / Debit Wallet
             </Button>
             {tab === "transactions" && (
-              <ExportButtons type="transactions" params={status ? `status=${status}` : ""} />
+              <AdminExportExcelButton
+                type="transactions"
+                initialStatus={status || undefined}
+                initialQ={searchQuery || undefined}
+              />
             )}
           </div>
         }
@@ -272,7 +276,7 @@ export default function AdminBillingPage() {
               </Select>
             </div>
 
-            <div className="w-72 space-y-1.5">
+            <div className="w-full sm:w-72 space-y-1.5">
               <Label>Search reference / user</Label>
               <Input
                 placeholder="Search reference (REG-…), user name, email"
@@ -295,49 +299,75 @@ export default function AdminBillingPage() {
                 {data.map((tx) => (
                   <div
                     key={tx.id}
-                    className="flex flex-wrap items-center gap-3 px-4 py-4 text-sm sm:px-5"
+                    className="flex flex-col gap-3 px-4 py-4 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-5"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="w-full min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold">{formatGHS(tx.amount)}</p>
+                        <p className="text-base font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                          {formatGHS(tx.amount)}
+                        </p>
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                           {tx.type}
                         </span>
-                        <StatusBadge status={tx.status} />
+                        {tx.status === "PENDING" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                            Pending Approval
+                          </span>
+                        ) : tx.status === "APPROVED" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Approved
+                          </span>
+                        ) : tx.status === "REJECTED" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                            Rejected
+                          </span>
+                        ) : (
+                          <StatusBadge status={tx.status} />
+                        )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span className="truncate">
-                          {tx.user.name} · {tx.user.email} · balance{" "}
-                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                        <span className="break-words">
+                          <span className="font-semibold text-slate-800 dark:text-slate-100">{tx.user.name}</span>
+                          {" · "}
+                          <span className="break-all text-slate-500 dark:text-slate-400">{tx.user.email}</span>
+                          {" · balance "}
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {formatGHS(tx.user.balance)}
                           </span>
                         </span>
                         <button
                           type="button"
                           onClick={() => openAdjustWallet(tx.user)}
-                          className="inline-flex items-center gap-1 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:bg-brand-500/20 cursor-pointer transition"
+                          className="inline-flex shrink-0 items-center gap-1 rounded bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:bg-brand-500/20 cursor-pointer transition whitespace-nowrap"
                           title={`Credit or debit ${tx.user.name}'s wallet`}
                         >
                           <ArrowLeftRight className="h-3 w-3" /> Adjust wallet
                         </button>
                       </div>
                       {tx.reference && (
-                        <p className="text-xs text-slate-400">Ref: {tx.reference}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 break-all">
+                          <span className="font-medium text-slate-600 dark:text-slate-300">Ref:</span> {tx.reference}
+                        </p>
                       )}
                       {tx.note && (
-                        <p className="text-xs text-slate-400">Note: {tx.note}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 break-words leading-relaxed">
+                          <span className="font-medium text-slate-600 dark:text-slate-300">Note:</span> {tx.note}
+                        </p>
                       )}
-                      <p className="text-xs text-slate-400">{formatDateTime(tx.createdAt)}</p>
+                      <p className="text-[11px] text-slate-400">{formatDateTime(tx.createdAt)}</p>
                     </div>
                     {tx.status === "PENDING" && (
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 sm:shrink-0 sm:border-t-0 sm:pt-0 sm:justify-end">
                         {tx.reference?.startsWith("PSK-") && (
                           <Button
                             size="sm"
                             variant="outline"
                             disabled={busyId === tx.id}
                             onClick={() => verifyPaystack(tx.id, tx.reference!)}
-                            className="border-brand-500/40 text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                            className="border-brand-500/40 text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/10 whitespace-nowrap"
                           >
                             <RefreshCw className="h-3.5 w-3.5" /> Verify Paystack
                           </Button>
@@ -346,6 +376,7 @@ export default function AdminBillingPage() {
                           size="sm"
                           disabled={busyId === tx.id}
                           onClick={() => decide(tx.id, "APPROVED")}
+                          className="whitespace-nowrap"
                         >
                           <Check className="h-3.5 w-3.5" /> Approve
                         </Button>
@@ -354,6 +385,7 @@ export default function AdminBillingPage() {
                           variant="outline"
                           disabled={busyId === tx.id}
                           onClick={() => decide(tx.id, "REJECTED")}
+                          className="whitespace-nowrap"
                         >
                           <X className="h-3.5 w-3.5" /> Reject
                         </Button>
