@@ -13,6 +13,7 @@ import { formatDateTime, formatGHS, sanitizeCustomerRefundNote, STATUS_META } fr
 import { orderCode } from "@/lib/utils";
 import {
   ChevronRight,
+  FileSpreadsheet,
   FileWarning,
   Layers,
   Search,
@@ -31,6 +32,7 @@ import {
 import Link from "next/link";
 import { NotReceivedReportDetailDialog } from "@/components/orders/not-received-report-dialog";
 import { OrderDateFilter, getTodayRange, getAllTimeRange, type DateFilterValue } from "@/components/orders/order-date-filter";
+import { ExportOrdersModal } from "@/components/orders/export-orders-modal";
 
 const NETWORKS = ["MTN", "TELECEL", "AIRTELTIGO", "AIRTELTIGO_BIGTIME"] as const;
 const BATCH_STATUSES = [
@@ -123,6 +125,7 @@ export default function OrdersPage() {
   const [pageSize, setPageSize] = React.useState(15);
   const [pages, setPages] = React.useState(1);
   const [loading, setLoading] = React.useState(true);
+  const [exportOpen, setExportOpen] = React.useState(false);
 
   // Batches state
   const [rows, setRows] = React.useState<BatchRow[]>([]);
@@ -552,7 +555,15 @@ export default function OrdersPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-sm hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-all cursor-pointer"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Export Excel
+            </button>
             <Link
               href="/dashboard/buy-now"
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 dark:hover:bg-indigo-500 transition-all"
@@ -1498,6 +1509,7 @@ export default function OrdersPage() {
         open={!!viewReportId}
         onClose={() => setViewReportId(null)}
       />
+      <ExportOrdersModal open={exportOpen} onClose={() => setExportOpen(false)} />
     </div>
   );
 }
