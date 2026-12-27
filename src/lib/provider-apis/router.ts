@@ -871,6 +871,16 @@ export async function syncTskconnectOrder(
     return { changed: false, error: "Order not found" };
   }
 
+  // Only sync orders that actually belong to Tskconnect — never send
+  // TopUpGH / BigWinData / GHConnect / storefront references to Tskconnect.
+  const provRef = (order.providerReference || "").trim();
+  const isTskOrder =
+    provRef.startsWith("TSKCONNECT:") ||
+    ("provider" in order && (order as { provider?: string | null }).provider === "TSKCONNECT");
+  if (!isTskOrder) {
+    return { changed: false };
+  }
+
   const config = await getProviderRoutingConfig();
   if (!config.tskconnect.enabled || !config.tskconnect.apiKey) {
     return { changed: false, error: "Tskconnect integration is not enabled or missing API key." };
