@@ -430,8 +430,8 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
   s = s.replace(/order marked as failed by [a-z0-9_-]+(?:\s*provider)?/gi, "Order delivery failed");
   s = s.replace(/marked as failed by [a-z0-9_-]+(?:\s*provider)?/gi, "Delivery failed");
   s = s.replace(/failed (?:on|by) [a-z0-9_-]+(?:\s*provider)?/gi, "Failed to deliver");
-  s = s.replace(/dispatched via [a-z0-9_-]+ api/gi, "Dispatched for automated delivery");
-  s = s.replace(/dispatched to [a-z0-9_-]+/gi, "Dispatched for delivery");
+  s = s.replace(/dispatched via [a-z0-9_-]+ api(?:\s*\([^)]*\))?/gi, "Dispatched for automated delivery");
+  s = s.replace(/dispatched to [a-z0-9_-]+(?:\s*\([^)]*\))?/gi, "Dispatched for delivery");
   s = s.replace(/updated via [a-z0-9_-]+ callback/gi, "Updated delivery status");
   s = s.replace(/synced with [a-z0-9_-]+/gi, "Delivery status synced");
   s = s.replace(/submitted in [a-z0-9_-]+(?: mtn)? batch/gi, "Submitted in automated batch");
@@ -456,10 +456,13 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
     .replace(/clickify/gi, "")
     .replace(/bigwindata/gi, "")
     .replace(/bigwin/gi, "")
-    .replace(/e?topup[\s_-]*ghs?/gi, "")
+    .replace(/e?topup[\s_-]*ghs?(?:\s*gateway)?/gi, "")
+    .replace(/gh[\s_-]*data[\s_-]*connect/gi, "")
     .replace(/gh[\s_-]*connect/gi, "")
     .replace(/tsk[\s_-]*connect/gi, "")
-    .replace(/mycedinet/gi, "");
+    .replace(/mycedinet/gi, "")
+    .replace(/\(\s*order\s*#\s*\d+[^)]*\)/gi, "")
+    .replace(/,?\s*batch\s+of\s+\d+/gi, "");
 
   // Clean up any double spaces, trailing colons or dashes
   s = s
@@ -469,7 +472,7 @@ export function sanitizeCustomerFacingText(text: string | null | undefined): str
     .replace(/[:\-–\s]+$/, "")
     .trim();
 
-  if (!s || s === ":" || s === "-" || s === "–") {
+  if (!s || s === ":" || s === "-" || s === "–" || /^gateway$/i.test(s)) {
     return null;
   }
 

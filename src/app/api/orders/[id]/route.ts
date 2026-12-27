@@ -57,18 +57,17 @@ export async function GET(
     const completedAt = deriveCompletedAt(order);
     const deadline = completedAt ? reportWindowEnd(completedAt, windowHours) : null;
 
-    const sanitizedHistory = isStaff
-      ? safeOrder.history
-      : (safeOrder.history || []).map((h) => ({
-          ...h,
-          note: sanitizeCustomerFacingText(h.note),
-          changedBy: sanitizeCustomerFacingText(h.changedBy) || "System",
-        }));
+    // Always sanitize on the user-facing /api/orders/[id] endpoint (admins use /api/admin/orders/[id])
+    const sanitizedHistory = (safeOrder.history || []).map((h) => ({
+      ...h,
+      note: sanitizeCustomerFacingText(h.note),
+      changedBy: sanitizeCustomerFacingText(h.changedBy) || "System",
+    }));
 
     return NextResponse.json({
       order: {
         ...safeOrder,
-        providerReference: isStaff ? safeOrder.providerReference : null,
+        providerReference: null,
         history: sanitizedHistory,
         failureReason: sanitizeCustomerRefundNote(safeOrder.failureReason, safeOrder.amount),
         deliveryReport: activeReport

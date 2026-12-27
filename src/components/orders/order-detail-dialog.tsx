@@ -4,7 +4,7 @@ import * as React from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
-import { formatGHS, formatDateTime, sanitizeCustomerRefundNote } from "@/lib/types";
+import { formatGHS, formatDateTime, sanitizeCustomerRefundNote, sanitizeCustomerFacingText } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { FileWarning } from "lucide-react";
 import { useToast } from "@/components/toast";
@@ -205,17 +205,21 @@ export function OrderDetailDialog({
             <div>
               <p className="mb-2 text-xs font-semibold text-slate-500">STATUS HISTORY</p>
               <ol className="space-y-2">
-                {(order.history ?? []).map((h) => (
-                  <li key={h.id} className="flex items-start gap-2.5">
-                    <StatusBadge status={h.status} />
-                    <div className="min-w-0 flex-1">
-                      {h.note && <p className="text-xs">{h.note}</p>}
-                      <p className="text-[11px] text-slate-400">
-                        {formatDateTime(h.createdAt)} · by {h.changedBy}
-                      </p>
-                    </div>
-                  </li>
-                ))}
+                {(order.history ?? []).map((h) => {
+                  const safeNote = sanitizeCustomerFacingText(h.note);
+                  const safeActor = sanitizeCustomerFacingText(h.changedBy) || "System";
+                  return (
+                    <li key={h.id} className="flex items-start gap-2.5">
+                      <StatusBadge status={h.status} />
+                      <div className="min-w-0 flex-1">
+                        {safeNote && <p className="text-xs">{safeNote}</p>}
+                        <p className="text-[11px] text-slate-400">
+                          {formatDateTime(h.createdAt)} · by {safeActor}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             </div>
           </div>
