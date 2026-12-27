@@ -1,243 +1,589 @@
 "use client";
 
 import * as React from "react";
-import { Calendar, Clock, Download, FileSpreadsheet, Loader2, RotateCcw, X } from "lucide-react";
+import {
+  FileSpreadsheet,
+  Calendar,
+  Clock,
+  Filter,
+  Check,
+  RotateCcw,
+  Download,
+  AlertCircle,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Layers,
+  Search,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/shared";
 import { useToast } from "@/components/toast";
+import { cn } from "@/lib/utils";
 
-type DatePreset =
-  | "TODAY"
-  | "YESTERDAY"
-  | "LAST_24H"
-  | "LAST_7D"
-  | "LAST_30D"
-  | "THIS_MONTH"
-  | "ALL_TIME"
-  | "CUSTOM";
-
-const DATE_PRESETS: Array<{ key: DatePreset; label: string }> = [
-  { key: "TODAY", label: "Today" },
-  { key: "YESTERDAY", label: "Yesterday" },
-  { key: "LAST_24H", label: "Last 24 Hours" },
-  { key: "LAST_7D", label: "Last 7 Days" },
-  { key: "LAST_30D", label: "Last 30 Days" },
-  { key: "THIS_MONTH", label: "This Month" },
-  { key: "ALL_TIME", label: "All Time" },
-  { key: "CUSTOM", label: "Custom Date & Time" },
-];
-
-const QUICK_TIMES = [
-  { label: "Full Day (00:00 - 23:59)", start: "00:00", end: "23:59" },
-  { label: "Morning (06:00 - 12:00)", start: "06:00", end: "12:00" },
-  { label: "Afternoon (12:00 - 18:00)", start: "12:00", end: "18:00" },
-  { label: "Evening (18:00 - 23:59)", start: "18:00", end: "23:59" },
-  { label: "End at Now", start: null, end: "NOW" },
-];
-
-const NETWORK_OPTIONS = [
-  { key: "ALL", label: "All Networks", dot: null },
-  { key: "MTN", label: "MTN", dot: "bg-amber-400" },
-  { key: "TELECEL", label: "Telecel", dot: "bg-rose-500" },
-  { key: "AIRTELTIGO", label: "AT iShare", dot: "bg-blue-500" },
-  { key: "AIRTELTIGO_BIGTIME", label: "AT Big Time", dot: "bg-indigo-500" },
-];
-
-const STATUS_OPTIONS = [
-  { key: "ALL", label: "All Statuses", dot: null },
-  { key: "SUCCESS", label: "Delivered / Success", dot: "bg-emerald-500" },
-  { key: "PROCESSING", label: "Processing", dot: "bg-blue-500" },
-  { key: "PENDING", label: "Pending", dot: "bg-amber-500" },
-  { key: "REFUNDED", label: "Refunded", dot: "bg-violet-500" },
-  { key: "FAILED", label: "Failed", dot: "bg-rose-500" },
-];
-
-function todayStr(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export interface ExportOrdersModalProps {
+  open: boolean;
+  onClose: () => void;
+  initialNetwork?: string;
+  initialStatus?: string;
+  initialQ?: string;
+  initialFrom?: string | null;
+  initialTo?: string | null;
+  initialBatchId?: string | null;
+  initialBatchCode?: string | null;
 }
 
-function nowTimeStr(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+type PresetMode =
+  | "today"
+  | "yesterday"
+  | "last24h"
+  | "last7"
+  | "last30"
+  | "month"
+  | "all"
+  | "custom";
+
+const AVAILABLE_COLUMNS = [
+  { key: "id", label: "Order ID" },
+  { key: "date", label: "Date & Time" },
+  { key: "phone", label: "Phone Number" },
+  { key: "network", label: "Network" },
+  { key: "gb", label: "Data Size (GB)" },
+  { key: "amount", label: "Amount (GHS)" },
+  { key: "status", label: "Order Status" },
+  { key: "batchCode", label: "Batch Code" },
+  { key: "source", label: "Order Source" },
+  { key: "completedAt", label: "Delivered Time" },
+  { key: "failureReason", label: "Failure / Refund Note" },
+];
+
+const NETWORKS = [
+  { key: "MTN", label: "MTN", dotColor: "bg-amber-400" },
+  { key: "TELECEL", label: "Telecel", dotColor: "bg-red-500" },
+  { key: "AIRTELTIGO", label: "AT iShare", dotColor: "bg-blue-500" },
+  { key: "AIRTELTIGO_BIGTIME", label: "AT Big Time", dotColor: "bg-indigo-500" },
+];
+
+const STATUSES = [
+  { key: "SUCCESS", label: "Delivered / Success", dotColor: "bg-emerald-500" },
+  { key: "PROCESSING", label: "Processing", dotColor: "bg-blue-500" },
+  { key: "PENDING", label: "Pending", dotColor: "bg-amber-500" },
+  { key: "REFUNDED", label: "Refunded", dotColor: "bg-purple-500" },
+  { key: "FAILED", label: "Failed", dotColor: "bg-rose-500" },
+];
+
+const SOURCES = [
+  { key: "ALL", label: "All Sources" },
+  { key: "WEB", label: "Web Portal" },
+  { key: "API", label: "API Integration" },
+  { key: "STOREFRONT", label: "Storefront Orders" },
+];
+
+const GB_PRESETS = [
+  { label: "Any Size", min: "", max: "" },
+  { label: "1 – 5 GB", min: "1", max: "5" },
+  { label: "5 – 15 GB", min: "5", max: "15" },
+  { label: "15 – 50 GB", min: "15", max: "50" },
+  { label: "50+ GB", min: "50", max: "" },
+];
+
+function formatLocalDate(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
-function computeRange(
-  preset: DatePreset,
-  fromDate: string,
-  fromTime: string,
-  toDate: string,
-  toTime: string
-): { from: string | null; to: string | null; label: string } {
-  const now = new Date();
-  const startOfDay = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-  const endOfDay = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+function formatLocalTime(d: Date): string {
+  const hours = String(d.getHours()).padStart(2, "0");
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
 
-  if (preset === "TODAY") {
-    return { from: startOfDay(now).toISOString(), to: endOfDay(now).toISOString(), label: "Today" };
-  }
-  if (preset === "YESTERDAY") {
-    const y = new Date(now);
-    y.setDate(y.getDate() - 1);
-    return { from: startOfDay(y).toISOString(), to: endOfDay(y).toISOString(), label: "Yesterday" };
-  }
-  if (preset === "LAST_24H") {
-    const f = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    return { from: f.toISOString(), to: now.toISOString(), label: "Last 24 Hours" };
-  }
-  if (preset === "LAST_7D") {
-    const f = new Date(now);
-    f.setDate(f.getDate() - 6);
-    return { from: startOfDay(f).toISOString(), to: endOfDay(now).toISOString(), label: "Last 7 Days" };
-  }
-  if (preset === "LAST_30D") {
-    const f = new Date(now);
-    f.setDate(f.getDate() - 29);
-    return { from: startOfDay(f).toISOString(), to: endOfDay(now).toISOString(), label: "Last 30 Days" };
-  }
-  if (preset === "THIS_MONTH") {
-    const f = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-    return { from: f.toISOString(), to: endOfDay(now).toISOString(), label: "This Month" };
-  }
-  if (preset === "CUSTOM") {
-    const fromIso = fromDate ? new Date(`${fromDate}T${fromTime || "00:00"}:00`).toISOString() : null;
-    const toIso = toDate ? new Date(`${toDate}T${toTime || "23:59"}:59`).toISOString() : null;
-    return {
-      from: fromIso,
-      to: toIso,
-      label: `${fromDate} ${fromTime || "00:00"} → ${toDate} ${toTime || "23:59"}`,
-    };
-  }
-  return { from: null, to: null, label: "All Time" };
+function toIsoTimestamp(
+  dateStr: string,
+  timeStr: string,
+  endOfDayIfNoTime = false
+): string | null {
+  if (!dateStr) return null;
+  const time = timeStr || (endOfDayIfNoTime ? "23:59:59" : "00:00:00");
+  const formattedTime =
+    time.length === 5 ? (endOfDayIfNoTime ? `${time}:59` : `${time}:00`) : time;
+  const localDate = new Date(`${dateStr}T${formattedTime}`);
+  if (isNaN(localDate.getTime())) return null;
+  return localDate.toISOString();
 }
 
 export function ExportOrdersModal({
   open,
   onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+  initialNetwork,
+  initialStatus,
+  initialQ,
+  initialFrom,
+  initialTo,
+  initialBatchId,
+  initialBatchCode,
+}: ExportOrdersModalProps) {
   const { toast } = useToast();
-  const [datePreset, setDatePreset] = React.useState<DatePreset>("ALL_TIME");
-  const [fromDate, setFromDate] = React.useState(todayStr());
-  const [fromTime, setFromTime] = React.useState("00:00");
-  const [toDate, setToDate] = React.useState(todayStr());
-  const [toTime, setToTime] = React.useState("23:59");
-  const [network, setNetwork] = React.useState("ALL");
-  const [status, setStatus] = React.useState("ALL");
-  const [downloading, setDownloading] = React.useState(false);
 
-  if (!open) return null;
+  // Date & Time states
+  const [preset, setPreset] = React.useState<PresetMode>("today");
+  const [startDate, setStartDate] = React.useState("");
+  const [startTime, setStartTime] = React.useState("00:00");
+  const [endDate, setEndDate] = React.useState("");
+  const [endTime, setEndTime] = React.useState("23:59");
 
-  function resetFilters() {
-    setDatePreset("ALL_TIME");
-    const t = todayStr();
-    setFromDate(t);
-    setFromTime("00:00");
-    setToDate(t);
-    setToTime("23:59");
-    setNetwork("ALL");
-    setStatus("ALL");
-  }
+  // Filter states
+  const [selectedNetworks, setSelectedNetworks] = React.useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = React.useState<string[]>([]);
+  const [source, setSource] = React.useState("ALL");
+  const [minGb, setMinGb] = React.useState("");
+  const [maxGb, setMaxGb] = React.useState("");
+  const [minAmount, setMinAmount] = React.useState("");
+  const [maxAmount, setMaxAmount] = React.useState("");
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [batchId, setBatchId] = React.useState("");
 
-  async function handleDownload() {
-    setDownloading(true);
-    try {
-      const range = computeRange(datePreset, fromDate, fromTime, toDate, toTime);
+  // Options
+  const [format, setFormat] = React.useState<"xlsx" | "csv">("xlsx");
+  const [includeSummary, setIncludeSummary] = React.useState(true);
+  const [selectedColumns, setSelectedColumns] = React.useState<string[]>(() =>
+    AVAILABLE_COLUMNS.map((c) => c.key)
+  );
+  const [showColumnsSection, setShowColumnsSection] = React.useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
+
+  // Live preview & Exporting state
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [previewData, setPreviewData] = React.useState<{
+    count: number;
+    totalGb: number;
+    totalAmount: number;
+  } | null>(null);
+  const [exporting, setExporting] = React.useState(false);
+
+  // Apply preset helper
+  const applyPreset = React.useCallback((mode: PresetMode) => {
+    setPreset(mode);
+    const now = new Date();
+    if (mode === "today") {
+      const todayStr = formatLocalDate(now);
+      setStartDate(todayStr);
+      setStartTime("00:00");
+      setEndDate(todayStr);
+      setEndTime("23:59");
+    } else if (mode === "yesterday") {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      const yStr = formatLocalDate(y);
+      setStartDate(yStr);
+      setStartTime("00:00");
+      setEndDate(yStr);
+      setEndTime("23:59");
+    } else if (mode === "last24h") {
+      const past24 = new Date(Date.now() - 24 * 3600 * 1000);
+      setStartDate(formatLocalDate(past24));
+      setStartTime(formatLocalTime(past24));
+      setEndDate(formatLocalDate(now));
+      setEndTime(formatLocalTime(now));
+    } else if (mode === "last7") {
+      const past7 = new Date(now);
+      past7.setDate(past7.getDate() - 6);
+      setStartDate(formatLocalDate(past7));
+      setStartTime("00:00");
+      setEndDate(formatLocalDate(now));
+      setEndTime("23:59");
+    } else if (mode === "last30") {
+      const past30 = new Date(now);
+      past30.setDate(past30.getDate() - 29);
+      setStartDate(formatLocalDate(past30));
+      setStartTime("00:00");
+      setEndDate(formatLocalDate(now));
+      setEndTime("23:59");
+    } else if (mode === "month") {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(formatLocalDate(firstDay));
+      setStartTime("00:00");
+      setEndDate(formatLocalDate(now));
+      setEndTime("23:59");
+    } else if (mode === "all") {
+      setStartDate("");
+      setStartTime("");
+      setEndDate("");
+      setEndTime("");
+    }
+  }, []);
+
+  // Initialize or reset when dialog opens
+  React.useEffect(() => {
+    if (!open) return;
+
+    setFormat("xlsx");
+    setIncludeSummary(true);
+    setSelectedColumns(AVAILABLE_COLUMNS.map((c) => c.key));
+    setShowColumnsSection(false);
+    setShowAdvancedFilters(false);
+    setSource("ALL");
+    setMinGb("");
+    setMaxGb("");
+    setMinAmount("");
+    setMaxAmount("");
+
+    if (initialNetwork) {
+      setSelectedNetworks([initialNetwork]);
+    } else {
+      setSelectedNetworks([]);
+    }
+
+    if (initialStatus) {
+      setSelectedStatuses([initialStatus]);
+    } else {
+      setSelectedStatuses([]);
+    }
+
+    setSearchQuery(initialQ || "");
+    setBatchId(initialBatchId || "");
+
+    if (initialFrom || initialTo) {
+      setPreset("custom");
+      if (initialFrom) {
+        const d = new Date(initialFrom);
+        setStartDate(formatLocalDate(d));
+        setStartTime(formatLocalTime(d));
+      } else {
+        setStartDate("");
+        setStartTime("");
+      }
+      if (initialTo) {
+        const d = new Date(initialTo);
+        setEndDate(formatLocalDate(d));
+        setEndTime(formatLocalTime(d));
+      } else {
+        setEndDate("");
+        setEndTime("");
+      }
+    } else {
+      applyPreset("today");
+    }
+  }, [
+    open,
+    initialNetwork,
+    initialStatus,
+    initialQ,
+    initialFrom,
+    initialTo,
+    initialBatchId,
+    applyPreset,
+  ]);
+
+  // Handle escape key & scroll lock
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handler);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", handler);
+      document.body.style.overflow = "";
+    };
+  }, [open, onClose]);
+
+  // Construct query parameters for preview or export
+  const buildParams = React.useCallback(
+    (isPreview = false) => {
       const params = new URLSearchParams();
-      if (range.from) params.set("from", range.from);
-      if (range.to) params.set("to", range.to);
-      params.set("dateLabel", range.label);
-      if (network !== "ALL") params.set("network", network);
-      if (status !== "ALL") params.set("status", status);
+      if (isPreview) {
+        params.set("preview", "true");
+      } else {
+        params.set("format", format);
+        if (includeSummary && format === "xlsx") {
+          params.set("includeSummary", "true");
+        }
+        if (selectedColumns.length < AVAILABLE_COLUMNS.length) {
+          params.set("columns", selectedColumns.join(","));
+        }
+      }
+
+      if (batchId) {
+        params.set("batchId", batchId);
+      }
+
+      if (selectedNetworks.length > 0) {
+        params.set("network", selectedNetworks.join(","));
+      }
+
+      if (selectedStatuses.length > 0) {
+        params.set("status", selectedStatuses.join(","));
+      }
+
+      if (source !== "ALL") {
+        params.set("source", source);
+      }
+
+      if (searchQuery.trim()) {
+        params.set("q", searchQuery.trim());
+      }
+
+      const isoFrom = toIsoTimestamp(startDate, startTime, false);
+      const isoTo = toIsoTimestamp(endDate, endTime, true);
+
+      if (isoFrom) params.set("from", isoFrom);
+      if (isoTo) params.set("to", isoTo);
+
+      if (minGb.trim()) params.set("minGb", minGb.trim());
+      if (maxGb.trim()) params.set("maxGb", maxGb.trim());
+
+      if (minAmount.trim()) params.set("minAmount", minAmount.trim());
+      if (maxAmount.trim()) params.set("maxAmount", maxAmount.trim());
+
+      return params;
+    },
+    [
+      format,
+      includeSummary,
+      selectedColumns,
+      batchId,
+      selectedNetworks,
+      selectedStatuses,
+      source,
+      searchQuery,
+      startDate,
+      startTime,
+      endDate,
+      endTime,
+      minGb,
+      maxGb,
+      minAmount,
+      maxAmount,
+    ]
+  );
+
+  // Debounced live preview fetch
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setPreviewLoading(true);
+
+    const timer = setTimeout(() => {
+      const params = buildParams(true);
+      fetch(`/api/orders/export?${params.toString()}`)
+        .then((r) => r.json())
+        .then((res) => {
+          if (active && res && typeof res.count === "number") {
+            setPreviewData({
+              count: res.count,
+              totalGb: res.totalGb ?? 0,
+              totalAmount: res.totalAmount ?? 0,
+            });
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setPreviewLoading(false);
+        });
+    }, 280);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open, buildParams]);
+
+  // Execute export download
+  const handleExport = async () => {
+    try {
+      setExporting(true);
+      const params = buildParams(false);
+      toast(`Preparing your ${format.toUpperCase()} export...`, "info");
 
       const res = await fetch(`/api/orders/export?${params.toString()}`);
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        toast(err?.error || "Failed to export orders", "error");
-        return;
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Failed to generate export file");
       }
 
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const cd = res.headers.get("content-disposition") || "";
-      const match = cd.match(/filename="([^"]+)"/);
-      a.download = match?.[1] || `Toppify-Orders-${todayStr()}.xlsx`;
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const ext = format === "csv" ? "csv" : "xlsx";
+      a.download = batchId
+        ? `batch-orders-${dateStamp}.${ext}`
+        : `my-orders-${dateStamp}.${ext}`;
+
       document.body.appendChild(a);
       a.click();
-      a.remove();
       window.URL.revokeObjectURL(url);
-      toast("Orders exported to Excel successfully!", "success");
+      document.body.removeChild(a);
+
+      toast("Orders spreadsheet exported successfully!", "success");
       onClose();
-    } catch {
-      toast("Network error while exporting orders", "error");
+    } catch (err: any) {
+      toast(err.message || "Export failed. Please try again.", "error");
     } finally {
-      setDownloading(false);
+      setExporting(false);
     }
-  }
+  };
+
+  const toggleNetwork = (net: string) => {
+    setSelectedNetworks((prev) =>
+      prev.includes(net) ? prev.filter((n) => n !== net) : [...prev, net]
+    );
+  };
+
+  const toggleStatus = (st: string) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(st) ? prev.filter((s) => s !== st) : [...prev, st]
+    );
+  };
+
+  const toggleColumn = (colKey: string) => {
+    setSelectedColumns((prev) =>
+      prev.includes(colKey)
+        ? prev.filter((k) => k !== colKey)
+        : [...prev, colKey]
+    );
+  };
+
+  const selectAllColumns = () => {
+    setSelectedColumns(AVAILABLE_COLUMNS.map((c) => c.key));
+  };
+
+  const clearAllColumns = () => {
+    setSelectedColumns(["id", "phone", "network", "gb", "status"]);
+  };
+
+  const setQuickTime = (type: "full" | "morning" | "afternoon" | "evening" | "now") => {
+    setPreset("custom");
+    if (type === "full") {
+      setStartTime("00:00");
+      setEndTime("23:59");
+    } else if (type === "morning") {
+      setStartTime("06:00");
+      setEndTime("12:00");
+    } else if (type === "afternoon") {
+      setStartTime("12:00");
+      setEndTime("18:00");
+    } else if (type === "evening") {
+      setStartTime("18:00");
+      setEndTime("23:59");
+    } else if (type === "now") {
+      const now = new Date();
+      setEndTime(formatLocalTime(now));
+      if (!endDate) setEndDate(formatLocalDate(now));
+    }
+  };
+
+  if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden animate-in fade-in duration-200">
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity"
+        onClick={onClose}
+        aria-hidden
+      />
+
+      {/* Dialog container */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200/90 bg-white shadow-2xl transition-all dark:border-white/10 dark:bg-[#0d1526]"
+      >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-[#162740] px-6 py-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-white/5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   Export Orders to Excel
                 </h2>
-                <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
                   Filter &amp; Customize
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Filter orders by exact date, time, network, and status. Exports a Summary Overview and detailed Sent Orders sheet.
+                Filter orders by exact date, time, network, volume, and choose columns.
               </p>
             </div>
           </div>
           <button
-            type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/5 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="space-y-5 px-6 py-5 max-h-[75vh] overflow-y-auto">
-          {/* Date & Time Filter */}
-          <div className="space-y-2.5">
+        {/* Scrollable Content Body */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-5 text-sm">
+          {/* Active Batch notice if exporting a specific batch */}
+          {batchId && (
+            <div className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 text-xs text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-300">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <span>
+                  Filtering for Batch:{" "}
+                  <strong>{initialBatchCode || batchId}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchId("")}
+                className="text-xs font-semibold text-indigo-700 underline hover:text-indigo-800 dark:text-indigo-300 cursor-pointer"
+              >
+                Clear batch lock
+              </button>
+            </div>
+          )}
+
+          {/* 1. Date & Time Range Section */}
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Calendar className="h-3.5 w-3.5 text-indigo-500" />
-                Date &amp; Time Filter
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <Calendar className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>Date &amp; Time Filter</span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Time accurate to the minute
               </span>
-              <span className="text-[11px] text-slate-400">Time accurate to the minute</span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {DATE_PRESETS.map((p) => {
-                const active = datePreset === p.key;
+            {/* Range Presets Row */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "today", label: "Today" },
+                { key: "yesterday", label: "Yesterday" },
+                { key: "last24h", label: "Last 24 Hours" },
+                { key: "last7", label: "Last 7 Days" },
+                { key: "last30", label: "Last 30 Days" },
+                { key: "month", label: "This Month" },
+                { key: "all", label: "All Time" },
+                { key: "custom", label: "Custom Date & Time" },
+              ].map((p) => {
+                const isSelected = preset === p.key;
                 return (
                   <button
                     key={p.key}
                     type="button"
-                    onClick={() => setDatePreset(p.key)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? "border-blue-600 bg-blue-600 text-white shadow-sm"
-                        : "border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#070d18] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#101c30]"
-                    }`}
+                    onClick={() => applyPreset(p.key as PresetMode)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer",
+                      isSelected
+                        ? "bg-indigo-600 font-semibold text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50/80 text-slate-700 hover:border-indigo-300 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                    )}
                   >
                     {p.label}
                   </button>
@@ -245,72 +591,98 @@ export function ExportOrdersModal({
               })}
             </div>
 
-            {datePreset === "CUSTOM" && (
-              <div className="rounded-xl border border-slate-200 dark:border-[#1e2e4a] bg-slate-50/70 dark:bg-[#070d18]/60 p-4 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Inputs Container */}
+            {preset !== "all" && (
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Start Date & Time */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">From (Start)</span>
-                      <span className="text-slate-400">Date &amp; Time</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="date"
-                        value={fromDate}
-                        onChange={(e) => setFromDate(e.target.value)}
-                        className="rounded-lg border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      />
-                      <input
-                        type="time"
-                        value={fromTime}
-                        onChange={(e) => setFromTime(e.target.value)}
-                        className="rounded-lg border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      />
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                      <span>From (Start)</span>
+                      <span className="text-[11px] font-normal text-slate-500">
+                        Date &amp; Time
+                      </span>
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      <div className="relative col-span-3">
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(e) => {
+                            setPreset("custom");
+                            setStartDate(e.target.value);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                        />
+                      </div>
+                      <div className="relative col-span-2">
+                        <input
+                          type="time"
+                          value={startTime}
+                          onChange={(e) => {
+                            setPreset("custom");
+                            setStartTime(e.target.value);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                        />
+                      </div>
                     </div>
                   </div>
 
+                  {/* End Date & Time */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">To (End)</span>
-                      <span className="text-slate-400">Date &amp; Time</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="date"
-                        value={toDate}
-                        onChange={(e) => setToDate(e.target.value)}
-                        className="rounded-lg border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      />
-                      <input
-                        type="time"
-                        value={toTime}
-                        onChange={(e) => setToTime(e.target.value)}
-                        className="rounded-lg border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
-                      />
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                      <span>To (End)</span>
+                      <span className="text-[11px] font-normal text-slate-500">
+                        Date &amp; Time
+                      </span>
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      <div className="relative col-span-3">
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => {
+                            setPreset("custom");
+                            setEndDate(e.target.value);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                        />
+                      </div>
+                      <div className="relative col-span-2">
+                        <input
+                          type="time"
+                          value={endTime}
+                          onChange={(e) => {
+                            setPreset("custom");
+                            setEndTime(e.target.value);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 mr-1">
+                {/* Quick Time Shortcuts */}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-200/60 pt-2.5 dark:border-white/5">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1 mr-1">
                     <Clock className="h-3 w-3" /> Quick Time:
                   </span>
-                  {QUICK_TIMES.map((qt) => (
+                  {[
+                    { label: "Full Day (00:00 - 23:59)", type: "full" },
+                    { label: "Morning (06:00 - 12:00)", type: "morning" },
+                    { label: "Afternoon (12:00 - 18:00)", type: "afternoon" },
+                    { label: "Evening (18:00 - 23:59)", type: "evening" },
+                    { label: "End at Now", type: "now" },
+                  ].map((t) => (
                     <button
-                      key={qt.label}
+                      key={t.type}
                       type="button"
-                      onClick={() => {
-                        if (qt.start) setFromTime(qt.start);
-                        if (qt.end === "NOW") {
-                          setToDate(todayStr());
-                          setToTime(nowTimeStr());
-                        } else {
-                          setToTime(qt.end);
-                        }
-                      }}
-                      className="rounded-md border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 cursor-pointer"
+                      onClick={() => setQuickTime(t.type as any)}
+                      className="rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:bg-white/[0.08] cursor-pointer"
                     >
-                      {qt.label}
+                      {t.label}
                     </button>
                   ))}
                 </div>
@@ -318,92 +690,448 @@ export function ExportOrdersModal({
             )}
           </div>
 
-          {/* Network Provider */}
+          {/* 2. Network Selection Filter */}
           <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Network Provider
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {NETWORK_OPTIONS.map((n) => {
-                const active = network === n.key;
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedNetworks([])}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
+                  selectedNetworks.length === 0
+                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-transparent dark:text-slate-300"
+                )}
+              >
+                All Networks
+              </button>
+              {NETWORKS.map((n) => {
+                const isSelected = selectedNetworks.includes(n.key);
                 return (
                   <button
                     key={n.key}
                     type="button"
-                    onClick={() => setNetwork(n.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900"
-                        : "border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#070d18] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#101c30]"
-                    }`}
+                    onClick={() => toggleNetwork(n.key)}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer",
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-300"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-transparent dark:text-slate-300"
+                    )}
                   >
-                    {n.dot && <span className={`h-2 w-2 rounded-full ${n.dot}`} />}
-                    {n.label}
+                    <span className={cn("h-2 w-2 rounded-full", n.dotColor)} />
+                    <span>{n.label}</span>
+                    {isSelected && <Check className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Order Status */}
+          {/* 3. Order Status Filter */}
           <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Order Status
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {STATUS_OPTIONS.map((s) => {
-                const active = status === s.key;
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedStatuses([])}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
+                  selectedStatuses.length === 0
+                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-transparent dark:text-slate-300"
+                )}
+              >
+                All Statuses
+              </button>
+              {STATUSES.map((s) => {
+                const isSelected = selectedStatuses.includes(s.key);
                 return (
                   <button
                     key={s.key}
                     type="button"
-                    onClick={() => setStatus(s.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900"
-                        : "border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#070d18] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#101c30]"
-                    }`}
+                    onClick={() => toggleStatus(s.key)}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer",
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-300"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-transparent dark:text-slate-300"
+                    )}
                   >
-                    {s.dot && <span className={`h-2 w-2 rounded-full ${s.dot}`} />}
-                    {s.label}
+                    <span className={cn("h-2 w-2 rounded-full", s.dotColor)} />
+                    <span>{s.label}</span>
+                    {isSelected && <Check className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />}
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {/* 4. Advanced / Extra Filters Toggle */}
+          <div className="border-t border-slate-100 pt-3 dark:border-white/5">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              className="flex items-center justify-between w-full py-1 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5">
+                <Filter className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                Additional Filters (Volume, Amount, Source, Phone Search)
+              </span>
+              {showAdvancedFilters ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+
+            {showAdvancedFilters && (
+              <div className="mt-3 space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                {/* Search query (Phone or Reference) */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Recipient Phone Number or Reference
+                  </label>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="e.g. 0241234567 or external reference"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Source Selection */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Order Source
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SOURCES.map((src) => (
+                      <button
+                        key={src.key}
+                        type="button"
+                        onClick={() => setSource(src.key)}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer",
+                          source === src.key
+                            ? "bg-slate-800 text-white font-semibold dark:bg-white dark:text-slate-900"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                        )}
+                      >
+                        {src.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Volume GB Presets & Custom */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Data Bundle Size (GB)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {GB_PRESETS.map((p) => {
+                      const isMatch = minGb === p.min && maxGb === p.max;
+                      return (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => {
+                            setMinGb(p.min);
+                            setMaxGb(p.max);
+                          }}
+                          className={cn(
+                            "rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer",
+                            isMatch
+                              ? "bg-indigo-600 text-white font-semibold"
+                              : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                          )}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <input
+                      type="number"
+                      placeholder="Min GB"
+                      value={minGb}
+                      onChange={(e) => setMinGb(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Max GB"
+                      value={maxGb}
+                      onChange={(e) => setMaxGb(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Amount Filter (GHS) */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Amount Range (GHS)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Min GHS (e.g. 10.00)"
+                      value={minAmount}
+                      onChange={(e) => setMinAmount(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Max GHS (e.g. 500.00)"
+                      value={maxAmount}
+                      onChange={(e) => setMaxAmount(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#090f1d] dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 5. Column Customization Section */}
+          <div className="border-t border-slate-100 pt-3 dark:border-white/5">
+            <button
+              type="button"
+              onClick={() => setShowColumnsSection(!showColumnsSection)}
+              className="flex items-center justify-between w-full py-1 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                Customize Spreadsheet Columns ({selectedColumns.length} selected)
+              </span>
+              {showColumnsSection ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+
+            {showColumnsSection && (
+              <div className="mt-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-white/10 dark:bg-white/[0.02] space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200/60 pb-2 dark:border-white/5 text-xs">
+                  <span className="text-slate-500">Pick columns to include:</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={selectAllColumns}
+                      className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-600">·</span>
+                    <button
+                      type="button"
+                      onClick={clearAllColumns}
+                      className="text-xs font-semibold text-slate-500 hover:underline dark:text-slate-400 cursor-pointer"
+                    >
+                      Standard
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {AVAILABLE_COLUMNS.map((col) => {
+                    const isChecked = selectedColumns.includes(col.key);
+                    return (
+                      <label
+                        key={col.key}
+                        className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleColumn(col.key)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-700"
+                        />
+                        <span>{col.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 6. Format & Executive Summary Toggle */}
+          <div className="border-t border-slate-100 pt-3 dark:border-white/5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              {/* File format */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Export Format:
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setFormat("xlsx")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer",
+                      format === "xlsx"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    )}
+                  >
+                    Excel (.xlsx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormat("csv")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer",
+                      format === "csv"
+                        ? "bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-900"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    )}
+                  >
+                    CSV (.csv)
+                  </button>
+                </div>
+              </div>
+
+              {/* Summary Sheet Toggle */}
+              {format === "xlsx" && (
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeSummary}
+                    onChange={(e) => setIncludeSummary(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Include Summary Overview Tab</span>
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* 7. Live Preview Card */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                Live Matching Summary
+              </span>
+              {previewLoading && (
+                <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                  <Spinner className="h-3 w-3" /> Updating…
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-lg bg-white p-2.5 shadow-2xs dark:bg-[#080d19] border border-slate-100 dark:border-white/5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Matching Orders
+                </div>
+                <div className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                  {previewData ? previewData.count.toLocaleString() : "—"}
+                </div>
+              </div>
+              <div className="rounded-lg bg-white p-2.5 shadow-2xs dark:bg-[#080d19] border border-slate-100 dark:border-white/5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Total Volume
+                </div>
+                <div className="text-base font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  {previewData ? `${previewData.totalGb.toFixed(1)} GB` : "—"}
+                </div>
+              </div>
+              <div className="rounded-lg bg-white p-2.5 shadow-2xs dark:bg-[#080d19] border border-slate-100 dark:border-white/5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Total Value
+                </div>
+                <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {previewData
+                    ? `GHS ${previewData.totalAmount.toFixed(2)}`
+                    : "—"}
+                </div>
+              </div>
+            </div>
+
+            {previewData && previewData.count === 0 && (
+              <div className="mt-2.5 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  No orders match this specific filter criteria. Adjust your date range or filters.
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 dark:border-[#162740] bg-slate-50/70 dark:bg-[#070d18]/60 px-6 py-3.5">
+        {/* Footer Actions */}
+        <div className="flex shrink-0 items-center justify-between border-t border-slate-100 px-5 py-3.5 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02]">
           <button
             type="button"
-            onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            onClick={() => {
+              applyPreset("today");
+              setSelectedNetworks([]);
+              setSelectedStatuses([]);
+              setSource("ALL");
+              setMinGb("");
+              setMaxGb("");
+              setMinAmount("");
+              setMaxAmount("");
+              setSearchQuery("");
+            }}
+            className="flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset Filters
+            <span>Reset Filters</span>
           </button>
+
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 dark:border-[#1e2e4a] bg-white dark:bg-[#0b1322] px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              disabled={exporting}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              disabled={downloading}
-              onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 transition cursor-pointer"
+              size="sm"
+              onClick={handleExport}
+              disabled={
+                exporting || (previewData !== null && previewData.count === 0)
+              }
+              className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs"
             >
-              {downloading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {exporting ? (
+                <>
+                  <Spinner className="h-3.5 w-3.5" />
+                  <span>Exporting…</span>
+                </>
               ) : (
-                <Download className="h-3.5 w-3.5" />
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    Download {format === "csv" ? "CSV" : "Excel"}
+                    {previewData && previewData.count > 0
+                      ? ` (${previewData.count})`
+                      : ""}
+                  </span>
+                </>
               )}
-              <span>{downloading ? "Exporting…" : "Download Excel"}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>

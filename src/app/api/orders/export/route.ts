@@ -1,282 +1,318 @@
 import { NextRequest, NextResponse } from "next/server";
-import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError } from "@/lib/api-helpers";
-import { sanitizeCustomerRefundNote } from "@/lib/types";
-import { orderCode } from "@/lib/utils";
+import { toXlsx, toCsv, exportResponse, type ExportColumn } from "@/lib/exports";
+import { normalizeOrderStatus, sanitizeCustomerRefundNote } from "@/lib/types";
+import { orderCode, parseOrderCode } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-function formatSqlDate(date: Date | string | null | undefined): string {
-  if (!date) return "—";
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (Number.isNaN(d.getTime())) return "—";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-}
+const ALL_ORDER_COLUMNS: ExportColumn[] = [
+  { key: "id", header: "Order ID", width: 14 },
+  { key: "date", header: "Date & Time", width: 20 },
+  { key: "phone", header: "Phone Number", width: 16 },
+  { key: "network", header: "Network", width: 18 },
+  { key: "gb", header: "Data Size (GB)", width: 14 },
+  { key: "amount", header: "Amount (GHS)", width: 14 },
+  { key: "status", header: "Status", width: 16 },
+  { key: "batchCode", header: "Batch Code", width: 18 },
+  { key: "source", header: "Source", width: 12 },
+  { key: "completedAt", header: "Delivered At", width: 20 },
+  { key: "failureReason", header: "Failure / Refund Note", width: 34 },
+];
 
-export async function GET(req: NextRequest) {
+const fmt = (d: Date | null | undefined) =>
+  d ? d.toISOString().slice(0, 19).replace("T", " ") : "—";
+
+export async function GET(request: NextRequest) {
   try {
     const user = await requireUser();
-    const sp = req.nextUrl.searchParams;
+    const { searchParams } = new URL(request.url);
 
-    const fromRaw = (sp.get("from") || "").trim();
-    const toRaw = (sp.get("to") || "").trim();
-    const dateLabel = (sp.get("dateLabel") || "All Time").trim();
-    const network = (sp.get("network") || "").trim().toUpperCase();
-    const status = (sp.get("status") || "").trim().toUpperCase();
+    const isPreview = searchParams.get("preview") === "true";
+    const format = (searchParams.get("format") ?? "xlsx") as "csv" | "xlsx";
+    const rawStatus = searchParams.get("status");
+    const rawNetwork = searchParams.get("network");
+    const q = searchParams.get("q");
+    const source = searchParams.get("source");
+    const batchId = searchParams.get("batchId");
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    const rawMinGb = searchParams.get("minGb");
+    const rawMaxGb = searchParams.get("maxGb");
+    const rawMinAmount = searchParams.get("minAmount");
+    const rawMaxAmount = searchParams.get("maxAmount");
+    const rawColumns = searchParams.get("columns");
+    const includeSummary = searchParams.get("includeSummary") === "true";
 
-    const where: any = { userId: user.id };
+    const where: Record<string, unknown> = { userId: user.id };
 
-    if (network && network !== "ALL") {
-      where.network = network;
+    // Batch ID filter
+    if (batchId && batchId.trim()) {
+      where.batchId = batchId.trim();
     }
 
-    if (status && status !== "ALL") {
-      where.status = status;
+    // Status filter (supports single or comma-separated list)
+    if (rawStatus && rawStatus.trim() && rawStatus !== "ALL") {
+      const parts = rawStatus
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s && s !== "ALL");
+      if (parts.length === 1) {
+        where.status = normalizeOrderStatus(parts[0]);
+      } else if (parts.length > 1) {
+        where.status = { in: parts.map((s) => normalizeOrderStatus(s)) };
+      }
     }
 
-    if (fromRaw || toRaw) {
-      where.createdAt = {};
-      if (fromRaw) {
-        const d = new Date(fromRaw);
-        if (!Number.isNaN(d.getTime())) where.createdAt.gte = d;
+    // Network filter (supports single or comma-separated list)
+    if (rawNetwork && rawNetwork.trim() && rawNetwork !== "ALL") {
+      const parts = rawNetwork
+        .split(",")
+        .map((n) => n.trim())
+        .filter((n) => n && n !== "ALL");
+      if (parts.length === 1) {
+        where.network = parts[0];
+      } else if (parts.length > 1) {
+        where.network = { in: parts };
       }
-      if (toRaw) {
-        const d = new Date(toRaw);
-        if (!Number.isNaN(d.getTime())) where.createdAt.lte = d;
+    }
+
+    // Source filter
+    if (source && source !== "ALL") {
+      if (source === "API") {
+        where.source = "API";
+      } else if (source === "SINGLE" || source === "WEB") {
+        where.source = { not: "API" };
+      } else if (source === "STOREFRONT") {
+        where.storefrontOrder = { isNot: null };
       }
-      if (Object.keys(where.createdAt).length === 0) {
-        delete where.createdAt;
+    }
+
+    // Search query filter (Order ID, recipient phone, external reference, or batch code)
+    if (q) {
+      const trimmed = q.trim();
+      const parsedId = parseOrderCode(trimmed);
+      const idMatch = trimmed.match(/^(?:ORD-|API-|CT-)?0*(\d+)$/i);
+      const orConditions: any[] = [
+        { phoneNumber: { contains: trimmed } },
+        { externalReference: { contains: trimmed } },
+        { batch: { is: { batchCode: { contains: trimmed } } } },
+      ];
+      if (parsedId !== null && parsedId < 2147483647) {
+        orConditions.push({ id: parsedId });
+      } else if (idMatch && Number(idMatch[1]) < 2147483647) {
+        orConditions.push({ id: Number(idMatch[1]) });
+      }
+      where.OR = orConditions;
+    }
+
+    // Date & Time range filter
+    if (from || to) {
+      const createdAt: Record<string, Date> = {};
+      if (from) {
+        const d = new Date(from);
+        if (!isNaN(d.getTime())) createdAt.gte = d;
+      }
+      if (to) {
+        const d = new Date(to);
+        if (!isNaN(d.getTime())) createdAt.lte = d;
+      }
+      if (Object.keys(createdAt).length > 0) {
+        where.createdAt = createdAt;
+      }
+    }
+
+    // Volume (GB) range filter
+    const minGb = rawMinGb ? parseFloat(rawMinGb) : undefined;
+    const maxGb = rawMaxGb ? parseFloat(rawMaxGb) : undefined;
+    if ((minGb !== undefined && !isNaN(minGb)) || (maxGb !== undefined && !isNaN(maxGb))) {
+      const gbFilter: Record<string, number> = {};
+      if (minGb !== undefined && !isNaN(minGb)) gbFilter.gte = minGb;
+      if (maxGb !== undefined && !isNaN(maxGb)) gbFilter.lte = maxGb;
+      where.gbAmount = gbFilter;
+    }
+
+    // Amount (GHS) range filter
+    const minAmount = rawMinAmount ? parseFloat(rawMinAmount) : undefined;
+    const maxAmount = rawMaxAmount ? parseFloat(rawMaxAmount) : undefined;
+    if ((minAmount !== undefined && !isNaN(minAmount)) || (maxAmount !== undefined && !isNaN(maxAmount))) {
+      const amountFilter: Record<string, number> = {};
+      if (minAmount !== undefined && !isNaN(minAmount)) amountFilter.gte = minAmount;
+      if (maxAmount !== undefined && !isNaN(maxAmount)) amountFilter.lte = maxAmount;
+      where.amount = amountFilter;
+    }
+
+    // Live preview aggregates
+    if (isPreview) {
+      const [count, aggregates, networkGroups, statusGroups] = await Promise.all([
+        prisma.order.count({ where }),
+        prisma.order.aggregate({
+          where,
+          _sum: { gbAmount: true, amount: true },
+        }),
+        prisma.order.groupBy({
+          by: ["network"],
+          where,
+          _count: { _all: true },
+          _sum: { gbAmount: true, amount: true },
+        }),
+        prisma.order.groupBy({
+          by: ["status"],
+          where,
+          _count: { _all: true },
+          _sum: { gbAmount: true, amount: true },
+        }),
+      ]);
+
+      const networkBreakdown: Record<string, { count: number; gb: number; amount: number }> = {};
+      for (const item of networkGroups) {
+        networkBreakdown[item.network] = {
+          count: item._count._all,
+          gb: item._sum.gbAmount ?? 0,
+          amount: item._sum.amount ?? 0,
+        };
+      }
+
+      const statusBreakdown: Record<string, { count: number; gb: number; amount: number }> = {};
+      for (const item of statusGroups) {
+        statusBreakdown[item.status] = {
+          count: item._count._all,
+          gb: item._sum.gbAmount ?? 0,
+          amount: item._sum.amount ?? 0,
+        };
+      }
+
+      return NextResponse.json({
+        count,
+        totalGb: aggregates._sum.gbAmount ?? 0,
+        totalAmount: aggregates._sum.amount ?? 0,
+        networkBreakdown,
+        statusBreakdown,
+      });
+    }
+
+    // Determine exported columns
+    let activeColumns = ALL_ORDER_COLUMNS;
+    if (rawColumns && rawColumns.trim()) {
+      const requestedKeys = new Set(
+        rawColumns
+          .split(",")
+          .map((k) => k.trim())
+          .filter(Boolean)
+      );
+      if (requestedKeys.size > 0) {
+        const filtered = ALL_ORDER_COLUMNS.filter((col) => requestedKeys.has(col.key));
+        if (filtered.length > 0) {
+          activeColumns = filtered;
+        }
       }
     }
 
     const orders = await prisma.order.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        phoneNumber: true,
-        network: true,
-        gbAmount: true,
-        amount: true,
-        status: true,
-        source: true,
-        failureReason: true,
-        completedAt: true,
-        createdAt: true,
-        batch: { select: { batchCode: true } },
+      take: 25000,
+      include: {
+        batch: {
+          select: { batchCode: true },
+        },
       },
-      take: 20000,
     });
 
-    // Aggregate stats
-    const totalCount = orders.length;
-    let totalGb = 0;
-    let totalAmount = 0;
-    const byNetwork = new Map<string, { count: number; gb: number; amount: number }>();
-    const byStatus = new Map<string, { count: number; gb: number; amount: number }>();
-
-    for (const o of orders) {
-      const gb = Number(o.gbAmount || 0);
-      const amt = Number(o.amount || 0);
-      totalGb += gb;
-      totalAmount += amt;
-
-      const netKey = o.network || "UNKNOWN";
-      const netAgg = byNetwork.get(netKey) || { count: 0, gb: 0, amount: 0 };
-      netAgg.count += 1;
-      netAgg.gb += gb;
-      netAgg.amount += amt;
-      byNetwork.set(netKey, netAgg);
-
-      const stKey = o.status || "UNKNOWN";
-      const stAgg = byStatus.get(stKey) || { count: 0, gb: 0, amount: 0 };
-      stAgg.count += 1;
-      stAgg.gb += gb;
-      stAgg.amount += amt;
-      byStatus.set(stKey, stAgg);
-    }
-
-    const wb = new ExcelJS.Workbook();
-    wb.creator = "Toppify";
-    wb.created = new Date();
-
-    // ── SHEET 1: Summary Overview ──────────────────────────────────────────────
-    const summary = wb.addWorksheet("Summary Overview");
-    summary.columns = [
-      { width: 28 },
-      { width: 22 },
-      { width: 18 },
-      { width: 22 },
-    ];
-
-    const titleRow = summary.addRow(["Toppify Orders Export Summary"]);
-    titleRow.font = { size: 15, bold: true, color: { argb: "FF0F172A" } };
-    summary.addRow([`Generated: ${new Date().toLocaleString("en-US")}`]).font = {
-      size: 10,
-      color: { argb: "FF64748B" },
-    };
-    summary.addRow([]);
-
-    // Metric Header (#0F172A)
-    const metricHeader = summary.addRow(["Metric", "Value"]);
-    metricHeader.eachCell((cell) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
-    });
-    metricHeader.height = 22;
-
-    const metrics: Array<[string, string | number]> = [
-      ["Total Matching Orders", totalCount],
-      ["Total Data Volume", `${totalGb.toFixed(2)} GB`],
-      ["Total Amount", `GHS ${totalAmount.toFixed(2)}`],
-      ["Date & Time Filter", dateLabel || "All Time"],
-    ];
-    for (const [k, v] of metrics) {
-      const r = summary.addRow([k, v]);
-      r.getCell(1).font = { bold: true, color: { argb: "FF1E293B" } };
-      r.getCell(2).font = { color: { argb: "FF0F172A" } };
-      r.eachCell((cell) => {
-        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } };
-      });
-    }
-
-    summary.addRow([]);
-
-    // Network Provider Header (#0284C7)
-    const netHeader = summary.addRow([
-      "Network Provider",
-      "Orders Count",
-      "Total GB",
-      "Total Amount (GHS)",
-    ]);
-    netHeader.eachCell((cell) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0284C7" } };
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
-    });
-    netHeader.height = 22;
-
-    const netEntries = Array.from(byNetwork.entries()).sort((a, b) => b[1].count - a[1].count);
-    for (const [netName, agg] of netEntries) {
-      const r = summary.addRow([
-        netName,
-        agg.count,
-        `${agg.gb.toFixed(2)} GB`,
-        `GHS ${agg.amount.toFixed(2)}`,
-      ]);
-      r.eachCell((cell) => {
-        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } };
-      });
-    }
-
-    summary.addRow([]);
-
-    // Order Status Header (#059669)
-    const stHeader = summary.addRow([
-      "Order Status",
-      "Orders Count",
-      "Total GB",
-      "Total Amount (GHS)",
-    ]);
-    stHeader.eachCell((cell) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF059669" } };
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
-    });
-    stHeader.height = 22;
-
-    const stEntries = Array.from(byStatus.entries()).sort((a, b) => b[1].count - a[1].count);
-    for (const [stName, agg] of stEntries) {
-      const r = summary.addRow([
-        stName,
-        agg.count,
-        `${agg.gb.toFixed(2)} GB`,
-        `GHS ${agg.amount.toFixed(2)}`,
-      ]);
-      r.eachCell((cell) => {
-        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } };
-      });
-    }
-
-    // ── SHEET 2: Sent Orders ───────────────────────────────────────────────────
-    const sheet = wb.addWorksheet("Sent Orders", {
-      views: [{ state: "frozen", ySplit: 1 }],
-    });
-
-    sheet.columns = [
-      { header: "Order ID", key: "orderId", width: 14 },
-      { header: "Date & Time", key: "createdAt", width: 21 },
-      { header: "Phone Number", key: "phoneNumber", width: 16 },
-      { header: "Network", key: "network", width: 20 },
-      { header: "Data Size (GB)", key: "gb", width: 15 },
-      { header: "Amount (GHS)", key: "amount", width: 14 },
-      { header: "Status", key: "status", width: 18 },
-      { header: "Batch Code", key: "batchCode", width: 20 },
-      { header: "Source", key: "source", width: 14 },
-      { header: "Delivered At", key: "deliveredAt", width: 21 },
-      { header: "Failure / Refund Note", key: "note", width: 38 },
-    ];
-
-    const headerRow = sheet.getRow(1);
-    headerRow.height = 24;
-    headerRow.eachCell((cell) => {
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
-    });
-
-    orders.forEach((o, idx) => {
+    const rows = orders.map((o) => {
       const safeNote =
         o.status === "CANCELLED" || o.status === "REFUNDED" || o.status === "FAILED"
-          ? sanitizeCustomerRefundNote(o.failureReason, o.amount) || "—"
+          ? sanitizeCustomerRefundNote(o.failureReason, o.amount) ||
+            (o.status === "REFUNDED"
+              ? "Refunded"
+              : o.status === "FAILED"
+              ? "Failed"
+              : "Cancelled")
           : "—";
 
-      const row = sheet.addRow({
-        orderId: orderCode(o.id),
-        createdAt: formatSqlDate(o.createdAt),
-        phoneNumber: String(o.phoneNumber || ""),
+      return {
+        id: orderCode(o.id),
+        date: fmt(o.createdAt),
+        phone: String(o.phoneNumber || ""),
         network: o.network,
-        gb: `${Number(o.gbAmount || 0)} GB`,
-        amount: Number(o.amount || 0).toFixed(2),
+        gb: `${o.gbAmount} GB`,
+        amount: o.amount.toFixed(2),
         status: o.status,
         batchCode: o.batch?.batchCode || "—",
         source: o.source || "WEB",
-        deliveredAt: o.completedAt ? formatSqlDate(o.completedAt) : "—",
-        note: safeNote,
-      });
+        completedAt: fmt(
+          o.completedAt ??
+            (o.status === "SUCCESS" || o.status === "COMPLETED" ? o.updatedAt : null)
+        ),
+        failureReason: safeNote,
+      };
+    });
 
-      // Keep leading zeros on phone numbers
-      row.getCell(3).numFmt = "@";
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const filename = batchId
+      ? `orders-batch-${dateStamp}`
+      : `my-orders-${dateStamp}`;
 
-      // Zebra striping matching sample (#F8FAFC on odd data rows = Excel row 3, 5, 7...)
-      if (idx % 2 === 1) {
-        row.eachCell((cell) => {
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
-        });
+    if (format === "csv") {
+      return exportResponse(toCsv(rows, activeColumns), "csv", filename);
+    }
+
+    // Build summary metadata if requested
+    let summaryMeta: any = undefined;
+    if (includeSummary) {
+      const totalOrders = orders.length;
+      const totalGb = orders.reduce((acc, o) => acc + o.gbAmount, 0);
+      const totalAmount = orders.reduce((acc, o) => acc + o.amount, 0);
+
+      const netMap: Record<string, { count: number; gb: number; amount: number }> = {};
+      const statusMap: Record<string, { count: number; gb: number; amount: number }> = {};
+
+      for (const o of orders) {
+        if (!netMap[o.network]) netMap[o.network] = { count: 0, gb: 0, amount: 0 };
+        netMap[o.network].count += 1;
+        netMap[o.network].gb += o.gbAmount;
+        netMap[o.network].amount += o.amount;
+
+        if (!statusMap[o.status]) statusMap[o.status] = { count: 0, gb: 0, amount: 0 };
+        statusMap[o.status].count += 1;
+        statusMap[o.status].gb += o.gbAmount;
+        statusMap[o.status].amount += o.amount;
       }
-      row.eachCell((cell) => {
-        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } };
-        cell.alignment = { vertical: "middle" };
-      });
-    });
 
-    const buffer = await wb.xlsx.writeBuffer();
-    const stamp = new Date().toISOString().slice(0, 10);
-    const filename = `Toppify-Orders-${stamp}.xlsx`;
+      const appliedFilters: Array<{ label: string; value: string }> = [];
+      if (rawNetwork && rawNetwork !== "ALL") appliedFilters.push({ label: "Network", value: rawNetwork });
+      if (rawStatus && rawStatus !== "ALL") appliedFilters.push({ label: "Status", value: rawStatus });
+      if (source && source !== "ALL") appliedFilters.push({ label: "Source", value: source });
+      if (q) appliedFilters.push({ label: "Search Query", value: q });
+      if (minGb || maxGb) appliedFilters.push({ label: "Volume (GB)", value: `${minGb ?? 0} to ${maxGb ?? "Any"} GB` });
+      if (minAmount || maxAmount) appliedFilters.push({ label: "Amount (GHS)", value: `GHS ${minAmount ?? 0} to ${maxAmount ?? "Any"}` });
 
-    return new NextResponse(buffer as BodyInit, {
-      status: 200,
-      headers: {
-        "Content-Type":
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Cache-Control": "no-store",
-      },
+      const dateLabel = from && to
+        ? `${from.slice(0, 16).replace("T", " ")} to ${to.slice(0, 16).replace("T", " ")}`
+        : from
+        ? `From ${from.slice(0, 16).replace("T", " ")}`
+        : to
+        ? `Up to ${to.slice(0, 16).replace("T", " ")}`
+        : "All Time";
+
+      summaryMeta = {
+        totalOrders,
+        totalGb,
+        totalAmount,
+        dateRangeLabel: dateLabel,
+        filtersApplied: appliedFilters,
+        networkBreakdown: netMap,
+        statusBreakdown: statusMap,
+      };
+    }
+
+    const buf = await toXlsx(rows, activeColumns, "Sent Orders", {
+      includeSummary,
+      summaryMeta,
     });
+    return exportResponse(buf, "xlsx", filename);
   } catch (err) {
     return handleRouteError(err);
   }

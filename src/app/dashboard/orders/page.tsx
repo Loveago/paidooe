@@ -1509,7 +1509,15 @@ export default function OrdersPage() {
         open={!!viewReportId}
         onClose={() => setViewReportId(null)}
       />
-      <ExportOrdersModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <ExportOrdersModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialNetwork={network}
+        initialStatus={status}
+        initialQ={q}
+        initialFrom={dateFilter.from}
+        initialTo={dateFilter.to}
+      />
     </div>
   );
 }
