@@ -143,12 +143,7 @@ export default async function StorefrontWalletPage({
         withdrawalsEnabled={wdSettings.enabled}
       />
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
-            Disbursement Payouts Log ({totalWithdrawals})
-          </h2>
-        </div>
+      <section>
         <WalletWithdrawalsView
           withdrawals={withdrawals.map((w) => ({
             id: w.id,
