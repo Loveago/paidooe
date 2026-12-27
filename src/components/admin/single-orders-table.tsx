@@ -19,6 +19,7 @@ export interface AdminOrderRow {
   source?: string;
   externalReference?: string | null;
   providerReference?: string | null;
+  failureReason?: string | null;
   createdAt: string;
   updatedAt?: string;
   batch?: { batchCode: string } | null;
@@ -122,6 +123,11 @@ export function SingleOrdersTable({
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300">
                           <Lock className="h-2.5 w-2.5" />
                           Stuck Lock
+                        </span>
+                      )}
+                      {o.status === "PENDING" && o.failureReason?.startsWith("[Provider Failed]") && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800 dark:border-red-500/40 dark:bg-red-500/20 dark:text-red-300">
+                          Provider Failed
                         </span>
                       )}
                     </div>
@@ -264,6 +270,11 @@ export function SingleOrdersTable({
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300">
                           <Lock className="h-2.5 w-2.5" />
                           Stuck Lock
+                        </span>
+                      )}
+                      {o.status === "PENDING" && o.failureReason?.startsWith("[Provider Failed]") && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800 dark:border-red-500/40 dark:bg-red-500/20 dark:text-red-300">
+                          Provider Failed
                         </span>
                       )}
                     </div>

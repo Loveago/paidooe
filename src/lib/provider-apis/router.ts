@@ -1728,6 +1728,35 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
  * Polls GET /orders/{order_id}/delivery-status for all PROCESSING TopUpGH orders
  * (grouped by providerReference so 1 API call checks an entire batch of up to 50 orders).
  */
+/**
+ * Flags an order as provider-failed without auto-refunding or reversing commissions.
+ * Moves the order to PENDING so admins can review it manually with a clear tag.
+ */
+async function flagProviderFailedPending(
+  orderId: number,
+  detail: string,
+  actorLabel: string
+): Promise<void> {
+  const note = `[Provider Failed] ${detail}`;
+  await prisma.$transaction([
+    prisma.order.update({
+      where: { id: orderId },
+      data: {
+        status: "PENDING",
+        failureReason: note,
+      },
+    }),
+    prisma.orderStatusHistory.create({
+      data: {
+        orderId,
+        status: "PENDING",
+        changedBy: actorLabel,
+        note,
+      },
+    }),
+  ]);
+}
+
 export async function syncProcessingTopUpGhOrders(): Promise<{
   checkedBatches: number;
   updated: number;
@@ -1789,7 +1818,14 @@ export async function syncProcessingTopUpGhOrders(): Promise<{
           match?.final_status || match?.delivery_status || match?.status || orderObj.status || "";
         const mapped = mapTopUpGhStatus(rawStatus);
 
-        if (mapped !== o.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+        if (mapped === "FAILED") {
+          await flagProviderFailedPending(
+            o.id,
+            `Synced from TopUpGH (#${providerOrderId}): ${rawStatus}`,
+            "TopUpGH Status Sync"
+          );
+          updated += 1;
+        } else if (mapped !== o.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
           await changeOrderStatus(
             o.id,
             mapped,
@@ -1838,7 +1874,15 @@ export async function syncBigwindataOrder(
     const statusRes = await client.getOrderStatus(order.providerReference);
     const mapped = mapGenericProviderStatus(statusRes.status);
 
-    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+    if (mapped === "FAILED") {
+      await flagProviderFailedPending(
+        order.id,
+        `Synced from BigWin Data (${statusRes.reference}): ${statusRes.status}`,
+        actorLabel
+      );
+      return { changed: true, status: "PENDING" };
+    }
+    if (mapped !== order.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
       await changeOrderStatus(
         order.id,
         mapped,
@@ -1872,7 +1916,15 @@ export async function syncGhconnectOrder(
     const statusRes = await client.checkOrderStatus(order.providerReference);
     const mapped = mapGenericProviderStatus(statusRes.status || "");
 
-    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+    if (mapped === "FAILED") {
+      await flagProviderFailedPending(
+        order.id,
+        `Synced from GHConnect (${statusRes.reference}): ${statusRes.status}`,
+        actorLabel
+      );
+      return { changed: true, status: "PENDING" };
+    }
+    if (mapped !== order.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
       await changeOrderStatus(
         order.id,
         mapped,
@@ -1909,7 +1961,15 @@ export async function syncBigwinTelecelOrder(
     );
     const mapped = mapGenericProviderStatus(statusRes.status || "");
 
-    if (mapped !== order.status && ["SUCCESS", "FAILED", "CANCELLED", "REFUNDED"].includes(mapped)) {
+    if (mapped === "FAILED") {
+      await flagProviderFailedPending(
+        order.id,
+        `Synced from BigWin Portal (${refClean}): ${statusRes.status}`,
+        actorLabel
+      );
+      return { changed: true, status: "PENDING" };
+    }
+    if (mapped !== order.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
       await changeOrderStatus(
         order.id,
         mapped,
