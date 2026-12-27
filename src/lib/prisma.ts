@@ -34,6 +34,8 @@ export const prisma =
     ...(resolvedDbUrl ? { datasourceUrl: resolvedDbUrl } : {}),
   });
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Always cache the singleton on globalThis (including production) so Next.js/Turbopack
+// route bundles inside the same PM2 worker share a single PrismaClient connection pool.
+globalForPrisma.prisma = prisma;
 
 export default prisma;
