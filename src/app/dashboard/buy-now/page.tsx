@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   Phone,
+  AlertTriangle,
   CheckCircle2,
   AlertCircle,
   WifiOff,
@@ -157,6 +158,15 @@ export default function BuyNowPage() {
     reference: string;
     count: number;
     totalAmount: number;
+    debtRecovered?: {
+      paidAmountGHS: number;
+      sfAppliedGHS: number;
+      mainAppliedGHS: number;
+      totalDebtRecoveredGHS: number;
+      surplusCreditedGHS: number;
+      remainingDebtGHS: number;
+      message: string;
+    } | null;
   } | null>(null);
 
   useEffect(() => {
@@ -224,8 +234,13 @@ export default function BuyNowPage() {
           reference: data.reference,
           count: Number(data.count || 0),
           totalAmount: Number(data.totalAmount || 0),
+          debtRecovered: data.debtRecovered ?? null,
         });
-        toast(`Payment verified! ${data.count} order(s) placed.`, "success");
+        if (data.debtRecovered) {
+          toast(data.debtRecovered.message, "info");
+        } else {
+          toast(`Payment verified! ${data.count} order(s) placed.`, "success");
+        }
         window.history.replaceState({}, "", "/dashboard/buy-now");
       })
       .catch(() => {
@@ -682,8 +697,32 @@ export default function BuyNowPage() {
         </div>
       )}
 
-      {/* Last Successful Order Banner */}
-      {lastSuccess && (
+      {/* Last Successful Order / Debt Recovery Banner */}
+      {lastSuccess && lastSuccess.debtRecovered ? (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div className="space-y-1">
+              <p className="font-bold">Order Cancelled — Outstanding Balance Recovered</p>
+              <p>{lastSuccess.debtRecovered.message}</p>
+              <p className="font-mono text-[11px] opacity-80">
+                Ref: {lastSuccess.reference} · Paid: {formatGHS(lastSuccess.debtRecovered.paidAmountGHS)} · Applied to debt: {formatGHS(lastSuccess.debtRecovered.totalDebtRecoveredGHS)}
+                {lastSuccess.debtRecovered.surplusCreditedGHS > 0
+                  ? ` · Credited to Main Wallet: ${formatGHS(lastSuccess.debtRecovered.surplusCreditedGHS)}`
+                  : ` · Remaining debt: ${formatGHS(lastSuccess.debtRecovered.remainingDebtGHS)}`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLastSuccess(null)}
+            className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/10"
+            aria-label="Dismiss"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : lastSuccess ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#15803D]/30 bg-[#15803D]/10 px-4 py-3 text-xs text-[#15803D] dark:border-[#22C55E]/30 dark:text-[#22C55E]">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -702,7 +741,7 @@ export default function BuyNowPage() {
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* ── NETWORK TABS & SIZE FILTERS ────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

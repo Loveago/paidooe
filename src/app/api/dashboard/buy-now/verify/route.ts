@@ -63,6 +63,8 @@ export async function GET(req: NextRequest) {
       count: settled.orders.length,
       totalAmount: settled.totalAmount,
       orders: settled.orders,
+      orderCancelled: Boolean(settled.debtRecovered),
+      debtRecovered: settled.debtRecovered ?? null,
     });
   } catch (err) {
     return handleRouteError(err);
