@@ -354,8 +354,16 @@ export function sanitizeCustomerRefundNote(
   let text = note.trim();
   if (!text) return null;
 
-  // Never show internal queue/lock/batch-dispatch/API-error sub-messages to customers
+  // Never show internal queue/lock/batch-dispatch/API-error sub-messages to customers,
+  // but preserve any bracketed wallet/storefront credit notice appended after them.
   if (INTERNAL_CUSTOMER_HIDDEN_PATTERN.test(text)) {
+    const creditMatch = text.match(/\[Amount has been credited to (?:StorefrontWallet|wallet)\]/i);
+    if (creditMatch) {
+      return `Order failed ${creditMatch[0]}`;
+    }
+    if (/amount has been credited to storefrontwallet/i.test(text)) {
+      return "Order failed [Amount has been credited to StorefrontWallet]";
+    }
     return null;
   }
 

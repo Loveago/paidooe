@@ -37,8 +37,12 @@ const TYPE_STYLES: Record<string, { cls: string; dot: string }> = {
     dot: "bg-red-400",
   },
   WITHDRAWAL: {
-    cls: "border border-rose-500/30 bg-rose-500/10 text-rose-300",
+    cls: "border border-rose-500/30 bg-rose-500/10 text-rose-500 dark:text-rose-300",
     dot: "bg-rose-400",
+  },
+  TRANSFER: {
+    cls: "border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-300",
+    dot: "bg-violet-400",
   },
   WITHDRAWAL_REVERSAL: {
     cls: "border border-sky-500/30 bg-sky-500/10 text-sky-300",
@@ -49,6 +53,13 @@ const TYPE_STYLES: Record<string, { cls: string; dot: string }> = {
     dot: "bg-purple-400",
   },
 };
+
+function getDisplayType(t: ResellerTransactionItem): string {
+  if (t.type === "WITHDRAWAL" && t.reference?.startsWith("TRF-SF-MAIN-")) {
+    return "TRANSFER";
+  }
+  return t.type;
+}
 
 export function WalletLedgerView({
   transactions,
@@ -147,7 +158,8 @@ export function WalletLedgerView({
       <div className="divide-y divide-slate-100 dark:divide-[#162740]/60 sm:hidden">
         {transactions.map((t) => {
           const isPositive = t.amount >= 0;
-          const style = TYPE_STYLES[t.type] || {
+          const displayType = getDisplayType(t);
+          const style = TYPE_STYLES[displayType] || {
             cls: "border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
             dot: "bg-slate-400",
           };
@@ -158,7 +170,7 @@ export function WalletLedgerView({
               <div className="flex items-center justify-between">
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${style.cls}`}>
                   <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-                  {t.type}
+                  {displayType}
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
                   {new Date(t.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
@@ -211,7 +223,8 @@ export function WalletLedgerView({
           <tbody className="divide-y divide-slate-100 dark:divide-[#162740]/60 font-mono">
             {transactions.map((t) => {
               const isPositive = t.amount >= 0;
-              const style = TYPE_STYLES[t.type] || {
+              const displayType = getDisplayType(t);
+              const style = TYPE_STYLES[displayType] || {
                 cls: "border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
                 dot: "bg-slate-400",
               };
@@ -222,7 +235,7 @@ export function WalletLedgerView({
                   <td className="px-5 py-3.5 font-sans">
                     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${style.cls}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-                      {t.type}
+                      {displayType}
                     </span>
                     {t.description && (
                       <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 font-medium">{t.description}</p>

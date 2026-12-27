@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { fromPesewas } from "@/lib/storefront";
 import { AdminWithdrawalsView } from "@/components/admin/admin-withdrawals-view";
+import { WalletTransfersView } from "@/components/storefront/wallet-transfers-view";
 import { Store, Banknote } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ export default async function AdminStorefrontWithdrawalsPage() {
     approvedAgg,
     rejectedCount,
     totalFeeAgg,
+    transfers,
+    totalTransfers,
+    transfersAgg,
   ] = await Promise.all([
     prisma.storefrontWithdrawal.findMany({
       include: {
@@ -53,6 +57,31 @@ export default async function AdminStorefrontWithdrawalsPage() {
     prisma.storefrontWithdrawal.aggregate({
       where: { status: "APPROVED" },
       _sum: { fee: true },
+    }),
+    prisma.storefrontWalletTransaction.findMany({
+      where: { reference: { startsWith: "TRF-SF-MAIN-" } },
+      include: {
+        wallet: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+                storefront: { select: { slug: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
+    prisma.storefrontWalletTransaction.count({
+      where: { reference: { startsWith: "TRF-SF-MAIN-" } },
+    }),
+    prisma.storefrontWalletTransaction.aggregate({
+      where: { reference: { startsWith: "TRF-SF-MAIN-" } },
+      _sum: { amount: true },
     }),
   ]);
 
@@ -144,6 +173,26 @@ export default async function AdminStorefrontWithdrawalsPage() {
       <AdminWithdrawalsView
         initialWithdrawals={formattedWithdrawals}
         initialStats={stats}
+      />
+
+      {/* Read-only Storefront -> Main Wallet Transfers */}
+      <WalletTransfersView
+        adminMode
+        transfers={transfers.map((tr) => ({
+          id: tr.id,
+          reference: tr.reference ?? tr.id,
+          amount: Math.abs(tr.amount),
+          balanceBefore: tr.balanceBefore,
+          balanceAfter: tr.balanceAfter,
+          description: tr.description,
+          createdAt: tr.createdAt.toISOString(),
+          ownerName: tr.wallet.user.name,
+          ownerEmail: tr.wallet.user.email,
+          storefrontSlug: tr.wallet.user.storefront?.slug ?? null,
+        }))}
+        total={totalTransfers}
+        totalAmountPesewas={Math.abs(transfersAgg._sum.amount ?? 0)}
+        pageSize={50}
       />
     </div>
   );

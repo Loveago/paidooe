@@ -245,6 +245,8 @@ export function AdminStorefrontPanel({
   const [bulkApproving, setBulkApproving] = React.useState(false);
   const [selectedAppIds, setSelectedAppIds] = React.useState<Set<string>>(new Set());
 
+  const [appFilter, setAppFilter] = React.useState<"ALL" | "PENDING" | "REJECTED">("ALL");
+
   const pendingApps = React.useMemo(
     () => applications.filter((a) => a.status === "PENDING"),
     [applications]
@@ -845,146 +847,207 @@ export function AdminStorefrontPanel({
 
       {/* Store applications (user-submitted) */}
       <section>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-              Store applications ({pendingApps.length} pending)
-            </h2>
-            {pendingApps.length > 0 && (
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allPendingSelected}
-                  onChange={toggleSelectAllPending}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600"
-                />
-                Select all
-              </label>
-            )}
-          </div>
-          {pendingApps.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedAppIds.size > 0 && (
-                <button
-                  type="button"
-                  disabled={busy || bulkApproving}
-                  onClick={() =>
-                    bulkApproveApps(pendingApps.filter((a) => selectedAppIds.has(a.id)))
-                  }
-                  className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-                >
-                  {bulkApproving
-                    ? "Approving…"
-                    : `Approve Selected (${selectedAppIds.size})`}
-                </button>
-              )}
-              {pendingApps.length > 1 && selectedAppIds.size === 0 && (
-                <button
-                  type="button"
-                  disabled={busy || bulkApproving}
-                  onClick={() => bulkApproveApps(pendingApps)}
-                  className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-                >
-                  {bulkApproving
-                    ? "Approving…"
-                    : `Approve All (${pendingApps.length})`}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="space-y-3">
-          {applications.length === 0 && (
-            <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
-              No store applications yet. Users apply from their dashboard with a store name.
-            </p>
-          )}
-          {applications.map((a) => (
-            <div key={a.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#11141D]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-start gap-3">
-                  {a.status === "PENDING" && (
-                    <input
-                      type="checkbox"
-                      checked={selectedAppIds.has(a.id)}
-                      onChange={() => toggleAppSelection(a.id)}
-                      className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600 cursor-pointer"
-                      aria-label={`Select ${a.name}`}
-                    />
-                  )}
-                  <div>
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    {a.name}
-                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:bg-white/10">
-                      {a.status === "PENDING" ? "Under review" : "Rejected"}
-                    </span>
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {a.owner} · applied {a.requestedAt}
-                    {a.rejectionNote ? ` · last note: “${a.rejectionNote}”` : ""}
-                  </p>
-                  {(a.phone || a.whatsappGroupLink) && (
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
-                      {a.phone && (
-                        <span className="text-slate-600 dark:text-slate-300">
-                          <strong>Tel:</strong> {a.phone}
-                        </span>
-                      )}
-                      {a.whatsappGroupLink && (
-                        <a
-                          href={a.whatsappGroupLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+        {(() => {
+          const rejectedApps = applications.filter((a) => a.status === "REJECTED");
+          const sortedApps = [...applications].sort((a, b) => {
+            if (a.status === b.status) return 0;
+            if (a.status === "PENDING") return -1;
+            if (b.status === "PENDING") return 1;
+            return 0;
+          });
+          const visibleApps =
+            appFilter === "ALL"
+              ? sortedApps
+              : sortedApps.filter((a) => a.status === appFilter);
+
+          return (
+            <>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+                    Store applications ({pendingApps.length} pending)
+                  </h2>
+                  {applications.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: "ALL", label: "All", count: applications.length },
+                          { id: "PENDING", label: "Pending", count: pendingApps.length },
+                          { id: "REJECTED", label: "Rejected", count: rejectedApps.length },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setAppFilter(f.id)}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                            appFilter === f.id
+                              ? f.id === "PENDING"
+                                ? "bg-sky-600 text-white"
+                                : f.id === "REJECTED"
+                                ? "bg-red-600 text-white"
+                                : "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
                         >
-                          WhatsApp Group Link ↗
-                        </a>
-                      )}
+                          {f.label} ({f.count})
+                        </button>
+                      ))}
                     </div>
                   )}
-                </div>
-                </div>
-                {a.status === "PENDING" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">/store/</span>
+                  {pendingApps.length > 0 && appFilter !== "REJECTED" && (
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
                       <input
-                        value={approveSlugs[a.id] ?? a.slug}
-                        onChange={(e) =>
-                          setApproveSlugs((s) => ({ ...s, [a.id]: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))
-                        }
-                        className={`${inputCls} h-9 w-48 pl-14 text-xs`}
-                        aria-label="Public store address"
+                        type="checkbox"
+                        checked={allPendingSelected}
+                        onChange={toggleSelectAllPending}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600"
                       />
-                    </div>
-                    <button
-                      onClick={() => approveSingleApp(a)}
-                      disabled={busy || bulkApproving}
-                      className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-                    >
-                      {approvingAppId === a.id ? "Approving…" : "Approve"}
-                    </button>
-                    <input
-                      value={notes[a.id] ?? ""}
-                      onChange={(e) => setNotes((n) => ({ ...n, [a.id]: e.target.value }))}
-                      placeholder="Reason (optional)"
-                      className="h-9 w-40 rounded-lg border border-slate-300 px-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-transparent dark:text-slate-100 dark:placeholder:text-slate-500"
-                    />
-                    <button
-                      onClick={() => call("/api/admin/storefronts", { userId: a.userId, action: "REJECT", note: notes[a.id] ?? "" }, "Application rejected.")}
-                      disabled={busy}
-                      className="h-9 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                    >
-                      Reject
-                    </button>
+                      Select all
+                    </label>
+                  )}
+                </div>
+                {pendingApps.length > 0 && appFilter !== "REJECTED" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedAppIds.size > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy || bulkApproving}
+                        onClick={() =>
+                          bulkApproveApps(pendingApps.filter((a) => selectedAppIds.has(a.id)))
+                        }
+                        className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        {bulkApproving
+                          ? "Approving…"
+                          : `Approve Selected (${selectedAppIds.size})`}
+                      </button>
+                    )}
+                    {pendingApps.length > 1 && selectedAppIds.size === 0 && (
+                      <button
+                        type="button"
+                        disabled={busy || bulkApproving}
+                        onClick={() => bulkApproveApps(pendingApps)}
+                        className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        {bulkApproving
+                          ? "Approving…"
+                          : `Approve All (${pendingApps.length})`}
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  <span className="text-xs text-slate-400">The user can re-apply from their dashboard.</span>
                 )}
               </div>
-            </div>
-          ))}
-        </div>
+              <div className="space-y-3">
+                {visibleApps.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+                    {applications.length === 0
+                      ? "No store applications yet. Users apply from their dashboard with a store name."
+                      : `No ${appFilter.toLowerCase()} store applications.`}
+                  </p>
+                )}
+                {visibleApps.map((a) => (
+                  <div
+                    key={a.id}
+                    className={`rounded-xl border p-4 ${
+                      a.status === "REJECTED"
+                        ? "border-red-200/70 bg-red-50/30 dark:border-red-500/20 dark:bg-red-500/5"
+                        : "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#11141D]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-start gap-3">
+                        {a.status === "PENDING" && (
+                          <input
+                            type="checkbox"
+                            checked={selectedAppIds.has(a.id)}
+                            onChange={() => toggleAppSelection(a.id)}
+                            className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 dark:border-slate-600 cursor-pointer"
+                            aria-label={`Select ${a.name}`}
+                          />
+                        )}
+                        <div>
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {a.name}
+                            <span
+                              className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                a.status === "PENDING"
+                                  ? "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                                  : "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                              }`}
+                            >
+                              {a.status === "PENDING" ? "Under review" : "Rejected"}
+                            </span>
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {a.owner} · applied {a.requestedAt}
+                            {a.rejectionNote ? ` · last note: “${a.rejectionNote}”` : ""}
+                          </p>
+                          {(a.phone || a.whatsappGroupLink) && (
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+                              {a.phone && (
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  <strong>Tel:</strong> {a.phone}
+                                </span>
+                              )}
+                              {a.whatsappGroupLink && (
+                                <a
+                                  href={a.whatsappGroupLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                                >
+                                  WhatsApp Group Link ↗
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      {a.status === "PENDING" ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">/store/</span>
+                            <input
+                              value={approveSlugs[a.id] ?? a.slug}
+                              onChange={(e) =>
+                                setApproveSlugs((s) => ({ ...s, [a.id]: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))
+                              }
+                              className={`${inputCls} h-9 w-48 pl-14 text-xs`}
+                              aria-label="Public store address"
+                            />
+                          </div>
+                          <button
+                            onClick={() => approveSingleApp(a)}
+                            disabled={busy || bulkApproving}
+                            className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                          >
+                            {approvingAppId === a.id ? "Approving…" : "Approve"}
+                          </button>
+                          <input
+                            value={notes[a.id] ?? ""}
+                            onChange={(e) => setNotes((n) => ({ ...n, [a.id]: e.target.value }))}
+                            placeholder="Reason (optional)"
+                            className="h-9 w-40 rounded-lg border border-slate-300 px-3 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-transparent dark:text-slate-100 dark:placeholder:text-slate-500"
+                          />
+                          <button
+                            onClick={() => call("/api/admin/storefronts", { userId: a.userId, action: "REJECT", note: notes[a.id] ?? "" }, "Application rejected.")}
+                            disabled={busy}
+                            className="h-9 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">The user can re-apply from their dashboard.</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()}
       </section>
 
       {/* Enable form with searchable customer picker */}

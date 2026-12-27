@@ -5,6 +5,7 @@ import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
 import { WithdrawalForm } from "./withdrawal-form";
 import { TransferToMainCard } from "./transfer-to-main-card";
 import { WalletWithdrawalsView } from "@/components/storefront/wallet-withdrawals-view";
+import { WalletTransfersView } from "@/components/storefront/wallet-transfers-view";
 import { WalletLedgerView } from "@/components/storefront/wallet-ledger-view";
 import { Wallet, History, ArrowDownToLine, DollarSign } from "lucide-react";
 
@@ -14,12 +15,14 @@ export const revalidate = 0;
 export default async function StorefrontWalletPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ wdPage?: string; txPage?: string }>;
+  searchParams?: Promise<{ wdPage?: string; trPage?: string; txPage?: string }>;
 }) {
   const resolvedParams = searchParams ? await searchParams : {};
   const wdPage = Math.max(1, parseInt(resolvedParams.wdPage || "1", 10));
+  const trPage = Math.max(1, parseInt(resolvedParams.trPage || "1", 10));
   const txPage = Math.max(1, parseInt(resolvedParams.txPage || "1", 10));
   const wdPageSize = 10;
+  const trPageSize = 10;
   const txPageSize = 15;
 
   const user = await requireUser();
@@ -29,6 +32,9 @@ export default async function StorefrontWalletPage({
   const [
     transactions,
     totalTransactions,
+    transfers,
+    totalTransfers,
+    transfersAgg,
     withdrawals,
     totalWithdrawals,
     approvedSum,
@@ -43,6 +49,19 @@ export default async function StorefrontWalletPage({
     }),
     prisma.storefrontWalletTransaction.count({
       where: { walletId: wallet.id },
+    }),
+    prisma.storefrontWalletTransaction.findMany({
+      where: { walletId: wallet.id, reference: { startsWith: "TRF-SF-MAIN-" } },
+      orderBy: { createdAt: "desc" },
+      skip: (trPage - 1) * trPageSize,
+      take: trPageSize,
+    }),
+    prisma.storefrontWalletTransaction.count({
+      where: { walletId: wallet.id, reference: { startsWith: "TRF-SF-MAIN-" } },
+    }),
+    prisma.storefrontWalletTransaction.aggregate({
+      where: { walletId: wallet.id, reference: { startsWith: "TRF-SF-MAIN-" } },
+      _sum: { amount: true },
     }),
     prisma.storefrontWithdrawal.findMany({
       where: { userId: user.id },
@@ -162,6 +181,24 @@ export default async function StorefrontWalletPage({
           total={totalWithdrawals}
           page={wdPage}
           pageSize={wdPageSize}
+        />
+      </section>
+
+      <section>
+        <WalletTransfersView
+          transfers={transfers.map((tr) => ({
+            id: tr.id,
+            reference: tr.reference ?? tr.id,
+            amount: Math.abs(tr.amount),
+            balanceBefore: tr.balanceBefore,
+            balanceAfter: tr.balanceAfter,
+            description: tr.description,
+            createdAt: tr.createdAt.toISOString(),
+          }))}
+          total={totalTransfers}
+          totalAmountPesewas={Math.abs(transfersAgg._sum.amount ?? 0)}
+          page={trPage}
+          pageSize={trPageSize}
         />
       </section>
 

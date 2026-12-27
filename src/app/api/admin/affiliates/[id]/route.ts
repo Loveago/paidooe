@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { resolveUserWholesalePrice } from "@/lib/orders";
 
@@ -158,6 +160,71 @@ export async function GET(
         })),
       },
     });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+const patchAffiliateSchema = z.object({
+  affiliateCode: z
+    .string()
+    .trim()
+    .min(2, "Affiliate code must be at least 2 characters")
+    .max(30, "Affiliate code must be 30 characters or fewer")
+    .transform((v) => v.toUpperCase())
+    .refine((v) => /^[A-Z0-9_-]+$/.test(v), {
+      message: "Use only letters, numbers, hyphens, or underscores",
+    }),
+});
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const admin = await requireAdmin();
+    const { id } = await params;
+    const body = await request.json().catch(() => ({}));
+    const { affiliateCode } = patchAffiliateSchema.parse(body);
+
+    const existingUser = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, name: true, email: true, affiliateCode: true },
+    });
+    if (!existingUser) {
+      return apiError(404, "Affiliate agent not found.");
+    }
+
+    const conflict = await prisma.user.findFirst({
+      where: {
+        affiliateCode: { equals: affiliateCode, mode: "insensitive" },
+        NOT: { id },
+      },
+      select: { id: true, name: true, email: true },
+    });
+    if (conflict) {
+      return apiError(
+        409,
+        `Affiliate code "${affiliateCode}" is already used by ${conflict.name || conflict.email}.`
+      );
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { affiliateCode },
+      select: { id: true, affiliateCode: true },
+    });
+
+    await recordAudit({
+      userId: admin.id,
+      actorLabel: admin.email,
+      action: "affiliate.code_update",
+      target: `user:${id}`,
+      previousValue: JSON.stringify({ affiliateCode: existingUser.affiliateCode }),
+      newValue: JSON.stringify({ affiliateCode: updated.affiliateCode }),
+    }).catch(() => {});
+
+    return NextResponse.json({ ok: true, affiliate: updated });
   } catch (err) {
     return handleRouteError(err);
   }

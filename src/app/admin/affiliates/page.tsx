@@ -15,6 +15,7 @@ import {
   DollarSign,
   Copy,
   Check,
+  Pencil,
   Package,
   Layers,
   ChevronRight,
@@ -125,6 +126,50 @@ export default function AdminAffiliatesPage() {
 
   const [affiliates, setAffiliates] = React.useState<MainAffiliateItem[]>([]);
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null);
+  const [editingCodeId, setEditingCodeId] = React.useState<string | null>(null);
+  const [editingCodeValue, setEditingCodeValue] = React.useState("");
+  const [savingCodeId, setSavingCodeId] = React.useState<string | null>(null);
+
+  const handleStartEditCode = (aff: MainAffiliateItem) => {
+    setEditingCodeId(aff.id);
+    setEditingCodeValue(aff.affiliateCode || "");
+  };
+
+  const handleSaveAffiliateCode = async (affId: string) => {
+    const cleaned = editingCodeValue.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,30}$/.test(cleaned)) {
+      toast("Code must be 2–30 characters (letters, numbers, - or _).", "error");
+      return;
+    }
+    setSavingCodeId(affId);
+    try {
+      const res = await fetch(`/api/admin/affiliates/${affId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ affiliateCode: cleaned }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(data?.error || "Failed to update affiliate code", "error");
+        return;
+      }
+      const nextCode = data.affiliate?.affiliateCode || cleaned;
+      setAffiliates((prev) =>
+        prev.map((a) => (a.id === affId ? { ...a, affiliateCode: nextCode } : a))
+      );
+      setDetailData((prev) =>
+        prev && prev.affiliate.id === affId
+          ? { ...prev, affiliate: { ...prev.affiliate, affiliateCode: nextCode } }
+          : prev
+      );
+      toast(`Affiliate code updated to ${nextCode}`, "success");
+      setEditingCodeId(null);
+    } catch {
+      toast("Network error updating affiliate code", "error");
+    } finally {
+      setSavingCodeId(null);
+    }
+  };
 
   // Detail Modal / Drawer state
   const [selectedAffiliateId, setSelectedAffiliateId] = React.useState<string | null>(null);
@@ -494,7 +539,44 @@ export default function AdminAffiliatesPage() {
 
                         {/* Affiliate Code */}
                         <td className="py-3 px-4">
-                          {aff.affiliateCode ? (
+                          {editingCodeId === aff.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingCodeValue}
+                                onChange={(e) =>
+                                  setEditingCodeValue(
+                                    e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")
+                                  )
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") void handleSaveAffiliateCode(aff.id);
+                                  if (e.key === "Escape") setEditingCodeId(null);
+                                }}
+                                autoFocus
+                                maxLength={30}
+                                className="h-7 w-32 rounded-lg border border-indigo-400 bg-white dark:bg-slate-900 px-2 font-mono text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingCodeId === aff.id}
+                                onClick={() => void handleSaveAffiliateCode(aff.id)}
+                                className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                                title="Save affiliate code"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingCodeId === aff.id}
+                                onClick={() => setEditingCodeId(null)}
+                                className="p-1 rounded bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 cursor-pointer"
+                                title="Cancel"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : aff.affiliateCode ? (
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-bold text-[#4F46E5] dark:text-[#6366F1] bg-[#4F46E5]/10 border border-[#4F46E5]/30 dark:border-[#6366F1]/30 px-2 py-0.5 rounded-lg text-xs">
                                 {aff.affiliateCode}
@@ -502,7 +584,7 @@ export default function AdminAffiliatesPage() {
                               <button
                                 type="button"
                                 onClick={() => handleCopy(aff.affiliateCode!)}
-                                className="p-1 rounded text-slate-400 hover:text-white transition"
+                                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white transition cursor-pointer"
                                 title="Copy affiliate code"
                               >
                                 {copiedCode === aff.affiliateCode ? (
@@ -511,9 +593,24 @@ export default function AdminAffiliatesPage() {
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditCode(aff)}
+                                className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+                                title="Edit affiliate code"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           ) : (
-                            <span className="text-slate-500 italic text-[11px]">No code</span>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditCode(aff)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Set Code
+                            </button>
                           )}
                         </td>
 
