@@ -69,7 +69,13 @@ export async function GET(
         ...safeOrder,
         providerReference: null,
         history: sanitizedHistory,
-        failureReason: sanitizeCustomerRefundNote(safeOrder.failureReason, safeOrder.amount),
+        failureReason: isStaff
+          ? safeOrder.failureReason
+          : (() => {
+              const raw = safeOrder.failureReason || "";
+              const creditMatch = raw.match(/\[Amount has been credited to (?:StorefrontWallet|wallet)\]/i);
+              return creditMatch ? `Order failed ${creditMatch[0]}` : null;
+            })(),
         deliveryReport: activeReport
           ? {
               ...activeReport,

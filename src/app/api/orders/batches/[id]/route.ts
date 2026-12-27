@@ -112,7 +112,11 @@ export async function GET(
           ...o,
           providerReference: isStaff ? o.providerReference : null,
           completedAt: deliveredAt ? new Date(deliveredAt).toISOString() : null,
-          failureReason: sanitizeCustomerRefundNote(o.failureReason, o.amount),
+          failureReason: (() => {
+            const raw = o.failureReason || "";
+            const creditMatch = raw.match(/\[Amount has been credited to (?:StorefrontWallet|wallet)\]/i);
+            return creditMatch ? `Order failed ${creditMatch[0]}` : null;
+          })(),
         };
       }),
       stats,

@@ -347,7 +347,7 @@ export function formatGHS(amount: number): string {
  * (e.g. "Refunded GHS 25.00" based on order.amount).
  */
 const INTERNAL_CUSTOMER_HIDDEN_PATTERN =
-  /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch|dispatched\s+in\s+batch|minimum\s+\d+\s+orders\s+required|per\s+api\s+request|api\s+request|rate\s*limit|too\s+many\s+requests|insufficient\s+(?:balance|funds|wallet)|api\s*key|unauthorized|forbidden|bad\s+gateway|internal\s+server\s+error|http\s*[45]\d\d|status\s*code\s*[45]\d\d|provider\s+(?:error|failed|rejected|timeout)|\[provider\s+failed\]|beneficiar(?:y|ies)\s+check|no\s+valid\s+items?/i;
+  /queued\s+for\b|batch\s+dispatch|topupgh_lock|topupgh_check|sends\s+at\s+\d+\s+orders|waiting\s+for\s+dispatch|awaiting\s+dispatch|dispatched\s+in\s+batch|minimum\s+\d+\s+orders\s+required|per\s+api\s+request|api\s+request|rate\s*limit|too\s+many\s+requests|insufficient\s+(?:balance|funds|wallet)|api\s*key|unauthorized|forbidden|bad\s+gateway|internal\s+server\s+error|http\s*[45]\d\d|status\s*code\s*[45]\d\d|provider\s+(?:error|failed|rejected|timeout|unavailable|paused)|\[provider\s+failed\]|beneficiar(?:y|ies)\s+check|no\s+valid\s+(?:items?|packages?)|order\s+not\s+sent|dispatch\s+outcome|held\s+on\s+pending|admin[\s-]+locked|monthly\s+limit/i;
 
 export function sanitizeCustomerRefundNote(
   note: string | null | undefined,

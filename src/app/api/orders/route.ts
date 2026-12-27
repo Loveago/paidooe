@@ -700,7 +700,11 @@ export async function GET(request: NextRequest) {
         ...order,
         providerReference: isStaff ? order.providerReference : null,
         completedAt: deliveredAt ? new Date(deliveredAt).toISOString() : null,
-        failureReason: sanitizeCustomerRefundNote(order.failureReason, order.amount),
+        failureReason: (() => {
+          const raw = order.failureReason || "";
+          const creditMatch = raw.match(/\[Amount has been credited to (?:StorefrontWallet|wallet)\]/i);
+          return creditMatch ? `Order failed ${creditMatch[0]}` : null;
+        })(),
         queuePosition: positionOf.get(order.id) ?? null,
         queueTotal,
       };

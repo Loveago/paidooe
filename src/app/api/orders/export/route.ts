@@ -224,12 +224,16 @@ export async function GET(request: NextRequest) {
     const rows = orders.map((o) => {
       const safeNote =
         o.status === "CANCELLED" || o.status === "REFUNDED" || o.status === "FAILED"
-          ? sanitizeCustomerRefundNote(o.failureReason, o.amount) ||
-            (o.status === "REFUNDED"
-              ? "Refunded"
-              : o.status === "FAILED"
-              ? "Failed"
-              : "Cancelled")
+          ? (() => {
+              const raw = o.failureReason || "";
+              const creditMatch = raw.match(/\[Amount has been credited to (?:StorefrontWallet|wallet)\]/i);
+              if (creditMatch) return `Order failed ${creditMatch[0]}`;
+              return o.status === "REFUNDED"
+                ? "Refunded"
+                : o.status === "FAILED"
+                ? "Failed"
+                : "Cancelled";
+            })()
           : "—";
 
       const statusLabel = STATUS_META[o.status]?.label ?? o.status;
