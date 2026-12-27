@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, History } from "lucide-react";
+import { ChevronLeft, ChevronRight, History, Eye, Loader2 } from "lucide-react";
 import { fromPesewas } from "@/lib/storefront-utils";
+import { OrderDetailDialog } from "@/components/orders/order-detail-dialog";
+import { useToast } from "@/components/toast";
 
 export interface ResellerTransactionItem {
   id: string;
@@ -16,6 +19,8 @@ export interface ResellerTransactionItem {
   reference: string | null;
   description: string | null;
   createdAt: string;
+  orderId?: number | null;
+  orderRef?: string | null;
 }
 
 const TYPE_STYLES: Record<string, { cls: string; dot: string }> = {
@@ -57,13 +62,74 @@ export function WalletLedgerView({
   pageSize?: number;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const totalPages = Math.ceil(total / pageSize) || 1;
+  const [viewingOrder, setViewingOrder] = React.useState<any | null>(null);
+  const [loadingOrderId, setLoadingOrderId] = React.useState<number | null>(null);
+
+  const handleViewOrder = React.useCallback(
+    async (orderId: number) => {
+      setLoadingOrderId(orderId);
+      try {
+        const res = await fetch(`/api/orders/${orderId}`, { cache: "no-store" });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.order) {
+          toast(json.error || "Could not load order details", "error");
+          return;
+        }
+        setViewingOrder(json.order);
+      } catch {
+        toast("Failed to load order details", "error");
+      } finally {
+        setLoadingOrderId(null);
+      }
+    },
+    [toast]
+  );
 
   function goToPage(p: number) {
     const next = Math.max(1, Math.min(totalPages, p));
     const url = new URL(window.location.href);
     url.searchParams.set("txPage", String(next));
     router.push(url.pathname + url.search);
+  }
+
+  function renderViewOrderButton(t: ResellerTransactionItem) {
+    const isCommission = t.type.startsWith("COMMISSION");
+    if (!isCommission) return null;
+
+    if (t.orderId) {
+      return (
+        <button
+          type="button"
+          onClick={() => void handleViewOrder(t.orderId!)}
+          disabled={loadingOrderId === t.orderId}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+        >
+          {loadingOrderId === t.orderId ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Eye className="h-3 w-3" />
+          )}
+          <span>View Order</span>
+        </button>
+      );
+    }
+
+    if (t.orderRef || t.reference) {
+      const q = t.orderRef || t.reference || "";
+      return (
+        <Link
+          href={`/dashboard/orders?q=${encodeURIComponent(q)}`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 transition whitespace-nowrap"
+        >
+          <Eye className="h-3 w-3" />
+          <span>View Order</span>
+        </Link>
+      );
+    }
+
+    return null;
   }
 
   if (total === 0) {
@@ -85,6 +151,7 @@ export function WalletLedgerView({
             cls: "border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
             dot: "bg-slate-400",
           };
+          const viewBtn = renderViewOrderButton(t);
 
           return (
             <div key={t.id} className="p-4 space-y-2 text-xs">
@@ -121,6 +188,8 @@ export function WalletLedgerView({
                   </span>
                 </div>
               </div>
+
+              {viewBtn && <div className="pt-1 flex justify-end">{viewBtn}</div>}
             </div>
           );
         })}
@@ -136,6 +205,7 @@ export function WalletLedgerView({
               <th className="px-5 py-3.5">Reference ID</th>
               <th className="px-5 py-3.5">Settled Balance</th>
               <th className="px-5 py-3.5 text-right">Timestamp</th>
+              <th className="px-5 py-3.5 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-[#162740]/60 font-mono">
@@ -145,6 +215,7 @@ export function WalletLedgerView({
                 cls: "border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
                 dot: "bg-slate-400",
               };
+              const viewBtn = renderViewOrderButton(t);
 
               return (
                 <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#0e192d]/50 transition-colors">
@@ -174,6 +245,9 @@ export function WalletLedgerView({
                   </td>
                   <td className="px-5 py-3.5 text-right font-sans text-slate-500 dark:text-slate-400 text-[11px]">
                     {new Date(t.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
+                  </td>
+                  <td className="px-5 py-3.5 text-right font-sans">
+                    {viewBtn || <span className="text-slate-400">—</span>}
                   </td>
                 </tr>
               );
@@ -210,6 +284,16 @@ export function WalletLedgerView({
           </div>
         </div>
       )}
+
+      <OrderDetailDialog
+        order={viewingOrder}
+        open={Boolean(viewingOrder)}
+        onClose={() => setViewingOrder(null)}
+        onOrderChanged={() => {
+          setViewingOrder(null);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

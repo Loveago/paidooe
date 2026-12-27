@@ -61,6 +61,27 @@ export default async function StorefrontWalletPage({
     getWithdrawalSettings(),
   ]);
 
+  // Resolve underlying orderId for commission ledger rows (e.g. CT-ST-00035 -> seq 35)
+  const commissionSeqs = Array.from(
+    new Set(
+      transactions
+        .filter((t) => t.type.startsWith("COMMISSION") && t.reference)
+        .map((t) => {
+          const m = t.reference!.match(/-ST-0*(\d+)$/i);
+          return m ? Number(m[1]) : NaN;
+        })
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  );
+  const matchingStoreOrders =
+    commissionSeqs.length > 0
+      ? await prisma.storefrontOrder.findMany({
+          where: { storefrontId: storefront.id, seq: { in: commissionSeqs } },
+          select: { seq: true, underlyingOrderId: true, paymentReference: true },
+        })
+      : [];
+  const storeOrderBySeq = new Map(matchingStoreOrders.map((o) => [o.seq, o]));
+
   return (
     <div className="space-y-6">
       <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-6 shadow-xl">
@@ -156,18 +177,28 @@ export default async function StorefrontWalletPage({
           </h2>
         </div>
         <WalletLedgerView
-          transactions={transactions.map((t) => ({
-            id: t.id,
-            type: t.type,
-            amount: t.amount,
-            balanceBefore: t.balanceBefore,
-            balanceAfter: t.balanceAfter,
-            pendingBefore: t.pendingBefore,
-            pendingAfter: t.pendingAfter,
-            reference: t.reference,
-            description: t.description,
-            createdAt: t.createdAt.toISOString(),
-          }))}
+          transactions={transactions.map((t) => {
+            const seqMatch =
+              t.type.startsWith("COMMISSION") && t.reference
+                ? t.reference.match(/-ST-0*(\d+)$/i)
+                : null;
+            const seq = seqMatch ? Number(seqMatch[1]) : null;
+            const linked = seq ? storeOrderBySeq.get(seq) : undefined;
+            return {
+              id: t.id,
+              type: t.type,
+              amount: t.amount,
+              balanceBefore: t.balanceBefore,
+              balanceAfter: t.balanceAfter,
+              pendingBefore: t.pendingBefore,
+              pendingAfter: t.pendingAfter,
+              reference: t.reference,
+              description: t.description,
+              createdAt: t.createdAt.toISOString(),
+              orderId: linked?.underlyingOrderId ?? null,
+              orderRef: linked?.paymentReference ?? null,
+            };
+          })}
           total={totalTransactions}
           page={txPage}
           pageSize={txPageSize}
