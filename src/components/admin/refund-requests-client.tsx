@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { OrderDetailModal } from "@/components/admin/order-detail-modal";
 import { useToast } from "@/components/toast";
 import { formatDateTime, formatGHS } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
@@ -60,6 +61,9 @@ export function RefundRequestsClient() {
   // Reject dialog (supports single & bulk, optional reason)
   const [rejectIds, setRejectIds] = React.useState<string[]>([]);
   const [rejectReason, setRejectReason] = React.useState("");
+
+  // Order detail modal
+  const [viewOrderId, setViewOrderId] = React.useState<number | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -378,8 +382,12 @@ export function RefundRequestsClient() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="px-3 py-3">
+                  <tr
+                    key={r.id}
+                    onClick={() => setViewOrderId(r.orderId)}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                  >
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                       {r.status === "PENDING" && (
                         <input
                           type="checkbox"
@@ -389,7 +397,7 @@ export function RefundRequestsClient() {
                         />
                       )}
                     </td>
-                    <td className="px-3 py-3 font-mono font-bold whitespace-nowrap">
+                    <td className="px-3 py-3 font-mono font-bold whitespace-nowrap text-indigo-600 dark:text-indigo-400 hover:underline">
                       {orderCode(r.orderId)}
                     </td>
                     <td className="px-3 py-3">
@@ -431,7 +439,10 @@ export function RefundRequestsClient() {
                     <td className="px-3 py-3 text-[11px] text-slate-500 whitespace-nowrap">
                       {formatDateTime(r.requestedAt)}
                     </td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap">
+                    <td
+                      className="px-3 py-3 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {r.status === "PENDING" ? (
                         <div className="inline-flex items-center gap-1.5">
                           <Button
@@ -515,6 +526,12 @@ export function RefundRequestsClient() {
           </div>
         </div>
       </Dialog>
+
+      <OrderDetailModal
+        orderId={viewOrderId}
+        onClose={() => setViewOrderId(null)}
+        onStatusChanged={load}
+      />
     </div>
   );
 }
