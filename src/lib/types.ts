@@ -180,6 +180,7 @@ export const TERMINAL_ORDER_STATUSES: OrderStatus[] = ["SUCCESS", "FAILED", "CAN
  */
 export const REORDER_ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   "SUCCESS",   // Delivered
+  "FAILED",    // Failed and Refunded
   "CANCELLED", // Cancel and Refund
   "REFUNDED",  // Refunded and Re-imbursed
 ];
@@ -189,6 +190,8 @@ export const REORDER_ALLOWED_RAW_STATUSES: string[] = [
   "DELIVERED",
   "COMPLETED",
   "PROCESSED",
+  "FAILED",
+  "FAILED_AND_REFUNDED",
   "CANCELLED",
   "CANCELED",
   "CANCEL_AND_REFUND",
