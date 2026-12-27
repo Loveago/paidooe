@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/shared";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
+import { ORDER_STATUSES, STATUS_META } from "@/lib/types";
 
 export interface ExportOrdersModalProps {
   open: boolean;
@@ -65,13 +66,11 @@ const NETWORKS = [
   { key: "AIRTELTIGO_BIGTIME", label: "AT Big Time", dotColor: "bg-indigo-500" },
 ];
 
-const STATUSES = [
-  { key: "SUCCESS", label: "Delivered / Success", dotColor: "bg-emerald-500" },
-  { key: "PROCESSING", label: "Processing", dotColor: "bg-blue-500" },
-  { key: "PENDING", label: "Pending", dotColor: "bg-amber-500" },
-  { key: "REFUNDED", label: "Refunded", dotColor: "bg-purple-500" },
-  { key: "FAILED", label: "Failed", dotColor: "bg-rose-500" },
-];
+const STATUSES = ORDER_STATUSES.map((key) => ({
+  key,
+  label: STATUS_META[key]?.label ?? key.replaceAll("_", " "),
+  dotColor: STATUS_META[key]?.dot ?? "bg-slate-400",
+}));
 
 const SOURCES = [
   { key: "ALL", label: "All Sources" },

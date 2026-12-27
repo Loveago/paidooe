@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { handleRouteError } from "@/lib/api-helpers";
 import { toXlsx, toCsv, exportResponse, type ExportColumn } from "@/lib/exports";
-import { normalizeOrderStatus, sanitizeCustomerRefundNote } from "@/lib/types";
+import { normalizeOrderStatus, sanitizeCustomerRefundNote, STATUS_META } from "@/lib/types";
 import { orderCode, parseOrderCode } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -232,6 +232,8 @@ export async function GET(request: NextRequest) {
               : "Cancelled")
           : "—";
 
+      const statusLabel = STATUS_META[o.status]?.label ?? o.status;
+
       return {
         id: orderCode(o.id),
         date: fmt(o.createdAt),
@@ -239,7 +241,7 @@ export async function GET(request: NextRequest) {
         network: o.network,
         gb: `${o.gbAmount} GB`,
         amount: o.amount.toFixed(2),
-        status: o.status,
+        status: statusLabel,
         batchCode: o.batch?.batchCode || "—",
         source: o.source || "WEB",
         completedAt: fmt(
@@ -275,15 +277,24 @@ export async function GET(request: NextRequest) {
         netMap[o.network].gb += o.gbAmount;
         netMap[o.network].amount += o.amount;
 
-        if (!statusMap[o.status]) statusMap[o.status] = { count: 0, gb: 0, amount: 0 };
-        statusMap[o.status].count += 1;
-        statusMap[o.status].gb += o.gbAmount;
-        statusMap[o.status].amount += o.amount;
+        const statusLabel = STATUS_META[o.status]?.label ?? o.status;
+        if (!statusMap[statusLabel]) statusMap[statusLabel] = { count: 0, gb: 0, amount: 0 };
+        statusMap[statusLabel].count += 1;
+        statusMap[statusLabel].gb += o.gbAmount;
+        statusMap[statusLabel].amount += o.amount;
       }
 
       const appliedFilters: Array<{ label: string; value: string }> = [];
       if (rawNetwork && rawNetwork !== "ALL") appliedFilters.push({ label: "Network", value: rawNetwork });
-      if (rawStatus && rawStatus !== "ALL") appliedFilters.push({ label: "Status", value: rawStatus });
+      if (rawStatus && rawStatus !== "ALL") {
+        const readableStatuses = rawStatus
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((s) => STATUS_META[normalizeOrderStatus(s)]?.label ?? s)
+          .join(", ");
+        appliedFilters.push({ label: "Status", value: readableStatuses });
+      }
       if (source && source !== "ALL") appliedFilters.push({ label: "Source", value: source });
       if (q) appliedFilters.push({ label: "Search Query", value: q });
       if (minGb || maxGb) appliedFilters.push({ label: "Volume (GB)", value: `${minGb ?? 0} to ${maxGb ?? "Any"} GB` });
