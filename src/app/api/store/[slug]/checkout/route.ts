@@ -154,8 +154,8 @@ export async function POST(
         sellingPrice,
         productCost,
         commission,
-        status: "PENDING",
-        commissionState: "PENDING",
+        status: "AWAITING_PAYMENT",
+        commissionState: "UNPAID",
         paymentReference,
       },
     });

@@ -543,6 +543,7 @@ export async function settleStorefrontPayment(
       where: { id: row.id, underlyingOrderId: null },
       data: {
         status: "PENDING",
+        commissionState: "PENDING",
         underlyingOrderId: order.id,
         paidAt: input.paidAt ?? new Date(),
       },

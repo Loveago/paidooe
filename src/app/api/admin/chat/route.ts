@@ -67,15 +67,30 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     let messageId = searchParams.get("messageId");
     let userId = searchParams.get("userId");
+    let userIds: string[] = [];
 
     if (!messageId && !userId) {
       try {
         const body = await request.json();
         if (typeof body.messageId === "string") messageId = body.messageId;
         if (typeof body.userId === "string") userId = body.userId;
+        if (Array.isArray(body.userIds)) {
+          userIds = body.userIds.filter((x: unknown): x is string => typeof x === "string" && x.trim().length > 0);
+        }
       } catch {
         // body parsing optional
       }
+    }
+
+    if (userIds.length > 0) {
+      for (const uid of userIds) {
+        await deleteUserChatThread(uid);
+      }
+      return NextResponse.json({
+        ok: true,
+        deletedCount: userIds.length,
+        message: `${userIds.length} conversation(s) deleted successfully`,
+      });
     }
 
     if (messageId) {
@@ -88,7 +103,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ ok: success, message: "Conversation deleted successfully" });
     }
 
-    return apiError(400, "messageId or userId is required");
+    return apiError(400, "messageId, userId, or userIds is required");
   } catch (err) {
     return handleRouteError(err);
   }

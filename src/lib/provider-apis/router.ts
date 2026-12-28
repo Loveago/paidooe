@@ -670,7 +670,25 @@ export async function dispatchOrder(
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "GHConnect dispatch failed";
-      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
+      const heldReason = isInsuff ? `[Provider Failed] GHConnect: ${errMsg}` : errMsg;
+      if (!(await isOrderAdminLocked(order.id))) {
+        await prisma.$transaction([
+          prisma.order.update({
+            where: { id: order.id },
+            data: { status: "PENDING", failureReason: heldReason },
+          }),
+          prisma.orderStatusHistory.create({
+            data: {
+              orderId: order.id,
+              previousStatus: order.status,
+              status: "PENDING",
+              changedBy: "GHConnect Gateway",
+              note: heldReason,
+            },
+          }),
+        ]).catch(() => {});
+      }
       await recordOrderApiLog({
         orderId: order.id,
         provider: "GHCONNECT",
@@ -684,7 +702,7 @@ export async function dispatchOrder(
         errorMessage: errMsg,
         durationMs,
       });
-      return { success: false, provider: "GHCONNECT", error: errMsg };
+      return { success: false, provider: "GHCONNECT", status: "PENDING", error: heldReason };
     }
   }
 
@@ -746,7 +764,25 @@ export async function dispatchOrder(
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "BigWin Data dispatch failed";
-      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
+      const heldReason = isInsuff ? `[Provider Failed] BigWin Data: ${errMsg}` : errMsg;
+      if (!(await isOrderAdminLocked(order.id))) {
+        await prisma.$transaction([
+          prisma.order.update({
+            where: { id: order.id },
+            data: { status: "PENDING", failureReason: heldReason },
+          }),
+          prisma.orderStatusHistory.create({
+            data: {
+              orderId: order.id,
+              previousStatus: order.status,
+              status: "PENDING",
+              changedBy: "BigWin Data Gateway",
+              note: heldReason,
+            },
+          }),
+        ]).catch(() => {});
+      }
       await recordOrderApiLog({
         orderId: order.id,
         provider: "BIGWINDATA",
@@ -760,7 +796,7 @@ export async function dispatchOrder(
         errorMessage: errMsg,
         durationMs,
       });
-      return { success: false, provider: "BIGWINDATA", error: errMsg };
+      return { success: false, provider: "BIGWINDATA", status: "PENDING", error: heldReason };
     }
   }
 
@@ -817,7 +853,25 @@ export async function dispatchOrder(
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "BigWin Portal dispatch failed";
-      await prisma.order.update({ where: { id: order.id }, data: { failureReason: errMsg } }).catch(() => {});
+      const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
+      const heldReason = isInsuff ? `[Provider Failed] BigWin Portal: ${errMsg}` : errMsg;
+      if (!(await isOrderAdminLocked(order.id))) {
+        await prisma.$transaction([
+          prisma.order.update({
+            where: { id: order.id },
+            data: { status: "PENDING", failureReason: heldReason },
+          }),
+          prisma.orderStatusHistory.create({
+            data: {
+              orderId: order.id,
+              previousStatus: order.status,
+              status: "PENDING",
+              changedBy: "BigWin Portal Gateway",
+              note: heldReason,
+            },
+          }),
+        ]).catch(() => {});
+      }
       await recordOrderApiLog({
         orderId: order.id,
         provider: "BIGWIN_TELECEL",
@@ -831,7 +885,7 @@ export async function dispatchOrder(
         errorMessage: errMsg,
         durationMs,
       });
-      return { success: false, provider: "BIGWIN_TELECEL", error: errMsg };
+      return { success: false, provider: "BIGWIN_TELECEL", status: "PENDING", error: heldReason };
     }
   }
 

@@ -13,6 +13,16 @@ const EMOJI_GROUPS = [
 
 const IMG_TOKEN_REGEX = /^\[\[IMG:(\/api\/chat\/media\/[a-zA-Z0-9._-]+)\]\]\n?/;
 
+/** Formats a chat message preview for conversation lists (hides raw image tokens). */
+export function formatChatPreview(text: string | null | undefined): string {
+  if (!text) return "";
+  if (IMG_TOKEN_REGEX.test(text)) {
+    const caption = text.replace(IMG_TOKEN_REGEX, "").trim();
+    return caption ? `📷 ${caption}` : "📷 Photo";
+  }
+  return text;
+}
+
 /** Renders a chat message body with inline image preview & preserved line breaks. */
 export function ChatMessageBody({ text }: { text: string }) {
   const match = text.match(IMG_TOKEN_REGEX);

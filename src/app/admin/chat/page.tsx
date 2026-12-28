@@ -19,7 +19,7 @@ import {
 import { PageHeader, Spinner, EmptyState } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
-import { ChatComposer, ChatMessageBody } from "@/components/chat/chat-composer";
+import { ChatComposer, ChatMessageBody, formatChatPreview } from "@/components/chat/chat-composer";
 
 interface Message {
   id: string;
@@ -50,6 +50,45 @@ export default function AdminChatPage() {
   const [loadingThread, setLoadingThread] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = React.useState<string | null>(null);
+  const [selectedBulkIds, setSelectedBulkIds] = React.useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = React.useState(false);
+
+  const toggleBulkChat = (userId: string) => {
+    setSelectedBulkIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const handleBulkDeleteChats = async () => {
+    if (selectedBulkIds.length === 0 || bulkDeleting) return;
+    if (!window.confirm(`Delete ${selectedBulkIds.length} selected conversation(s)? This cannot be undone.`)) {
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      const res = await fetch("/api/admin/chat", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userIds: selectedBulkIds }),
+      });
+      if (res.ok) {
+        if (selectedUserId && selectedBulkIds.includes(selectedUserId)) {
+          setSelectedUserId(null);
+          setMessages([]);
+        }
+        const count = selectedBulkIds.length;
+        setSelectedBulkIds([]);
+        await loadConversations(searchQuery.trim() || undefined);
+        toast(`Deleted ${count} conversation(s)`, "success");
+      } else {
+        toast("Failed to delete selected conversations", "error");
+      }
+    } catch {
+      toast("Failed to delete selected conversations", "error");
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
   const [confirmDeleteThread, setConfirmDeleteThread] = React.useState(false);
   const [deletingThread, setDeletingThread] = React.useState(false);
   const [confirmDeleteMsgId, setConfirmDeleteMsgId] = React.useState<string | null>(null);
@@ -292,14 +331,53 @@ export default function AdminChatPage() {
               )}
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                Customer Chats ({filteredConversations.length})
-              </span>
-              {totalUnread > 0 && (
-                <span className="inline-flex items-center rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">
-                  {totalUnread} unread
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                {filteredConversations.length > 0 && (
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredConversations.length > 0 &&
+                      filteredConversations.every((c) => selectedBulkIds.includes(c.userId))
+                    }
+                    onChange={() => {
+                      const allSelected = filteredConversations.every((c) =>
+                        selectedBulkIds.includes(c.userId)
+                      );
+                      if (allSelected) {
+                        setSelectedBulkIds((prev) =>
+                          prev.filter((id) => !filteredConversations.some((c) => c.userId === id))
+                        );
+                      } else {
+                        setSelectedBulkIds((prev) =>
+                          Array.from(new Set([...prev, ...filteredConversations.map((c) => c.userId)]))
+                        );
+                      }
+                    }}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    title="Select all conversations"
+                  />
+                )}
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  Customer Chats ({filteredConversations.length})
                 </span>
+              </div>
+              {selectedBulkIds.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={() => void handleBulkDeleteChats()}
+                  className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {bulkDeleting ? "Deleting…" : `Delete (${selectedBulkIds.length})`}
+                </button>
+              ) : (
+                totalUnread > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">
+                    {totalUnread} unread
+                  </span>
+                )
               )}
             </div>
           </div>
@@ -321,15 +399,27 @@ export default function AdminChatPage() {
             ) : (
               filteredConversations.map((c) => {
                 const isSelected = selectedUserId === c.userId;
+                const isBulkChecked = selectedBulkIds.includes(c.userId);
                 return (
                   <div
                     key={c.userId}
                     className={`group relative flex w-full items-center transition ${
-                      isSelected
+                      isBulkChecked
+                        ? "bg-rose-50/70 dark:bg-rose-950/20"
+                        : isSelected
                         ? "bg-brand-50 dark:bg-brand-950/40 border-l-4 border-brand-600"
                         : "hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
                     }`}
                   >
+                    <div className="pl-3 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={isBulkChecked}
+                        onChange={() => toggleBulkChat(c.userId)}
+                        aria-label={`Select chat with ${c.userName}`}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -358,7 +448,7 @@ export default function AdminChatPage() {
                         </div>
                         <p className="truncate text-[11px] text-slate-400">{c.userEmail}</p>
                         <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                          {c.lastMessage}
+                          {formatChatPreview(c.lastMessage)}
                         </p>
                       </div>
                     </button>
