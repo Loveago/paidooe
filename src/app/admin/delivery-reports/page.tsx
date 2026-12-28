@@ -7,6 +7,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { DeliveryReportManageDialog } from "@/components/admin/delivery-report-manage-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
+import { useToast } from "@/components/toast";
 import { formatDateTime, formatGHS } from "@/lib/types";
 import { orderCode } from "@/lib/utils";
 import { FileWarning, Image as ImageIcon, RefreshCw, Pause, Play, Clock } from "lucide-react";
@@ -51,6 +52,7 @@ interface ReportRow {
 }
 
 export default function DeliveryReportsPage() {
+  const { toast } = useToast();
   const [rows, setRows] = React.useState<ReportRow[]>([]);
   const [stats, setStats] = React.useState<Record<string, number>>({});
   const [total, setTotal] = React.useState(0);
@@ -63,6 +65,58 @@ export default function DeliveryReportsPage() {
   const [manageId, setManageId] = React.useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = React.useState<Date | null>(null);
   const [refreshInterval, setRefreshInterval] = React.useState(30);
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+
+  const toggleOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const allOnPageSelected = rows.length > 0 && rows.every((r) => selectedIds.includes(r.id));
+  const toggleAllOnPage = () => {
+    if (allOnPageSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !rows.some((r) => r.id === id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...rows.map((r) => r.id)])));
+    }
+  };
+
+  const applyBulkStatus = async (
+    nextStatus: "UNDER_REVIEW" | "INVESTIGATING" | "CONFIRM_SENT" | "RESOLVED" | "REFUNDED" | "REJECTED",
+    label: string
+  ) => {
+    if (selectedIds.length === 0) return;
+    if (
+      nextStatus === "REFUNDED" &&
+      !window.confirm(
+        `Mark ${selectedIds.length} ticket(s) as REFUNDED? This will also mark the underlying orders as Failed & Refunded.`
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/admin/delivery-reports/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds, status: nextStatus }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(json.error || "Bulk update failed", "error");
+        return;
+      }
+      toast(`Updated ${json.updated ?? selectedIds.length} ticket(s) to ${label}`, "success");
+      setSelectedIds([]);
+      await load(false);
+    } catch {
+      toast("Network error during bulk update", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   // Load refresh interval from admin settings
   React.useEffect(() => {
@@ -260,10 +314,53 @@ export default function DeliveryReportsPage() {
             />
           )
         ) : (
-          <div className="overflow-x-auto">
+          <div className="space-y-0">
+            {selectedIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-indigo-200 bg-indigo-50/90 px-4 py-3 dark:border-indigo-500/30 dark:bg-indigo-950/40">
+                <span className="text-xs font-bold text-indigo-800 dark:text-indigo-200 mr-1">
+                  {selectedIds.length} selected:
+                </span>
+                {[
+                  { key: "UNDER_REVIEW", label: "Under Review", cls: "border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300" },
+                  { key: "INVESTIGATING", label: "Investigating", cls: "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300" },
+                  { key: "CONFIRM_SENT", label: "Confirm Sent", cls: "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300" },
+                  { key: "RESOLVED", label: "Resolved", cls: "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300" },
+                  { key: "REFUNDED", label: "Refunded", cls: "border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300" },
+                  { key: "REJECTED", label: "Rejected", cls: "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300" },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => void applyBulkStatus(opt.key as any, opt.label)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50 cursor-pointer ${opt.cls}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setSelectedIds([])}
+                  className="ml-auto text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs text-slate-500 dark:border-slate-800">
+                  <th className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={allOnPageSelected}
+                      onChange={toggleAllOnPage}
+                      aria-label="Select all reports on page"
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                  </th>
                   <th className="px-4 py-3 font-medium">Report</th>
                   <th className="px-4 py-3 font-medium">Issue</th>
                   <th className="px-4 py-3 font-medium">Customer</th>
@@ -275,8 +372,23 @@ export default function DeliveryReportsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r) => {
+                  const isSelected = selectedIds.includes(r.id);
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                    <tr
+                      key={r.id}
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                        isSelected ? "bg-indigo-50/60 dark:bg-indigo-950/20" : ""
+                      }`}
+                    >
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleOne(r.id)}
+                          aria-label={`Select ${r.code}`}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <p className="font-mono text-xs font-bold">{r.code}</p>
                         <div className="mt-0.5 flex items-center gap-1.5">
@@ -339,6 +451,7 @@ export default function DeliveryReportsPage() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>
