@@ -943,6 +943,7 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
                       value={input}
                       onChange={setInput}
                       onSubmit={handleSendPayload}
+                      onBack={isStaff && selectedUserId ? () => setSelectedUserId(null) : undefined}
                       disabled={sending}
                       placeholder="Type your message…"
                       compact

@@ -48,6 +48,7 @@ export interface ChatComposerProps {
   value: string;
   onChange: (next: string) => void;
   onSubmit: (payload: string) => Promise<void> | void;
+  onBack?: () => void;
   disabled?: boolean;
   placeholder?: string;
   sendLabel?: string;
@@ -58,6 +59,7 @@ export function ChatComposer({
   value,
   onChange,
   onSubmit,
+  onBack,
   disabled = false,
   placeholder = "Type your message…",
   sendLabel,
@@ -281,9 +283,21 @@ export function ChatComposer({
           />
         </div>
 
-        <span className="text-[10px] text-slate-400 dark:text-slate-500 select-none">
-          Enter to send / Shift+Enter for new line
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-slate-400 dark:text-slate-500 select-none">
+            Enter to send / Shift+Enter for new line
+          </span>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer transition"
+              title="Back to conversations"
+            >
+              ← Back
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -594,6 +594,7 @@ export default function AdminChatPage() {
                 value={input}
                 onChange={setInput}
                 onSubmit={handleSendPayload}
+                onBack={() => setSelectedUserId(null)}
                 disabled={sending}
                 placeholder="Type your reply…"
                 sendLabel="Send Reply"
