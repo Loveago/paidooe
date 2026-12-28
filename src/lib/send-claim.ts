@@ -703,20 +703,6 @@ export async function adminManualCreditWallet(input: {
       await tx.notification.create({
         data: {
           userId: input.userId,
-          type: "WARNING",
-          title: "Wallet Debited",
-          message: "Your wallet balance was updated by administrator.",
-          link: "/dashboard/billing",
-        },
-      });
-    } catch {
-      // ignore
-    }
-
-    try {
-      await tx.notification.create({
-        data: {
-          userId: input.userId,
           type: "SUCCESS",
           title: "Wallet Credited",
           message: "Your wallet balance was updated by administrator.",
