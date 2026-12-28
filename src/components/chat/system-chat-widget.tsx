@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChatComposer, ChatMessageBody } from "@/components/chat/chat-composer";
 import {
   MessageSquare,
   X,
@@ -326,9 +327,8 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
     }
   };
 
-  const handleSend = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const text = input.trim();
+  const handleSendPayload = async (payload: string) => {
+    const text = payload.trim();
     if (!text || sending) return;
 
     setSending(true);
@@ -860,7 +860,7 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
                                       : "bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] rounded-bl-none dark:bg-[#1A1F2C] dark:border-[#252B3B] dark:text-[#F8FAFC]"
                                   }`}
                                 >
-                                  <p className="whitespace-pre-wrap break-words select-text">{m.message}</p>
+                                  <ChatMessageBody text={m.message} />
                                 </div>
 
                                 {/* Staff single message deletion */}
@@ -939,26 +939,14 @@ export function SystemChatWidget({ user }: { user: AuthUser }) {
                     </div>
 
                     {/* Message Input Bar */}
-                    <form
-                      onSubmit={handleSend}
-                      className="shrink-0 flex items-center gap-2 border-t border-[#E2E8F0] bg-white p-2.5 dark:border-[#252B3B] dark:bg-[#11141D]"
-                    >
-                      <input
-                        type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder="Type a message… (Press Enter to send)"
-                        disabled={sending}
-                        className="flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B] outline-none focus:border-brand-500 focus:bg-white caret-brand-600 dark:border-[#252B3B] dark:bg-[#1A1F2C] dark:text-[#F8FAFC] dark:placeholder:text-[#64748B] dark:focus:bg-[#1A1F2C] dark:focus:border-brand-400 dark:caret-brand-400"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!input.trim() || sending}
-                        className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg bg-[#4F46E5] text-white transition hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#4F46E5] disabled:opacity-40"
-                      >
-                        <Send className="h-4 w-4" />
-                      </button>
-                    </form>
+                    <ChatComposer
+                      value={input}
+                      onChange={setInput}
+                      onSubmit={handleSendPayload}
+                      disabled={sending}
+                      placeholder="Type your message…"
+                      compact
+                    />
                   </>
                 )}
               </div>

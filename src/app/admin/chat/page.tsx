@@ -19,6 +19,7 @@ import {
 import { PageHeader, Spinner, EmptyState } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/toast";
+import { ChatComposer, ChatMessageBody } from "@/components/chat/chat-composer";
 
 interface Message {
   id: string;
@@ -198,9 +199,8 @@ export default function AdminChatPage() {
     }
   };
 
-  const handleSend = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const text = input.trim();
+  const handleSendPayload = async (payload: string) => {
+    const text = payload.trim();
     if (!text || sending || !selectedUserId) return;
 
     setSending(true);
@@ -417,7 +417,7 @@ export default function AdminChatPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedUserId(null)}
-                    className="md:hidden rounded-lg p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer shrink-0"
                   >
                     ← Back
                   </button>
@@ -512,7 +512,7 @@ export default function AdminChatPage() {
                                 : "bg-white text-slate-900 border border-slate-200 rounded-bl-none dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
                             }`}
                           >
-                            <p className="whitespace-pre-wrap break-words select-text">{m.message}</p>
+                            <ChatMessageBody text={m.message} />
                           </div>
 
                           {/* Staff message deletion action */}
@@ -590,27 +590,14 @@ export default function AdminChatPage() {
               </div>
 
               {/* Message Composer Bar */}
-              <form
-                onSubmit={handleSend}
-                className="shrink-0 flex items-center gap-3 border-t border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-              >
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="Type your reply… (Press Enter to send)"
-                  disabled={sending}
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-500 focus:bg-white dark:border-slate-800 dark:bg-slate-800 dark:text-slate-100"
-                />
-                <Button
-                  type="submit"
-                  disabled={!input.trim() || sending}
-                  className="h-10 px-5 text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-sm"
-                >
-                  <Send className="h-4 w-4 mr-1.5" />
-                  Send Reply
-                </Button>
-              </form>
+              <ChatComposer
+                value={input}
+                onChange={setInput}
+                onSubmit={handleSendPayload}
+                disabled={sending}
+                placeholder="Type your reply…"
+                sendLabel="Send Reply"
+              />
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-12 text-center text-slate-400">
