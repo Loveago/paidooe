@@ -552,7 +552,10 @@ export default function AdminChatPage() {
 
                         <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-slate-400">
                           <span>
-                            {new Date(m.createdAt).toLocaleTimeString([], {
+                            {new Date(m.createdAt).toLocaleString([], {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
