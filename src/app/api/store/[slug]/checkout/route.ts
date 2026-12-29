@@ -97,6 +97,16 @@ export async function POST(
       );
     }
 
+    // Global Blacklist Check (ALL networks — blocks before Paystack charge)
+    const { isPhoneBlacklisted } = await import("@/lib/blacklist");
+    const blCheck = await isPhoneBlacklisted(input.customerPhone);
+    if (blCheck.blocked) {
+      return apiError(
+        403,
+        `This phone number (${blCheck.number}) is blacklisted and cannot purchase data.`
+      );
+    }
+
     // Central MTN Number Verification Check (§16, §17)
     const mtnCheck = await validateMtnOrderRecipient(
       input.customerPhone,

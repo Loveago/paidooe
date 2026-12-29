@@ -431,7 +431,7 @@ export async function requestAffiliateWithdrawal(
 
   const {
     getWithdrawalSettings,
-    computeWithdrawalFee,
+    computeTieredWithdrawalFee,
     computeEffectiveMinWithdrawal,
   } = await import("@/lib/withdrawal-settings");
   const wdSettings = await getWithdrawalSettings();
@@ -591,7 +591,7 @@ export async function requestAffiliateWithdrawal(
         data: { affiliateBalance: { decrement: amount } },
       });
 
-      const feeInfo = computeWithdrawalFee(amount, wdSettings);
+      const feeInfo = computeTieredWithdrawalFee(amount, wdSettings);
       if (amount <= feeInfo.feeGHS) {
         throw new Error(`Withdrawal amount must be greater than the GHS ${feeInfo.feeGHS.toFixed(2)} fee (${feeInfo.label}).`);
       }

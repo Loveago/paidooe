@@ -93,6 +93,19 @@ export async function POST(request: NextRequest) {
     const amount = await resolveUserWholesalePrice(user, pkg);
     if (amount <= 0) return fail(request, keyId, endpoint, 400, "No price configured for this package");
 
+    // Global Blacklist Check (ALL networks)
+    const { isPhoneBlacklisted } = await import("@/lib/blacklist");
+    const blCheck = await isPhoneBlacklisted(input.phoneNumber);
+    if (blCheck.blocked) {
+      return fail(
+        request,
+        keyId,
+        endpoint,
+        403,
+        `This recipient number (${blCheck.number}) is blacklisted and cannot receive data orders.`
+      );
+    }
+
     // Check if recipient number already has an active order
     const { networks: netAvailMap, reasons: netReasons } = await getNetworkAvailabilityState();
     if (netAvailMap[normalizeNetworkKey(network)] === false) {

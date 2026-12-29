@@ -688,6 +688,11 @@ export default function AdminMtnVerificationPage() {
                 TopUpGH Bulk Check
               </Button>
             </Link>
+            <Link href="/admin/mtn-verification/blacklist">
+              <Button size="sm" variant="outline" className="border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400">
+                Blacklist
+              </Button>
+            </Link>
             <Link href="/admin/settings">
               <Button variant="outline" size="sm">
                 Verification Settings

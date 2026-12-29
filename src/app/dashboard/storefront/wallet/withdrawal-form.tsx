@@ -120,20 +120,30 @@ export function WithdrawalForm({
 
   const isFormLocked = pending || disabled || !withdrawalsEnabled;
   const numericAmount = parseFloat(amount || "0");
+  const excessPct =
+    Number.isFinite(numericAmount) && minWithdrawalGHS > 0 && numericAmount > minWithdrawalGHS
+      ? ((numericAmount - minWithdrawalGHS) / minWithdrawalGHS) * 100
+      : 0;
+  const tieredFeePct =
+    excessPct >= 100 ? 5 : excessPct >= 80 ? 3 : excessPct >= 50 ? 2 : excessPct >= 30 ? 1 : null;
   const feeAmount =
     Number.isFinite(numericAmount) && numericAmount > 0
-      ? feeType === "FIXED"
-        ? Math.round(Math.max(0, feeFixedGHS) * 100) / 100
-        : Math.round(numericAmount * (feePercent / 100) * 100) / 100
+      ? tieredFeePct !== null
+        ? Math.round(numericAmount * (tieredFeePct / 100) * 100) / 100
+        : feeType === "FIXED"
+          ? Math.round(Math.max(0, feeFixedGHS) * 100) / 100
+          : Math.round(numericAmount * (feePercent / 100) * 100) / 100
       : 0;
   const feeLabel =
-    feeType === "FIXED"
-      ? feeFixedGHS === 0
-        ? "No fee"
-        : `GHS ${feeFixedGHS.toFixed(2)} flat`
-      : feePercent === 0
-        ? "0% (No fee)"
-        : `${feePercent}%`;
+    tieredFeePct !== null
+      ? `${tieredFeePct}% (excess tier)`
+      : feeType === "FIXED"
+        ? feeFixedGHS === 0
+          ? "No fee"
+          : `GHS ${feeFixedGHS.toFixed(2)} flat`
+        : feePercent === 0
+          ? "0% (No fee)"
+          : `${feePercent}%`;
   const netPayout =
     Number.isFinite(numericAmount) && numericAmount > 0
       ? Math.max(0, Math.round((numericAmount - feeAmount) * 100) / 100)
@@ -265,8 +275,8 @@ export function WithdrawalForm({
                 {appliedByPercent ? ` (${pct}% compulsory)` : ""} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feeLabel}
               </p>
               {numericAmount > 0 && (
-                <p className="text-slate-700 dark:text-slate-300 font-semibold">
-                  Fee ({feeType === "FIXED" ? "Flat" : `${feePercent}%`}): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
+                <p className={tieredFeePct !== null ? (tieredFeePct >= 2 ? "text-red-600 dark:text-red-400 font-bold" : "text-amber-700 dark:text-amber-300 font-bold") : "text-slate-700 dark:text-slate-300 font-semibold"}>
+                  Fee ({tieredFeePct !== null ? `${tieredFeePct}% excess` : feeType === "FIXED" ? "Flat" : `${feePercent}%`}): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
                 </p>
               )}
             </>

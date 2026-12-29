@@ -35,6 +35,7 @@ import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import { SavedMomoPicker } from "@/components/wallet/saved-momo-picker";
 import { AffiliateControlDeck } from "@/components/affiliate/affiliate-control-deck";
+import { WithdrawalExcessAlertModal } from "@/components/wallet/withdrawal-excess-alert-modal";
 
 interface SubAgent {
   id: string;
@@ -726,6 +727,7 @@ export default function AffiliateDashboardPage() {
       {/* Tab: Earnings & Withdrawals */}
       {activeTab === "earnings" && (
         <div className="space-y-6">
+          <WithdrawalExcessAlertModal source="affiliate" />
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Left: Wallet Info & Balances */}
             <div className="space-y-6 lg:col-span-1">

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { requireActiveStorefront, ensureWallet, fromPesewas } from "@/lib/storefront";
 import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
+import { WithdrawalExcessAlertModal } from "@/components/wallet/withdrawal-excess-alert-modal";
 import { WithdrawalForm } from "./withdrawal-form";
 import { TransferToMainCard } from "./transfer-to-main-card";
 import { WalletWithdrawalsView } from "@/components/storefront/wallet-withdrawals-view";
@@ -103,6 +104,7 @@ export default async function StorefrontWalletPage({
 
   return (
     <div className="space-y-6">
+      <WithdrawalExcessAlertModal source="storefront" />
       <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-6 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">

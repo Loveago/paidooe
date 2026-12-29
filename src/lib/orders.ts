@@ -437,6 +437,15 @@ export async function createOrder(input: CreateOrderInput) {
     throw new Error("No price configured or invalid price for this package. Orders cannot have a zero or negative price.");
   }
 
+  // Global Blacklist Check (ALL networks, dashboard/bulk/API)
+  const { isPhoneBlacklisted } = await import("@/lib/blacklist");
+  const blCheck = await isPhoneBlacklisted(input.phoneNumber);
+  if (blCheck.blocked) {
+    throw new Error(
+      `This phone number (${blCheck.number}) is blacklisted and cannot receive data orders.`
+    );
+  }
+
   // Central MTN Number Verification Check (§16, §17)
   if (!input.skipMtnValidation) {
     await validateMtnOrderRecipient(input.phoneNumber, input.network, input.userId, {

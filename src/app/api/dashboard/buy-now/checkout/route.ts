@@ -64,6 +64,14 @@ export async function POST(req: NextRequest) {
       if (!isValidGhanaPhoneNumber(phone)) {
         return apiError(400, `Invalid Ghanaian phone number: ${raw?.phoneNumber || ""}`);
       }
+      const { isPhoneBlacklisted } = await import("@/lib/blacklist");
+      const blCheck = await isPhoneBlacklisted(phone);
+      if (blCheck.blocked) {
+        return apiError(
+          403,
+          `This phone number (${blCheck.number}) is blacklisted and cannot receive data orders.`
+        );
+      }
       const pkg = pkgMap.get(String(raw?.packageId || ""));
       if (!pkg) {
         return apiError(400, "One or more selected packages are no longer available.");

@@ -63,6 +63,66 @@ export function computeEffectiveMinWithdrawal(
   };
 }
 
+export const EXCESS_WITHDRAWAL_TIERS = [
+  { excessPercent: 100, feePercent: 5 },
+  { excessPercent: 80, feePercent: 3 },
+  { excessPercent: 50, feePercent: 2 },
+  { excessPercent: 30, feePercent: 1 },
+] as const;
+
+export interface TieredWithdrawalFeeResult {
+  feeGHS: number;
+  label: string;
+  isTiered: boolean;
+  tierExcessPercent: number | null;
+  tierFeePercent: number | null;
+  actualExcessPercent: number;
+}
+
+/**
+ * Computes MoMo withdrawal fee using the tiered excess-over-minimum rule:
+ *   - >= 30% above min withdrawal -> 1% fee (replaces fixed fee)
+ *   - >= 50% above min withdrawal -> 2% fee (replaces fixed fee)
+ *   - >= 80% above min withdrawal -> 3% fee (replaces fixed fee)
+ *   - >= 100% above min withdrawal -> 5% fee (replaces fixed fee)
+ *   - < 30% above min withdrawal  -> uses normal configured fee (fixed GHS or %)
+ */
+export function computeTieredWithdrawalFee(
+  amountGHS: number,
+  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "feeType" | "feePercent" | "feeFixedGHS">
+): TieredWithdrawalFeeResult {
+  const minGHS = Math.max(0.01, settings.minWithdrawalGHS || 0);
+  const actualExcessPercent =
+    Number.isFinite(amountGHS) && amountGHS > minGHS
+      ? Math.round(((amountGHS - minGHS) / minGHS) * 10000) / 100
+      : 0;
+
+  if (Number.isFinite(amountGHS) && amountGHS > 0) {
+    for (const tier of EXCESS_WITHDRAWAL_TIERS) {
+      if (actualExcessPercent >= tier.excessPercent) {
+        const feeGHS = Math.round(amountGHS * (tier.feePercent / 100) * 100) / 100;
+        return {
+          feeGHS,
+          label: `${tier.feePercent}% (exceeds min by ${tier.excessPercent}%+)`,
+          isTiered: true,
+          tierExcessPercent: tier.excessPercent,
+          tierFeePercent: tier.feePercent,
+          actualExcessPercent,
+        };
+      }
+    }
+  }
+
+  const base = computeWithdrawalFee(amountGHS, settings);
+  return {
+    ...base,
+    isTiered: false,
+    tierExcessPercent: null,
+    tierFeePercent: null,
+    actualExcessPercent,
+  };
+}
+
 export function computeWithdrawalFee(
   amountGHS: number,
   settings: Pick<WithdrawalSettings, "feeType" | "feePercent" | "feeFixedGHS">

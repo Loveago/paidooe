@@ -477,6 +477,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Global Blacklist Check (ALL networks)
+    const { isPhoneBlacklisted } = await import("@/lib/blacklist");
+    const blCheck = await isPhoneBlacklisted(recipient);
+    if (blCheck.blocked) {
+      throw new ApiError(
+        "FORBIDDEN",
+        `This recipient number (${blCheck.number}) is blacklisted and cannot receive data orders.`,
+        403
+      );
+    }
+
     // Central MTN Number Verification Check (§16, §17)
     const mtnCheck = await validateMtnOrderRecipient(
       recipient,

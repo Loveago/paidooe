@@ -184,6 +184,19 @@ export async function validateAndFilterBatchEntries(
       continue;
     }
 
+    // 7b. Global Blacklist Check (ALL networks)
+    const { isPhoneBlacklisted } = await import("./blacklist");
+    const blCheck = await isPhoneBlacklisted(normalizedPhone);
+    if (blCheck.blocked) {
+      filteredOutEntries.push({
+        number: rawNumber,
+        allocationGB: alloc,
+        reason: `This recipient number (${blCheck.number}) is blacklisted and cannot receive data orders.`,
+        type: "blocked",
+      });
+      continue;
+    }
+
     // 8. Central MTN Number Verification Check
     if (net === "MTN") {
       const { validateMtnOrderRecipient } = await import("./mtn-verification");

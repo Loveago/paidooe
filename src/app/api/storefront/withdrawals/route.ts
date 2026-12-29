@@ -14,7 +14,7 @@ import {
 } from "@/lib/storefront";
 import {
   getWithdrawalSettings,
-  computeWithdrawalFee,
+  computeTieredWithdrawalFee,
   computeEffectiveMinWithdrawal,
 } from "@/lib/withdrawal-settings";
 
@@ -75,8 +75,9 @@ export async function POST(request: NextRequest) {
       return apiError(400, `Maximum withdrawal is GHS ${fromPesewas(dynamicMaxWithdrawalP).toFixed(2)}`);
     }
 
-    // Apply configured fee (percentage or fixed GHS) from Admin Settings -> Wallet & Withdrawals
-    const feeInfo = computeWithdrawalFee(fromPesewas(amount), wdSettings);
+    // Apply tiered excess percentage fee (30%->1%, 50%->2%, 80%->3%, 100%->5%)
+    // when exceeding minWithdrawalGHS; otherwise falls back to configured fixed/% fee.
+    const feeInfo = computeTieredWithdrawalFee(fromPesewas(amount), wdSettings);
     const feeP = toPesewas(feeInfo.feeGHS);
 
     if (amount <= feeP) {

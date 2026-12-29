@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import {
   Globe,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   Trash2,
   ShieldCheck,
+  FileText,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -239,13 +241,22 @@ export function CustomDomainCard({
 
       {/* Step 2: Cloudflare DNS Guide */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
             Step 2: Point your DNS on Cloudflare to our server IP
           </p>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 rounded-full">
-            Grey cloud only
-          </span>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/dashboard/storefront/custom-domain-guide"
+              className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+            >
+              <FileText className="h-3 w-3" />
+              Setup Guide / PDF
+            </Link>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/15 px-2 py-0.5 rounded-full">
+              Grey cloud only
+            </span>
+          </div>
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1322]">
