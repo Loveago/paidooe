@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import {
   deleteChatMessage,
   deleteUserChatThread,
@@ -83,9 +84,9 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (userIds.length > 0) {
-      for (const uid of userIds) {
-        await deleteUserChatThread(uid);
-      }
+      await prisma.supportChatMessage.deleteMany({
+        where: { userId: { in: userIds } },
+      });
       return NextResponse.json({
         ok: true,
         deletedCount: userIds.length,

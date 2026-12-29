@@ -50,6 +50,7 @@ export default function AdminChatPage() {
   const [loadingThread, setLoadingThread] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = React.useState<string | null>(null);
+  const [readFilter, setReadFilter] = React.useState<"all" | "unread" | "read">("all");
   const [selectedBulkIds, setSelectedBulkIds] = React.useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
@@ -268,15 +269,24 @@ export default function AdminChatPage() {
   const activeConversation = conversations.find((c) => c.userId === selectedUserId);
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
+  const unreadConvCount = React.useMemo(
+    () => conversations.filter((c) => c.unreadCount > 0).length,
+    [conversations]
+  );
+  const readConvCount = conversations.length - unreadConvCount;
+
   const filteredConversations = React.useMemo(() => {
-    if (!searchQuery.trim()) return conversations;
+    let list = conversations;
+    if (readFilter === "unread") list = list.filter((c) => c.unreadCount > 0);
+    else if (readFilter === "read") list = list.filter((c) => c.unreadCount === 0);
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase().trim();
-    return conversations.filter(
+    return list.filter(
       (c) =>
         c.userName.toLowerCase().includes(q) ||
         c.userEmail.toLowerCase().includes(q)
     );
-  }, [conversations, searchQuery]);
+  }, [conversations, searchQuery, readFilter]);
 
   return (
     <div className="space-y-4">
@@ -331,6 +341,31 @@ export default function AdminChatPage() {
               )}
             </div>
 
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {(
+                [
+                  { key: "all", label: `All (${conversations.length})` },
+                  { key: "unread", label: `Unread (${unreadConvCount})` },
+                  { key: "read", label: `Read (${readConvCount})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setReadFilter(opt.key);
+                    setSelectedBulkIds([]);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    readFilter === opt.key
+                      ? "bg-[#4F46E5] text-white dark:bg-[#6366F1]"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500">
               <div className="flex items-center gap-2">
                 {filteredConversations.length > 0 && (
