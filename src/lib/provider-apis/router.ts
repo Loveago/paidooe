@@ -616,6 +616,22 @@ export async function dispatchOrder(
     const startTime = Date.now();
     const client = new GhconnectClient(config.ghconnect);
     const reference = `GHC-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const lockRef = `GHCONNECT_LOCK:${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+
+    // Atomic claim lock so concurrent workers can never double-send the same order
+    const claim = await prisma.order.updateMany({
+      where: { id: order.id, status: "PENDING", providerReference: null },
+      data: { provider: "GHCONNECT", providerReference: lockRef },
+    });
+    if (claim.count === 0) {
+      return {
+        success: true,
+        provider: "GHCONNECT",
+        status: "PROCESSING",
+        error: "Order already claimed or dispatched by another request.",
+      };
+    }
+
     const pkgText = `${order.network} ${order.dataPackage?.name || ""} ${order.dataPackage?.description || ""}`.toLowerCase();
     const isIshare = pkgText.includes("ishare");
     const ghNet = isIshare
@@ -642,15 +658,28 @@ export async function dispatchOrder(
 
       const durationMs = Date.now() - startTime;
       const provRef = `GHCONNECT:${res.reference || reference}`;
+      const mappedImmediate = mapGenericProviderStatus(String(res.status || res.raw?.data?.status || ""));
+      const isInstantSuccess = mappedImmediate === "SUCCESS";
 
       await prisma.order.update({
         where: { id: order.id },
         data: {
-          status: "PROCESSING",
+          provider: "GHCONNECT",
+          status: isInstantSuccess ? "PROCESSING" : "PROCESSING",
           providerReference: provRef,
           failureReason: null,
         },
       });
+
+      if (isInstantSuccess) {
+        await changeOrderStatus(
+          order.id,
+          "SUCCESS",
+          `Completed instantly on GHConnect (${res.reference || reference})`,
+          { id: "system", label: "GHConnect Gateway" },
+          { force: true }
+        );
+      }
 
       await recordOrderApiLog({
         orderId: order.id,
@@ -666,8 +695,19 @@ export async function dispatchOrder(
         durationMs,
       });
 
-      return { success: true, provider: "GHCONNECT", providerReference: provRef, status: "PROCESSING", raw: res };
+      return {
+        success: true,
+        provider: "GHCONNECT",
+        providerReference: provRef,
+        status: isInstantSuccess ? "SUCCESS" : "PROCESSING",
+        raw: res,
+      };
     } catch (err: any) {
+      // Release atomic lock so admin can inspect/retry cleanly
+      await prisma.order.updateMany({
+        where: { id: order.id, providerReference: lockRef },
+        data: { providerReference: null },
+      }).catch(() => {});
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "GHConnect dispatch failed";
       const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
@@ -2126,7 +2166,7 @@ export async function syncProcessingGhconnectOrders(limit = 50): Promise<{ check
   return { checked: orders.length, updated, errors };
 }
 
-export async function syncProcessingBigwindataOrders(limit = 50): Promise<{ checked: number; updated: number; errors: number }> {
+export async function syncProcessingBigwindataOrders(limit = 100): Promise<{ checked: number; updated: number; errors: number }> {
   const orders = await prisma.order.findMany({
     where: {
       status: { in: ["PENDING", "PROCESSING"] },
@@ -2135,17 +2175,74 @@ export async function syncProcessingBigwindataOrders(limit = 50): Promise<{ chec
         { providerReference: { startsWith: "BIGWIN:" } },
       ],
     },
-    orderBy: { updatedAt: "asc" },
+    orderBy: { createdAt: "desc" },
     take: limit,
   });
-  let updated = 0;
-  let errors = 0;
-  for (const o of orders) {
-    const res = await syncBigwindataOrder(o, "BigWin Data Background Poller");
-    if (res.changed) updated++;
-    if (res.error) errors++;
+
+  if (orders.length === 0) return { checked: 0, updated: 0, errors: 0 };
+
+  const config = await getProviderRoutingConfig();
+  if (!config.bigwindata.enabled || !config.bigwindata.apiKey) {
+    return { checked: 0, updated: 0, errors: 0 };
   }
-  return { checked: orders.length, updated, errors };
+
+  // Fetch up to 100 recent orders in ONE single API call to avoid HTTP 429 rate limits!
+  const baseUrl = (config.bigwindata.baseUrl || DEFAULT_BIGWINDATA_BASE_URL).replace(/\/+$/, "");
+  let remoteOrders: Array<{ id?: number | string; reference?: string; status?: string }> = [];
+  try {
+    const res = await fetch(`${baseUrl}/orders?limit=100`, {
+      headers: {
+        Authorization: `Bearer ${config.bigwindata.apiKey}`,
+        "X-API-Key": config.bigwindata.apiKey,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return { checked: orders.length, updated: 0, errors: 1 };
+    }
+    const json = await res.json().catch(() => null);
+    if (json?.status === "success" && Array.isArray(json?.data?.orders)) {
+      remoteOrders = json.data.orders;
+    }
+  } catch {
+    return { checked: orders.length, updated: 0, errors: 1 };
+  }
+
+  const byRef = new Map<string, string>();
+  const byId = new Map<string, string>();
+  for (const r of remoteOrders) {
+    if (r.reference && r.status) byRef.set(String(r.reference).trim(), String(r.status));
+    if (r.id !== undefined && r.status) byId.set(String(r.id).trim(), String(r.status));
+  }
+
+  let updated = 0;
+  for (const o of orders) {
+    const cleanRef = String(o.providerReference || "").replace(/^(BIGWIN|BIGWINDATA):/i, "").trim();
+    const rawStatus = byRef.get(cleanRef) || byId.get(cleanRef);
+    if (!rawStatus) continue;
+
+    const mapped = mapGenericProviderStatus(rawStatus);
+    if (mapped === "FAILED") {
+      await flagProviderFailedPending(
+        o.id,
+        `Synced from BigWin Data (${cleanRef}): ${rawStatus}`,
+        "BigWin Data Background Poller"
+      );
+      updated++;
+    } else if (mapped !== o.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await changeOrderStatus(
+        o.id,
+        mapped,
+        `Synced from BigWin Data (${cleanRef}): ${rawStatus}`,
+        { id: "system", label: "BigWin Data Background Poller" },
+        { force: true }
+      );
+      updated++;
+    }
+  }
+
+  return { checked: orders.length, updated, errors: 0 };
 }
 
 export async function syncProcessingBigwinTelecelOrders(limit = 50): Promise<{ checked: number; updated: number; errors: number }> {
