@@ -394,83 +394,20 @@ export function StorefrontSettingsForm({
           </div>
         </div>
 
-        {/* Marquee Notice Banner Config */}
-        <div className="rounded-2xl border border-slate-200 dark:border-[#162740] bg-slate-50/70 dark:bg-[#070d18] p-4.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                Storefront Marquee Notice Banner
-              </h3>
-            </div>
-            {form.notice && (
-              <button
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, notice: "" }))}
-                className="text-xs font-bold text-red-500 dark:text-red-400 hover:underline"
-              >
-                Clear Notice
-              </button>
-            )}
+        {/* Notifications moved to dedicated Notifications tab */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-indigo-50/60 dark:bg-indigo-950/30 p-4">
+          <div className="flex items-center gap-2.5">
+            <Megaphone className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <p className="text-xs text-slate-700 dark:text-slate-200">
+              <strong>Marquee Banner &amp; Pop-Up Notifications</strong> have moved to the dedicated <strong>Notifications</strong> tab.
+            </p>
           </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-slate-500 dark:text-slate-400">
-              Notice Text ({form.notice.length}/300 characters)
-            </label>
-            <input
-              value={form.notice}
-              onChange={set("notice")}
-              maxLength={300}
-              placeholder="⚡ Fast MoMo checkout — bundles delivered instantly to any network."
-              className={inputCls}
-            />
-          </div>
-
-          {/* Live Preview */}
-          <div>
-            <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Live Preview
-            </span>
-            <div className="rounded-xl border border-slate-200 dark:border-[#162740] bg-slate-100 dark:bg-[#060b13] px-4 py-2.5">
-              <div className="flex items-center justify-center gap-2 text-xs font-medium text-slate-900 dark:text-white">
-                <span className="rounded-md border border-indigo-600/25 dark:border-indigo-500/30 bg-indigo-600/15 dark:bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-                  ALERT
-                </span>
-                <span className="truncate text-slate-700 dark:text-slate-300">
-                  {form.notice.trim() || "⚡ Fast MoMo checkout — bundles delivered instantly to any network."}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Templates */}
-          <div>
-            <div className="flex items-center gap-1.5 mb-2">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Preset Marquee Templates
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                "🔥 Instant MoMo checkout — high-speed non-expiry data delivered in seconds.",
-                "⚡ 24/7 Automated telecom fulfillment across MTN, Telecel, and AirtelTigo.",
-                "🎉 Flash Promo active! Special discounted bundle packages available today.",
-                "⚠️ Network notice: Telecel gateway processing is experiencing brief delays.",
-                "📞 Questions or inquiries? Reach our live WhatsApp helpdesk anytime!",
-              ].map((tmpl, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setForm((f) => ({ ...f, notice: tmpl }))}
-                  className="rounded-lg border border-[#E2E8F0] dark:border-[#252B3B] bg-white dark:bg-[#11141D] px-2.5 py-1 text-left text-[11px] text-slate-700 dark:text-slate-300 hover:border-indigo-600/40 hover:text-slate-900 dark:hover:text-white transition"
-                >
-                  {tmpl}
-                </button>
-              ))}
-            </div>
-          </div>
+          <a
+            href="/dashboard/storefront/notifications"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 text-xs font-bold text-white shrink-0"
+          >
+            Manage Notifications →
+          </a>
         </div>
 
         {/* Storefront Logo Upload */}

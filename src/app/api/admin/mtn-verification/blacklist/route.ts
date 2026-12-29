@@ -1,17 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import {
   getBlacklistEntries,
   addBlacklistNumbers,
   removeBlacklistNumbers,
+  getStorefrontBlacklistEntries,
+  addStorefrontBlacklistNumbers,
+  removeStorefrontBlacklistNumbers,
 } from "@/lib/blacklist";
 
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin();
-    const search = (new URL(request.url).searchParams.get("search") || "").trim().toLowerCase();
-    const entries = await getBlacklistEntries({ bypassCache: true });
+    const params = new URL(request.url).searchParams;
+    const listStorefronts = params.get("listStorefronts") === "1";
+    const storefrontId = (params.get("storefrontId") || "").trim();
+    const search = (params.get("search") || "").trim().toLowerCase();
+
+    if (listStorefronts) {
+      const storefronts = await prisma.storefront.findMany({
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          status: true,
+          user: { select: { name: true, email: true } },
+        },
+      });
+      return NextResponse.json({ storefronts });
+    }
+
+    const entries = storefrontId
+      ? await getStorefrontBlacklistEntries(storefrontId)
+      : await getBlacklistEntries({ bypassCache: true });
+
     const filtered = search
       ? entries.filter(
           (e) =>
@@ -22,6 +47,8 @@ export async function GET(request: NextRequest) {
       : entries;
 
     return NextResponse.json({
+      scope: storefrontId ? "storefront" : "global",
+      storefrontId: storefrontId || null,
       total: entries.length,
       entries: filtered,
     });
@@ -36,17 +63,27 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const rawNumbers = body?.numbers ?? body?.number ?? "";
     const reason = String(body?.reason || "").trim();
+    const storefrontId = String(body?.storefrontId || "").trim();
+    const actor = admin.name || admin.email || "Admin";
 
     if (!rawNumbers || (Array.isArray(rawNumbers) && rawNumbers.length === 0)) {
       return apiError(400, "Provide one or more phone numbers to blacklist.");
     }
 
-    const result = await addBlacklistNumbers(
-      rawNumbers,
-      reason,
-      admin.name || admin.email || "Admin"
-    );
-    return NextResponse.json({ success: true, ...result });
+    if (storefrontId) {
+      const sf = await prisma.storefront.findUnique({
+        where: { id: storefrontId },
+        select: { id: true, name: true },
+      });
+      if (!sf) {
+        return apiError(404, "Selected storefront not found.");
+      }
+      const result = await addStorefrontBlacklistNumbers(storefrontId, rawNumbers, reason, `${actor} (Admin)`);
+      return NextResponse.json({ success: true, scope: "storefront", storefrontName: sf.name, ...result });
+    }
+
+    const result = await addBlacklistNumbers(rawNumbers, reason, actor);
+    return NextResponse.json({ success: true, scope: "global", ...result });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -56,6 +93,7 @@ export async function DELETE(request: NextRequest) {
   try {
     await requireAdmin();
     const body = await request.json().catch(() => ({}));
+    const storefrontId = String(body?.storefrontId || "").trim();
     const numbers: string[] = Array.isArray(body?.numbers)
       ? body.numbers
       : body?.number
@@ -66,8 +104,15 @@ export async function DELETE(request: NextRequest) {
       return apiError(400, "Provide one or more numbers to remove from the blacklist.");
     }
 
-    const result = await removeBlacklistNumbers(numbers);
-    return NextResponse.json({ success: true, ...result });
+    const result = storefrontId
+      ? await removeStorefrontBlacklistNumbers(storefrontId, numbers)
+      : await removeBlacklistNumbers(numbers);
+
+    return NextResponse.json({
+      success: true,
+      scope: storefrontId ? "storefront" : "global",
+      ...result,
+    });
   } catch (err) {
     return handleRouteError(err);
   }

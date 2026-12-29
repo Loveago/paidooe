@@ -97,13 +97,15 @@ export async function POST(
       );
     }
 
-    // Global Blacklist Check (ALL networks — blocks before Paystack charge)
-    const { isPhoneBlacklisted } = await import("@/lib/blacklist");
-    const blCheck = await isPhoneBlacklisted(input.customerPhone);
+    // Blacklist Check (GLOBAL first, then THIS storefront's own blacklist — before Paystack charge)
+    const { isPhoneBlacklistedForStorefront } = await import("@/lib/blacklist");
+    const blCheck = await isPhoneBlacklistedForStorefront(storefront.id, input.customerPhone);
     if (blCheck.blocked) {
       return apiError(
         403,
-        `This phone number (${blCheck.number}) is blacklisted and cannot purchase data.`
+        blCheck.scope === "storefront"
+          ? `This phone number (${blCheck.number}) is blocked from purchasing on this storefront.`
+          : `This phone number (${blCheck.number}) is blacklisted and cannot purchase data.`
       );
     }
 
@@ -123,14 +125,18 @@ export async function POST(
       select: { id: true, role: true, pricingProfileId: true, referredById: true },
     });
     const ownerCostGHS = await resolveUserWholesalePrice(owner || storefront.userId, product.dataPackage);
-    let sellingPrice = product.sellingPrice;
+    const { getStorefrontPromoConfig, getEffectiveStorefrontPricePesewas } = await import(
+      "@/lib/storefront-promo"
+    );
+    const promoConfig = await getStorefrontPromoConfig(storefront.id);
+    let sellingPrice = getEffectiveStorefrontPricePesewas(
+      product.sellingPrice,
+      product.packageId,
+      promoConfig
+    );
     const productCost = toPesewas(ownerCostGHS);
     if (sellingPrice < productCost) {
       sellingPrice = productCost;
-      await prisma.storefrontProduct.update({
-        where: { id: product.id },
-        data: { sellingPrice: productCost },
-      });
     }
     if (expectedPriceNum !== null && Math.abs(toPesewas(expectedPriceNum) - sellingPrice) >= 1) {
       const oldPrice = Math.round(expectedPriceNum * 100) / 100;

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { syncStorefrontProducts } from "@/lib/storefront";
 import { StoreChrome } from "@/components/store/store-chrome";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
+import { StorefrontPopupModal } from "@/components/storefront/storefront-popup-modal";
+import { getStorefrontPopupConfig } from "@/lib/storefront-popup";
 import { NETWORK_ORDER } from "@/components/store/brands";
 import type { NetworkProvider } from "@/lib/types";
 
@@ -91,6 +93,7 @@ export default async function StoreLayout({
   if (storefront.isActive) {
     await syncStorefrontProducts(storefront.id);
   }
+  const storefrontPopup = await getStorefrontPopupConfig(storefront.id);
 
   const rows = storefront.isActive
     ? await prisma.dataPackage.findMany({
@@ -124,6 +127,9 @@ export default async function StoreLayout({
       networks={networks}
     >
       {children}
+      {storefrontPopup?.enabled && (
+        <StorefrontPopupModal storefrontSlug={storefront.slug} popup={storefrontPopup} />
+      )}
       <BroadcastPopup
         placement={storefront.user?.referredById ? "SUB_AGENT_STORE" : "AGENT_STORE"}
       />

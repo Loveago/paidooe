@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { fromPesewas, syncStorefrontProducts } from "@/lib/storefront";
+import { getStorefrontPromoConfig, getEffectiveStorefrontPricePesewas } from "@/lib/storefront-promo";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
 import {
   getNetworkAvailabilityState,
@@ -122,7 +123,10 @@ export default async function NetworkPage({
   products.sort(
     (a, b) => a.dataPackage.gbAmount - b.dataPackage.gbAmount || a.sellingPrice - b.sellingPrice
   );
-  const prices = products.map((p) => fromPesewas(p.sellingPrice));
+  const promoConfig = await getStorefrontPromoConfig(storefront.id);
+  const prices = products.map((p) =>
+    fromPesewas(getEffectiveStorefrontPricePesewas(p.sellingPrice, p.packageId, promoConfig))
+  );
   const brand = NETWORK_BRANDS[network];
 
   return (
@@ -226,7 +230,9 @@ export default async function NetworkPage({
             packageId: p.packageId,
             gbAmount: p.dataPackage.gbAmount,
             name: p.dataPackage.name,
-            price: fromPesewas(p.sellingPrice),
+            price: fromPesewas(
+              getEffectiveStorefrontPricePesewas(p.sellingPrice, p.packageId, promoConfig)
+            ),
             available: isNetworkAvailable,
             unavailableReason: networkUnavailableReason,
           }))}

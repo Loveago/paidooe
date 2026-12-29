@@ -142,6 +142,11 @@ export async function GET(
       }
     }
 
+    const { getStorefrontPromoConfig, getEffectiveStorefrontPricePesewas } = await import(
+      "@/lib/storefront-promo"
+    );
+    const promoConfig = await getStorefrontPromoConfig(storefront.id);
+
     products.sort(
       (a, b) =>
         a.dataPackage.network.localeCompare(b.dataPackage.network) ||
@@ -166,7 +171,9 @@ export async function GET(
             packageId: p.packageId,
             gbAmount: p.dataPackage.gbAmount,
             name: p.dataPackage.name,
-            price: fromPesewas(p.sellingPrice),
+            price: fromPesewas(
+              getEffectiveStorefrontPricePesewas(p.sellingPrice, p.packageId, promoConfig)
+            ),
             network: p.dataPackage.network,
             validity: getNetworkValidity(p.dataPackage.network, validityMap),
             available,

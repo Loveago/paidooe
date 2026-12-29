@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { requireActiveStorefront, getMarkupBounds, syncStorefrontProducts, resolveStorefrontWholesalePrices } from "@/lib/storefront";
 import { resolveUserWholesalePrice } from "@/lib/orders";
 import { PricingEditor } from "./pricing-editor";
+import { PromoPricingCard } from "@/components/storefront/promo-pricing-card";
 import { Package, Sliders, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,8 @@ export default async function StorefrontProductsPage() {
           </div>
         </div>
       </div>
+
+      <PromoPricingCard packages={packagesWithCost} />
 
       <PricingEditor
         packages={packagesWithCost}

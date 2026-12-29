@@ -4,6 +4,7 @@ import { getAfaSettings } from "@/lib/afa";
 import { StorefrontSettingsForm } from "./settings-form";
 import { StoreStatusToggle } from "@/components/storefront/store-status-toggle";
 import { CustomDomainCard } from "@/components/storefront/custom-domain-card";
+import { StorefrontBlacklistCard } from "@/components/storefront/storefront-blacklist-card";
 import { VPS_PUBLIC_IP } from "@/lib/custom-domains";
 import { cleanDomain } from "@/lib/storefront-utils";
 import { Settings, ShieldCheck } from "lucide-react";
@@ -51,6 +52,8 @@ export default async function StorefrontSettingsPage() {
         initialError={storefront.customDomainError ?? null}
         initialVerifiedAt={storefront.customDomainVerifiedAt?.toISOString() ?? null}
       />
+
+      <StorefrontBlacklistCard />
 
       <StorefrontSettingsForm
         storefrontDomain={storefrontDomain}

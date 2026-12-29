@@ -682,15 +682,15 @@ function ProductCard({
           <button
             onClick={onToggleActive}
             disabled={isBusy}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+            title={prod.isActive ? "Hide this package from your storefront" : "Show this package on your storefront"}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
               prod.isActive
-                ? "border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/10 dark:bg-[#22C55E]/15 text-[#15803D] dark:text-[#22C55E]"
-                : "border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#1A1F2C] text-slate-600 dark:text-slate-400"
+                ? "border border-[#15803D]/25 dark:border-[#22C55E]/30 bg-[#15803D]/10 dark:bg-[#22C55E]/15 text-[#15803D] dark:text-[#22C55E] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-300"
+                : "border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-emerald-50 hover:text-emerald-700"
             }`}
           >
             {isToggling && <Loader2 className="h-3 w-3 animate-spin" />}
-            <span className={`h-1.5 w-1.5 rounded-full ${prod.isActive ? "bg-[#15803D] dark:bg-[#22C55E]" : "bg-slate-400 dark:bg-slate-500"}`} />
-            <span>{prod.isActive ? "Listed" : "Hidden"}</span>
+            <span>{prod.isActive ? "Visible · Hide" : "Hidden · Show"}</span>
           </button>
         )}
       </div>

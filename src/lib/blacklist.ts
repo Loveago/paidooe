@@ -183,3 +183,152 @@ export async function removeBlacklistNumbers(
   invalidateBlacklistCache();
   return { removed, total: next.length };
 }
+
+// ---------------------------------------------------------------------------
+// Per-Storefront Blacklist (zero schema migration via SystemSetting)
+// ---------------------------------------------------------------------------
+
+export function storefrontBlacklistKey(storefrontId: string): string {
+  return `storefront_blacklist:${storefrontId}`;
+}
+
+export async function getStorefrontBlacklistEntries(
+  storefrontId: string
+): Promise<BlacklistEntry[]> {
+  if (!storefrontId) return [];
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: storefrontBlacklistKey(storefrontId) },
+    select: { value: true },
+  });
+  if (!row?.value) return [];
+  try {
+    const parsed = JSON.parse(row.value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.number === "string")
+      .map((item) => ({
+        number: normalizeBlacklistPhone(item.number),
+        reason: String(item.reason || "").trim(),
+        addedBy: String(item.addedBy || "Store Owner"),
+        addedAt: String(item.addedAt || new Date().toISOString()),
+      }))
+      .filter((item) => item.number.length >= 9);
+  } catch {
+    return [];
+  }
+}
+
+export async function addStorefrontBlacklistNumbers(
+  storefrontId: string,
+  rawInput: string | string[],
+  reason: string,
+  addedBy: string
+): Promise<{ added: number; duplicates: number; invalid: number; total: number }> {
+  const tokens = Array.isArray(rawInput)
+    ? rawInput
+    : String(rawInput || "")
+        .split(/[\n,;|\t\s]+/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+  const existing = await getStorefrontBlacklistEntries(storefrontId);
+  const existingMap = new Map(existing.map((e) => [e.number, e]));
+  const cleanReason = String(reason || "").trim().slice(0, 200);
+  const now = new Date().toISOString();
+
+  let added = 0;
+  let duplicates = 0;
+  let invalid = 0;
+
+  for (const tok of tokens) {
+    const norm = normalizeBlacklistPhone(tok);
+    if (!/^0\d{9}$/.test(norm)) {
+      invalid++;
+      continue;
+    }
+    if (existingMap.has(norm)) {
+      duplicates++;
+      continue;
+    }
+    existingMap.set(norm, {
+      number: norm,
+      reason: cleanReason,
+      addedBy,
+      addedAt: now,
+    });
+    added++;
+  }
+
+  const next = Array.from(existingMap.values()).sort((a, b) =>
+    b.addedAt.localeCompare(a.addedAt)
+  );
+
+  const key = storefrontBlacklistKey(storefrontId);
+  await prisma.systemSetting.upsert({
+    where: { key },
+    create: { key, value: JSON.stringify(next) },
+    update: { value: JSON.stringify(next) },
+  });
+
+  return { added, duplicates, invalid, total: next.length };
+}
+
+export async function removeStorefrontBlacklistNumbers(
+  storefrontId: string,
+  rawNumbers: string[]
+): Promise<{ removed: number; total: number }> {
+  const toRemove = new Set(
+    rawNumbers.map((n) => normalizeBlacklistPhone(n)).filter(Boolean)
+  );
+  const existing = await getStorefrontBlacklistEntries(storefrontId);
+  const next = existing.filter((e) => !toRemove.has(e.number));
+  const removed = existing.length - next.length;
+
+  const key = storefrontBlacklistKey(storefrontId);
+  await prisma.systemSetting.upsert({
+    where: { key },
+    create: { key, value: JSON.stringify(next) },
+    update: { value: JSON.stringify(next) },
+  });
+
+  return { removed, total: next.length };
+}
+
+/**
+ * Checks whether a phone number is blocked on a specific storefront.
+ * Checks GLOBAL blacklist first, then that specific storefront's blacklist.
+ */
+export async function isPhoneBlacklistedForStorefront(
+  storefrontId: string,
+  rawPhone: string
+): Promise<{ blocked: boolean; scope?: "global" | "storefront"; number: string; reason?: string }> {
+  const norm = normalizeBlacklistPhone(rawPhone);
+  if (!norm) return { blocked: false, number: "" };
+
+  // 1. Global blacklist blocks everywhere
+  const globalCheck = await isPhoneBlacklisted(norm);
+  if (globalCheck.blocked) {
+    return {
+      blocked: true,
+      scope: "global",
+      number: norm,
+      reason: globalCheck.reason,
+    };
+  }
+
+  // 2. Storefront-specific blacklist blocks ONLY on this storefront
+  if (storefrontId) {
+    const sfEntries = await getStorefrontBlacklistEntries(storefrontId);
+    const match = sfEntries.find((e) => e.number === norm);
+    if (match) {
+      return {
+        blocked: true,
+        scope: "storefront",
+        number: norm,
+        reason: match.reason || undefined,
+      };
+    }
+  }
+
+  return { blocked: false, number: norm };
+}
