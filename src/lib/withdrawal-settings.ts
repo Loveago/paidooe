@@ -17,7 +17,7 @@ const DEFAULT_MIN_WITHDRAWAL = 50;
 const DEFAULT_MAX_WITHDRAWAL = 10000;
 const DEFAULT_MIN_WITHDRAWAL_PERCENT = 0;
 const DEFAULT_FEE_PERCENT = 0;
-const DEFAULT_FEE_FIXED = 0;
+const DEFAULT_FEE_FIXED = 1;
 
 /**
  * Computes the effective minimum and maximum allowed MoMo withdrawal amounts

@@ -7,6 +7,7 @@ import { cleanDomain } from "@/lib/storefront-utils";
 import { BundlePortalShell } from "@/components/bundle-portal-shell";
 import { AgentShell } from "@/components/agent/agent-shell";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
+import { UplinePopupModal } from "@/components/affiliate/upline-popup-modal";
 import { SessionGuard } from "@/components/auth/session-guard";
 
 export default async function DashboardLayout({
@@ -75,6 +76,7 @@ export default async function DashboardLayout({
       <AgentShell user={user}>
         <SessionGuard />
         {children}
+        <UplinePopupModal />
       </AgentShell>
     );
   }
@@ -89,6 +91,7 @@ export default async function DashboardLayout({
       <SessionGuard />
       {children}
       <BroadcastPopup placement="AGENT_DASHBOARD" />
+      <UplinePopupModal />
     </BundlePortalShell>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Tag,
   Snowflake,
@@ -20,6 +20,9 @@ import {
   Info,
   Sparkles,
   Check,
+  ImagePlus,
+  Trash2,
+  X,
 } from "lucide-react";
 import { formatGHS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,6 +70,15 @@ interface AnnouncementState {
   title: string;
   message: string;
   tone: "info" | "success" | "warning" | "danger";
+}
+
+interface AffiliatePopupState {
+  enabled: boolean;
+  title: string;
+  message: string;
+  imageUrl: string | null;
+  buttonLabel: string;
+  buttonUrl: string;
 }
 
 const NETWORK_BADGE: Record<string, { dot: string; text: string; bg: string }> = {
@@ -125,6 +137,20 @@ export function AffiliateControlDeck({
   });
   const [savingAnn, setSavingAnn] = useState(false);
 
+  // Sub-affiliate Pop-Up Notification state
+  const popupFileRef = useRef<HTMLInputElement>(null);
+  const [popup, setPopup] = useState<AffiliatePopupState>({
+    enabled: false,
+    title: "",
+    message: "",
+    imageUrl: null,
+    buttonLabel: "Got it",
+    buttonUrl: "",
+  });
+  const [savingPopup, setSavingPopup] = useState(false);
+  const [uploadingPopupImg, setUploadingPopupImg] = useState(false);
+  const [showPopupPreview, setShowPopupPreview] = useState(false);
+
   // Notification blast state
   const [notifTarget, setNotifTarget] = useState<"ALL" | "SELECTED">("ALL");
   const [notifRecipients, setNotifRecipients] = useState<string[]>([]);
@@ -173,9 +199,10 @@ export function AffiliateControlDeck({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [priceRes, annRes] = await Promise.all([
+      const [priceRes, annRes, popupRes] = await Promise.all([
         fetch("/api/affiliate/pricing", { cache: "no-store" }),
         fetch("/api/affiliate/announcements", { cache: "no-store" }),
+        fetch("/api/affiliate/popup", { cache: "no-store" }),
       ]);
       if (priceRes.ok) {
         const json = await priceRes.json();
@@ -191,6 +218,19 @@ export function AffiliateControlDeck({
             title: json.announcement.title || "",
             message: json.announcement.message || "",
             tone: json.announcement.tone || "info",
+          });
+        }
+      }
+      if (popupRes.ok) {
+        const json = await popupRes.json();
+        if (json.popup) {
+          setPopup({
+            enabled: Boolean(json.popup.enabled),
+            title: json.popup.title || "",
+            message: json.popup.message || "",
+            imageUrl: json.popup.imageUrl || null,
+            buttonLabel: json.popup.buttonLabel || "Got it",
+            buttonUrl: json.popup.buttonUrl || "",
           });
         }
       }
@@ -363,6 +403,57 @@ export function AffiliateControlDeck({
       );
     } finally {
       setSavingAnn(false);
+    }
+  };
+
+  const handlePopupImageUpload = async (file: File) => {
+    setUploadingPopupImg(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/affiliate/popup-upload", {
+        method: "POST",
+        body: form,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error || "Image upload failed.", "error");
+        return;
+      }
+      setPopup((p) => ({ ...p, imageUrl: json.url }));
+      toast("Pop-up image uploaded!", "success");
+    } catch {
+      toast("Upload failed. Please try again.", "error");
+    } finally {
+      setUploadingPopupImg(false);
+      if (popupFileRef.current) popupFileRef.current.value = "";
+    }
+  };
+
+  const handleSavePopup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPopup(true);
+    try {
+      const res = await fetch("/api/affiliate/popup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(popup),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error || "Failed to save pop-up notification.", "error");
+        return;
+      }
+      toast(
+        popup.enabled
+          ? "Pop-up notification activated for your sub-affiliates!"
+          : "Pop-up notification saved (turned off).",
+        "success"
+      );
+    } catch {
+      toast("Error saving pop-up notification.", "error");
+    } finally {
+      setSavingPopup(false);
     }
   };
 
@@ -946,8 +1037,9 @@ export function AffiliateControlDeck({
         </div>
       )}
 
-      {/* SECTION 2: ANNOUNCEMENT DECK & NOTIFICATION BLAST */}
+      {/* SECTION 2: ANNOUNCEMENT DECK, NOTIFICATION BLAST & POP-UP NOTIFICATION */}
       {section === "announcements" && (
+        <div className="space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form
             onSubmit={handleSaveAnnouncement}
@@ -1151,6 +1243,239 @@ export function AffiliateControlDeck({
               {sendingNotif ? "Sending..." : "Send Notification"}
             </button>
           </form>
+        </div>
+
+        {/* Sub-Affiliate Pop-Up Notification (with Image) */}
+        <form
+          onSubmit={handleSavePopup}
+          className="rounded-3xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Bell className="h-4 w-4 text-emerald-500" />
+                Pop-Up Notification
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Appears as a modal pop-up (with optional image) when your sub-affiliates open their dashboard or Partner Hub. Toggle ON or OFF anytime.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowPopupPreview(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Preview
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={popup.enabled}
+                onClick={() => setPopup((p) => ({ ...p, enabled: !p.enabled }))}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold cursor-pointer transition",
+                  popup.enabled
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                )}
+              >
+                <span
+                  className={cn(
+                    "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
+                    popup.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform",
+                      popup.enabled ? "translate-x-4.5" : "translate-x-1"
+                    )}
+                  />
+                </span>
+                <span>{popup.enabled ? "Active (ON)" : "Off"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Pop-Up Headline
+                </label>
+                <input
+                  type="text"
+                  value={popup.title}
+                  onChange={(e) => setPopup((p) => ({ ...p, title: e.target.value }))}
+                  maxLength={120}
+                  placeholder="e.g. New Promo Rates Available!"
+                  className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Message
+                </label>
+                <textarea
+                  rows={4}
+                  value={popup.message}
+                  onChange={(e) => setPopup((p) => ({ ...p, message: e.target.value }))}
+                  maxLength={800}
+                  placeholder="Write a pop-up message for your sub-affiliates..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Button Label
+                  </label>
+                  <input
+                    type="text"
+                    value={popup.buttonLabel}
+                    onChange={(e) => setPopup((p) => ({ ...p, buttonLabel: e.target.value }))}
+                    maxLength={40}
+                    placeholder="Got it"
+                    className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Button Link (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={popup.buttonUrl}
+                    onChange={(e) => setPopup((p) => ({ ...p, buttonUrl: e.target.value }))}
+                    placeholder="https://..."
+                    className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-3">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                Pop-Up Image (Optional)
+              </label>
+              <input
+                ref={popupFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handlePopupImageUpload(file);
+                }}
+              />
+
+              {popup.imageUrl ? (
+                <div className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={popup.imageUrl}
+                    alt="Pop-up preview"
+                    className="h-44 w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPopup((p) => ({ ...p, imageUrl: null }))}
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" /> Remove
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={uploadingPopupImg}
+                  onClick={() => popupFileRef.current?.click()}
+                  className="flex h-44 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/40 text-xs text-slate-500 hover:border-emerald-500 hover:text-emerald-600 transition cursor-pointer"
+                >
+                  {uploadingPopupImg ? (
+                    <Spinner className="h-6 w-6 text-emerald-600" />
+                  ) : (
+                    <ImagePlus className="h-7 w-7 opacity-60" />
+                  )}
+                  <span className="font-semibold">
+                    {uploadingPopupImg ? "Uploading..." : "Click to upload image"}
+                  </span>
+                  <span className="text-[11px] opacity-75">PNG, JPG, WEBP, GIF · Max 5MB</span>
+                </button>
+              )}
+
+              <input
+                type="text"
+                value={popup.imageUrl || ""}
+                onChange={(e) => setPopup((p) => ({ ...p, imageUrl: e.target.value || null }))}
+                placeholder="Or paste an image URL (https://...)"
+                className="w-full h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-[11px] font-mono outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="submit"
+              disabled={savingPopup}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 text-xs font-bold text-white shadow-sm disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savingPopup ? "Saving..." : "Save Pop-Up"}
+            </button>
+          </div>
+        </form>
+
+        {/* Live Preview Modal */}
+        {showPopupPreview && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
+            onClick={() => setShowPopupPreview(false)}
+          >
+            <div
+              className="relative w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowPopupPreview(false)}
+                className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              {popup.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={popup.imageUrl} alt="Preview" className="max-h-64 w-full object-cover" />
+              )}
+              <div className="p-6 text-center space-y-3">
+                <div className="flex justify-center">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    <Info className="h-2.5 w-2.5" />
+                    From You (Main Agent)
+                  </span>
+                </div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  {popup.title || "Your Pop-Up Title"}
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">
+                  {popup.message || "Your pop-up message will appear here for your sub-affiliates."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowPopupPreview(false)}
+                  className="w-full h-10 rounded-xl bg-emerald-600 text-xs font-bold text-white cursor-pointer"
+                >
+                  {popup.buttonLabel || "Got it"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         </div>
       )}
 

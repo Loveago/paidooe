@@ -926,6 +926,51 @@ export default function AffiliateDashboardPage() {
                     </div>
                     {withdrawalMethod === "MOMO" &&
                       overview?.withdrawalSettings &&
+                      (() => {
+                        const ws = overview.withdrawalSettings;
+                        const amt = parseFloat(withdrawAmount || "0");
+                        if (!Number.isFinite(amt) || amt <= 0) return null;
+                        const excessPct =
+                          ws.minWithdrawalGHS > 0 && amt > ws.minWithdrawalGHS
+                            ? ((amt - ws.minWithdrawalGHS) / ws.minWithdrawalGHS) * 100
+                            : 0;
+                        const tieredFeePct =
+                          excessPct >= 100
+                            ? 5
+                            : excessPct >= 80
+                              ? 3
+                              : excessPct >= 50
+                                ? 2
+                                : excessPct >= 30
+                                  ? 1
+                                  : null;
+                        const feeAmt =
+                          tieredFeePct !== null
+                            ? Math.round(amt * (tieredFeePct / 100) * 100) / 100
+                            : ws.feeType === "FIXED"
+                              ? Math.round(Math.max(0, ws.feeFixedGHS) * 100) / 100
+                              : Math.round(amt * (ws.feePercent / 100) * 100) / 100;
+                        const netAmt = Math.max(0, Math.round((amt - feeAmt) * 100) / 100);
+                        return (
+                          <div
+                            className={`rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2 ${
+                              tieredFeePct !== null
+                                ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30"
+                                : "bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700"
+                            }`}
+                          >
+                            <span>
+                              Fee ({tieredFeePct !== null ? `${tieredFeePct}% excess` : ws.feeType === "FIXED" ? "Flat" : `${ws.feePercent}%`}):{" "}
+                              <strong>GHS {feeAmt.toFixed(2)}</strong>
+                            </span>
+                            <span>
+                              Net payout: <strong>GHS {netAmt.toFixed(2)}</strong>
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    {withdrawalMethod === "MOMO" &&
+                      overview?.withdrawalSettings &&
                       overview.withdrawalSettings.minWithdrawalPercent > 0 && (() => {
                         const ws = overview.withdrawalSettings;
                         const pct = Math.min(100, ws.minWithdrawalPercent);

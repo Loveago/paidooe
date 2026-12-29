@@ -1060,6 +1060,101 @@ export async function getUplineAnnouncementForUser(userId: string): Promise<(Age
   };
 }
 
+export interface AgentPopupConfig {
+  enabled: boolean;
+  title: string;
+  message: string;
+  imageUrl: string | null;
+  buttonLabel: string;
+  buttonUrl: string;
+  updatedAt: string;
+}
+
+const AGENT_POPUP_KEY_PREFIX = "affiliate_popup:";
+
+export async function getAgentPopup(agentId: string): Promise<AgentPopupConfig | null> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: `${AGENT_POPUP_KEY_PREFIX}${agentId}` },
+    select: { value: true },
+  });
+  if (!row?.value) return null;
+  try {
+    const parsed = JSON.parse(row.value);
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      enabled: Boolean(parsed.enabled),
+      title: String(parsed.title || "").slice(0, 120),
+      message: String(parsed.message || "").slice(0, 800),
+      imageUrl: parsed.imageUrl ? String(parsed.imageUrl) : null,
+      buttonLabel: String(parsed.buttonLabel || "Got it").slice(0, 40),
+      buttonUrl: String(parsed.buttonUrl || "").slice(0, 300),
+      updatedAt: String(parsed.updatedAt || new Date().toISOString()),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAgentPopup(
+  agentId: string,
+  input: {
+    enabled: boolean;
+    title: string;
+    message: string;
+    imageUrl: string | null;
+    buttonLabel: string;
+    buttonUrl: string;
+  }
+): Promise<AgentPopupConfig> {
+  const payload: AgentPopupConfig = {
+    enabled: Boolean(input.enabled),
+    title: String(input.title || "").trim().slice(0, 120),
+    message: String(input.message || "").trim().slice(0, 800),
+    imageUrl: input.imageUrl ? String(input.imageUrl).trim().slice(0, 500) : null,
+    buttonLabel: String(input.buttonLabel || "Got it").trim().slice(0, 40) || "Got it",
+    buttonUrl: String(input.buttonUrl || "").trim().slice(0, 300),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await prisma.systemSetting.upsert({
+    where: { key: `${AGENT_POPUP_KEY_PREFIX}${agentId}` },
+    create: {
+      key: `${AGENT_POPUP_KEY_PREFIX}${agentId}`,
+      value: JSON.stringify(payload),
+    },
+    update: {
+      value: JSON.stringify(payload),
+    },
+  });
+
+  return payload;
+}
+
+/**
+ * Fetch the upline main agent's pop-up notification for a sub-agent.
+ * Shows strictly on the sub-agent dashboard / partner hub (NEVER on storefronts).
+ */
+export async function getUplinePopupForUser(
+  userId: string
+): Promise<(AgentPopupConfig & { fromName: string }) | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      referredById: true,
+      parentAgent: { select: { name: true } },
+    },
+  });
+  if (!user?.referredById) return null;
+  const popup = await getAgentPopup(user.referredById);
+  if (!popup || !popup.enabled || (!popup.title && !popup.message && !popup.imageUrl)) {
+    return null;
+  }
+  return {
+    ...popup,
+    fromName: user.parentAgent?.name || "Your Main Agent",
+  };
+}
+
 /**
  * Send a notification to all downline sub-agents or specific selected ones.
  * Strictly scoped to this agent's downline so no agent can notify outsiders.
