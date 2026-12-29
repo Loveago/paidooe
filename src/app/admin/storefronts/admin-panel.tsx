@@ -1248,13 +1248,14 @@ export function AdminStorefrontPanel({
               <th className="px-4 py-2">Owner</th>
               <th className="px-4 py-2">Store</th>
               <th className="px-4 py-2 text-right">Available</th>
+              <th className="px-4 py-2 text-right whitespace-nowrap">Pending Clearance</th>
               <th className="px-4 py-2">Status</th>
               <th className="px-4 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filteredStorefronts.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">No storefronts match the current filter</td></tr>
+              <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">No storefronts match the current filter</td></tr>
             )}
             {filteredStorefronts.map((s) => (
               <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
@@ -1280,6 +1281,9 @@ export function AdminStorefrontPanel({
                 </td>
                 <td className="px-4 py-2 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                   GHS {(s.availableBalance ?? 0).toFixed(2)}
+                </td>
+                <td className="px-4 py-2 text-right font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  GHS {(s.pendingBalance ?? 0).toFixed(2)}
                 </td>
                 <td className="px-4 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
