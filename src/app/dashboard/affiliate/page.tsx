@@ -409,14 +409,6 @@ export default function AffiliateDashboardPage() {
     );
   }, [pricingSheet, selectedNetwork]);
 
-  if (loading) {
-    return (
-      <div className="flex h-96 items-center justify-center">
-        <Spinner className="h-8 w-8 text-emerald-500" />
-      </div>
-    );
-  }
-
   const affiliateBal = overview?.affiliateBalance ?? 0;
 
   // Auto-prefill compulsory minimum percentage when MoMo payout is selected
@@ -439,6 +431,14 @@ export default function AffiliateDashboardPage() {
       });
     }
   }, [withdrawalMethod, affiliateBal, overview?.withdrawalSettings]);
+
+  if (loading) {
+    return (
+      <div className="flex h-96 items-center justify-center">
+        <Spinner className="h-8 w-8 text-emerald-500" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-12">
