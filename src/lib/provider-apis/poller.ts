@@ -61,6 +61,7 @@ export function startProviderSyncPoller() {
       const {
         getProviderRoutingConfig,
         syncProcessingTopUpGhOrders,
+        flushTskUnverifiedFallbackQueue,
         syncProcessingGhconnectOrders,
         syncProcessingBigwindataOrders,
         syncProcessingBigwinTelecelOrders,
@@ -124,6 +125,9 @@ export function startProviderSyncPoller() {
       if (config.topupgh.enabled && config.topupgh.apiKey && config.topupgh.apiSecret) {
         await syncProcessingTopUpGhOrders().catch((err: any) =>
           console.error("[ProviderSyncPoller] TopUpGH sync error:", err?.message || err)
+        );
+        await flushTskUnverifiedFallbackQueue({ trigger: "poller" }).catch((err: any) =>
+          console.error("[ProviderSyncPoller] TSK unverified fallback flush error:", err?.message || err)
         );
       }
 

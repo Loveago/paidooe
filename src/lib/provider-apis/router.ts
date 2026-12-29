@@ -263,6 +263,13 @@ export async function getProviderForNetwork(
   return "MANUAL";
 }
 
+export const TSK_UNVERIFIED_QUEUE_TAG = "[TSK_UNVERIFIED_QUEUE]";
+export const TSK_UNVERIFIED_QUEUE_THRESHOLD = 5;
+
+export function isTskUnverifiedQueued(failureReason?: string | null): boolean {
+  return typeof failureReason === "string" && failureReason.trim().startsWith(TSK_UNVERIFIED_QUEUE_TAG);
+}
+
 /**
  * Dispatch an individual order to its assigned API provider
  */
@@ -277,6 +284,17 @@ export async function dispatchOrder(
 
   if (!order) {
     return { success: false, provider: "MANUAL", error: "Order not found" };
+  }
+
+  // Orders queued from TSK unverified rejections must ONLY be dispatched by
+  // flushTskUnverifiedFallbackQueue (never bounced back to TSK or double-sent).
+  if (!options.force && isTskUnverifiedQueued(order.failureReason)) {
+    return {
+      success: true,
+      provider: "TOPUPGH",
+      status: "PENDING",
+      error: "Order is queued in TSK Unverified -> TopUpGH Fallback Queue (waiting for batch of 5).",
+    };
   }
 
   if (order.status !== "PENDING" && !options.force) {
@@ -362,6 +380,7 @@ export async function dispatchOrder(
 
     const topupghQueue: typeof pendingCandidates = [];
     for (const candidate of pendingCandidates) {
+      if (isTskUnverifiedQueued(candidate.failureReason)) continue;
       const p = await getProviderForNetwork(
         candidate.network,
         candidate.dataPackage?.name || candidate.dataPackage?.description
@@ -556,6 +575,10 @@ export async function dispatchOrder(
         } catch {}
       }
 
+      const queuedNote = isUnverified
+        ? `${TSK_UNVERIFIED_QUEUE_TAG} Unverified on TSK: ${rawErrMsg}`
+        : errMsg;
+
       await prisma.order.updateMany({
         where: {
           id: order.id,
@@ -563,8 +586,8 @@ export async function dispatchOrder(
         },
         data: {
           providerReference: null,
-          failureReason: errMsg,
-          ...(isUnverified ? { status: "FAILED" } : {}),
+          failureReason: queuedNote,
+          ...(isUnverified ? { status: "PENDING", provider: "TOPUPGH" } : {}),
         },
       });
 
@@ -578,7 +601,7 @@ export async function dispatchOrder(
         responsePayload: err?.rawResponse || { error: errMsg, code: err?.code },
         statusCode: err?.status || 500,
         success: false,
-        errorMessage: errMsg,
+        errorMessage: isUnverified ? queuedNote : errMsg,
         providerReference: `TSKCONNECT:${reference}`,
         durationMs,
       });
@@ -586,12 +609,25 @@ export async function dispatchOrder(
       await prisma.orderStatusHistory.create({
         data: {
           orderId: order.id,
-          status: isUnverified ? "FAILED" : order.status,
+          status: isUnverified ? "PENDING" : order.status,
           previousStatus: order.status,
-          note: `Dispatch failed: ${errMsg}`,
+          note: isUnverified
+            ? `Queued in TSK Unverified -> TopUpGH Fallback Queue (unverified on TSK): ${rawErrMsg}`
+            : `Dispatch failed: ${errMsg}`,
           changedBy: "Tskconnect Gateway",
         },
       });
+
+      // If this unverified rejection brought the fallback queue to 5+, flush immediately to TopUpGH.
+      if (isUnverified) {
+        await flushTskUnverifiedFallbackQueue({ trigger: "auto_threshold" }).catch(() => null);
+        return {
+          success: true,
+          provider: "TOPUPGH",
+          status: "PENDING",
+          error: queuedNote,
+        };
+      }
 
       return {
         success: false,
@@ -1158,7 +1194,7 @@ async function dispatchTopUpGhOrdersGroup(
     createdAt?: Date | string;
   }>,
   config: ProviderRoutingConfig,
-  options: { allowUnderMin?: boolean } = {}
+  options: { allowUnderMin?: boolean; skipTimer?: boolean } = {}
 ): Promise<Array<{ orderId: number; result: ProviderDispatchResult }>> {
   const results: Array<{ orderId: number; result: ProviderDispatchResult }> = [];
   if (orders.length === 0) return results;
@@ -1232,6 +1268,7 @@ async function dispatchTopUpGhOrdersGroup(
     // and leave the remainder in the queue until it hits 50 or the timer expires.
     if (
       !options.allowUnderMin &&
+      !options.skipTimer &&
       candidateChunk.length < TOPUPGH_MAX_BATCH_SIZE &&
       !isTopUpGhBatchDue(candidateChunk, config.topupgh.dispatchDelayMinutes)
     ) {
@@ -1291,7 +1328,7 @@ async function dispatchTopUpGhOrdersGroup(
     });
 
     // Wait-timer mode: no minimum order count gate. Once the timer elapses, send whatever is queued.
-    if (!options.allowUnderMin && !isTopUpGhBatchDue(chunk, config.topupgh.dispatchDelayMinutes)) {
+    if (!options.allowUnderMin && !options.skipTimer && !isTopUpGhBatchDue(chunk, config.topupgh.dispatchDelayMinutes)) {
       const queueMsg = formatTopUpGhTimerMessage(chunk, config.topupgh.dispatchDelayMinutes);
       await prisma.order.updateMany({
         where: { providerReference: lockRef },
@@ -1820,8 +1857,10 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
 
   const queued: typeof candidates = [];
   for (const c of candidates) {
-    // Never auto-queue orders held after provider failure or locked by an admin
+    // Never auto-queue orders held after provider failure, locked by an admin,
+    // or owned by the TSK Unverified -> TopUpGH Fallback Queue.
     if (isProviderFailedHeld(c.failureReason)) continue;
+    if (isTskUnverifiedQueued(c.failureReason)) continue;
     if (await isOrderAdminLocked(c.id)) continue;
 
     const p = await getProviderForNetwork(
@@ -1882,6 +1921,136 @@ export async function flushDueTopUpGhOrders(options: { force?: boolean } = {}): 
   }
 
   return { flushed: true, count: queued.length, dispatched, failed };
+}
+
+/**
+ * Flushes orders rejected by TSK as unverified and queued in the
+ * TSK Unverified -> TopUpGH Fallback Queue as soon as there are >= 5 orders
+ * (or immediately when force=true is requested by an admin).
+ *
+ * Duplicate-order safety:
+ * 1. Normal dispatchOrder() & flushDueTopUpGhOrders() skip [TSK_UNVERIFIED_QUEUE] orders.
+ * 2. A DB-level lock inside dispatchTopUpGhOrdersGroup() atomically claims rows
+ *    with providerReference = TOPUPGH_LOCK:<...> where providerReference IS NULL.
+ */
+export async function flushTskUnverifiedFallbackQueue(
+  options: { force?: boolean; trigger?: string } = {}
+): Promise<{
+  flushed: boolean;
+  count: number;
+  threshold: number;
+  dispatched: number;
+  failed: number;
+  message?: string;
+}> {
+  const threshold = TSK_UNVERIFIED_QUEUE_THRESHOLD;
+  const config = await getProviderRoutingConfig();
+
+  if (!config.topupgh.enabled || !config.topupgh.apiKey || !config.topupgh.apiSecret) {
+    return {
+      flushed: false,
+      count: 0,
+      threshold,
+      dispatched: 0,
+      failed: 0,
+      message: "TopUpGH API is currently disabled/paused — orders remain safely queued on PENDING.",
+    };
+  }
+
+  const candidates = await prisma.order.findMany({
+    where: {
+      status: "PENDING",
+      isSandbox: false,
+      providerReference: null,
+      failureReason: { startsWith: TSK_UNVERIFIED_QUEUE_TAG },
+    },
+    include: { dataPackage: true },
+    orderBy: { createdAt: "asc" },
+    take: 300,
+  });
+
+  const queued: typeof candidates = [];
+  for (const c of candidates) {
+    if (await isOrderAdminLocked(c.id)) continue;
+    queued.push(c);
+  }
+
+  if (queued.length === 0) {
+    return {
+      flushed: false,
+      count: 0,
+      threshold,
+      dispatched: 0,
+      failed: 0,
+      message: "No orders in the TSK Unverified fallback queue.",
+    };
+  }
+
+  if (!options.force && queued.length < threshold) {
+    return {
+      flushed: false,
+      count: queued.length,
+      threshold,
+      dispatched: 0,
+      failed: 0,
+      message: `Waiting for ${threshold} orders (${queued.length}/${threshold} currently queued).`,
+    };
+  }
+
+  // Cooldown guard so automated retries never spam TopUpGH on transient errors
+  if (!options.force) {
+    const recentFailure = await prisma.orderApiLog.findFirst({
+      where: {
+        provider: "TOPUPGH",
+        action: "SUBMIT_ORDER",
+        success: false,
+        createdAt: { gte: new Date(Date.now() - 60_000) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { errorMessage: true },
+    });
+    if (recentFailure) {
+      return {
+        flushed: false,
+        count: queued.length,
+        threshold,
+        dispatched: 0,
+        failed: 0,
+        message: `Cooldown active after recent TopUpGH error: ${recentFailure.errorMessage || "dispatch failed"}`,
+      };
+    }
+  }
+
+  const res = await dispatchTopUpGhOrdersGroup(queued, config, {
+    allowUnderMin: Boolean(options.force),
+    skipTimer: true,
+  });
+
+  let dispatched = 0;
+  let failed = 0;
+  for (const r of res) {
+    if (
+      r.result.success &&
+      r.result.status !== "PENDING" &&
+      !r.result.error?.includes("already claimed")
+    ) {
+      dispatched += 1;
+    } else if (!r.result.success) {
+      failed += 1;
+    }
+  }
+
+  return {
+    flushed: true,
+    count: queued.length,
+    threshold,
+    dispatched,
+    failed,
+    message:
+      failed > 0
+        ? `Dispatched ${dispatched}, failed/held ${failed} (trigger: ${options.trigger || "auto"}).`
+        : `Dispatched ${dispatched} order(s) to TopUpGH (trigger: ${options.trigger || "auto"}).`,
+  };
 }
 
 /**

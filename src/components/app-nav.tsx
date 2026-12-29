@@ -106,6 +106,7 @@ export const userNav: NavItem[] = [
 export const adminNav: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList, badge: true },
+  { href: "/admin/orders/unverified-queue", label: "Unverified Queue", icon: FileWarning },
   { href: "/admin/order-api-logs", label: "Order API Logs", icon: Activity },
   { href: "/admin/mtn-verification", label: "MTN Verification", icon: ShieldCheck },
   { href: "/admin/exports", label: "Exports", icon: FileSpreadsheet },
@@ -165,7 +166,7 @@ export function groupUserNav(items: NavItem[]): NavSection[] {
 
 export function groupAdminNav(items: NavItem[]): NavSection[] {
   const overviewHrefs = ["/admin", "/admin/reports", "/admin/profits"];
-  const ordersHrefs = ["/admin/orders", "/admin/order-api-logs", "/admin/delivery-reports", "/admin/exports"];
+  const ordersHrefs = ["/admin/orders", "/admin/orders/unverified-queue", "/admin/order-api-logs", "/admin/delivery-reports", "/admin/exports"];
   const usersHrefs = ["/admin/users", "/admin/affiliates", "/admin/wallets", "/admin/chat", "/admin/users/signup-codes", "/admin/storefronts", "/admin/storefronts/withdrawals"];
   const systemHrefs = ["/admin/packages", "/admin/pricing", "/admin/billing", "/admin/mtn-verification", "/admin/api", "/admin/settings", "/admin/audit-logs"];
 
