@@ -6,13 +6,12 @@ import {
   Snowflake,
   EyeOff,
   Eye,
-  Trash2,
+  RotateCcw,
   Megaphone,
   Bell,
   Users,
   Send,
   Save,
-  X,
   Search,
   PauseCircle,
   PlayCircle,
@@ -20,6 +19,7 @@ import {
   AlertTriangle,
   Info,
   Sparkles,
+  Check,
 } from "lucide-react";
 import { formatGHS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -56,12 +56,36 @@ interface ControlPackage {
   isHidden?: boolean;
 }
 
+interface DraftRow {
+  priceGHS: string;
+  promoPriceGHS: string;
+  dirty: boolean;
+}
+
 interface AnnouncementState {
   enabled: boolean;
   title: string;
   message: string;
   tone: "info" | "success" | "warning" | "danger";
 }
+
+const NETWORK_BADGE: Record<string, { dot: string; text: string; bg: string }> = {
+  MTN: {
+    dot: "bg-amber-400",
+    text: "text-amber-800 dark:text-amber-300",
+    bg: "bg-amber-50 border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/30",
+  },
+  TELECEL: {
+    dot: "bg-red-500",
+    text: "text-red-700 dark:text-red-300",
+    bg: "bg-red-50 border-red-200 dark:bg-red-500/10 dark:border-red-500/30",
+  },
+  AIRTELTIGO: {
+    dot: "bg-blue-500",
+    text: "text-blue-700 dark:text-blue-300",
+    bg: "bg-blue-50 border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/30",
+  },
+};
 
 export function AffiliateControlDeck({
   subAgents: initialSubAgents,
@@ -74,20 +98,23 @@ export function AffiliateControlDeck({
   const [section, setSection] = useState<"promos" | "announcements" | "subagents">("promos");
   const [loading, setLoading] = useState(true);
   const [packages, setPackages] = useState<ControlPackage[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
   const [subAgents, setSubAgents] = useState<ControlSubAgent[]>(initialSubAgents);
-  const [networkFilter, setNetworkFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [pkgBusyId, setPkgBusyId] = useState<string | null>(null);
 
-  // Promo modal state
-  const [promoPkg, setPromoPkg] = useState<ControlPackage | null>(null);
-  const [promoPrice, setPromoPrice] = useState("");
-  const [promoLabel, setPromoLabel] = useState("");
+  // Filters
+  const [networkFilter, setNetworkFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PROMO" | "FROZEN" | "HIDDEN" | "CUSTOM">("ALL");
+  const [pkgSearch, setPkgSearch] = useState("");
+  const [pkgBusyId, setPkgBusyId] = useState<string | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+
+  // Global Promo Settings (Pricing-Profile style — applies to all packages with a promo price)
+  const [promoEnabled, setPromoEnabled] = useState(false);
+  const [promoLabel, setPromoLabel] = useState("Special Promo");
   const [promoAudience, setPromoAudience] = useState<"ALL" | "SELECTED">("ALL");
   const [promoRecipients, setPromoRecipients] = useState<string[]>([]);
   const [promoEndsAt, setPromoEndsAt] = useState("");
   const [promoSearch, setPromoSearch] = useState("");
-  const [savingPromo, setSavingPromo] = useState(false);
 
   // Announcement state
   const [ann, setAnn] = useState<AnnouncementState>({
@@ -115,6 +142,34 @@ export function AffiliateControlDeck({
     setSubAgents(initialSubAgents);
   }, [initialSubAgents]);
 
+  const hydrateDrafts = (list: ControlPackage[]) => {
+    const next: Record<string, DraftRow> = {};
+    let foundPromo: ControlPackage | undefined;
+    for (const p of list) {
+      next[p.packageId] = {
+        priceGHS: Number(p.subAgentWholesalePrice).toFixed(2),
+        promoPriceGHS:
+          p.promoPriceGHS && p.promoPriceGHS > 0
+            ? Number(p.promoPriceGHS).toFixed(2)
+            : "",
+        dirty: false,
+      };
+      if (!foundPromo && p.promoPriceGHS && p.promoPriceGHS > 0) {
+        foundPromo = p;
+      }
+    }
+    setDrafts(next);
+    if (foundPromo) {
+      setPromoEnabled(true);
+      setPromoLabel(foundPromo.promoLabel || "Special Promo");
+      setPromoAudience(foundPromo.promoAudience === "SELECTED" ? "SELECTED" : "ALL");
+      setPromoRecipients(
+        Array.isArray(foundPromo.promoRecipientIds) ? foundPromo.promoRecipientIds : []
+      );
+      setPromoEndsAt(foundPromo.promoEndsAt ? foundPromo.promoEndsAt.slice(0, 16) : "");
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
@@ -124,7 +179,9 @@ export function AffiliateControlDeck({
       ]);
       if (priceRes.ok) {
         const json = await priceRes.json();
-        setPackages(Array.isArray(json.sheet) ? json.sheet : []);
+        const sheet: ControlPackage[] = Array.isArray(json.sheet) ? json.sheet : [];
+        setPackages(sheet);
+        hydrateDrafts(sheet);
       }
       if (annRes.ok) {
         const json = await annRes.json();
@@ -149,61 +206,88 @@ export function AffiliateControlDeck({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openPromoModal = (pkg: ControlPackage) => {
-    setPromoPkg(pkg);
-    setPromoPrice(pkg.promoPriceGHS ? String(pkg.promoPriceGHS) : String(pkg.subAgentWholesalePrice));
-    setPromoLabel(pkg.promoLabel || "Special Promo");
-    setPromoAudience(pkg.promoAudience === "SELECTED" ? "SELECTED" : "ALL");
-    setPromoRecipients(Array.isArray(pkg.promoRecipientIds) ? pkg.promoRecipientIds : []);
-    setPromoEndsAt(pkg.promoEndsAt ? pkg.promoEndsAt.slice(0, 16) : "");
-    setPromoSearch("");
+  const updateDraft = (packageId: string, field: "priceGHS" | "promoPriceGHS", value: string) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [packageId]: {
+        priceGHS: prev[packageId]?.priceGHS ?? "",
+        promoPriceGHS: prev[packageId]?.promoPriceGHS ?? "",
+        [field]: value,
+        dirty: true,
+      },
+    }));
   };
 
-  const handleSavePromo = async (clear = false) => {
-    if (!promoPkg) return;
-    setSavingPromo(true);
-    try {
-      const numPrice = parseFloat(promoPrice);
-      if (!clear && (isNaN(numPrice) || numPrice <= 0)) {
-        toast("Enter a valid promo price.", "error");
-        setSavingPromo(false);
-        return;
-      }
-      if (!clear && promoAudience === "SELECTED" && promoRecipients.length === 0) {
-        toast("Select at least one sub-agent for this promo.", "error");
-        setSavingPromo(false);
-        return;
-      }
+  const dirtyCount = useMemo(
+    () => Object.values(drafts).filter((d) => d.dirty).length,
+    [drafts]
+  );
 
+  const handleSaveAllPricing = async () => {
+    if (promoEnabled && promoAudience === "SELECTED" && promoRecipients.length === 0) {
+      toast("Please select at least one sub-agent for promo pricing (or switch to Everyone).", "error");
+      return;
+    }
+
+    const payload: Array<{
+      packageId: string;
+      priceGHS: number;
+      promoPriceGHS: number | null;
+      promoLabel: string | null;
+      promoAudience: "ALL" | "SELECTED";
+      promoRecipientIds: string[];
+      promoEndsAt: string | null;
+    }> = [];
+
+    for (const pkg of packages) {
+      const d = drafts[pkg.packageId];
+      if (!d) continue;
+      const regular = parseFloat(d.priceGHS);
+      const promoNum = d.promoPriceGHS.trim() ? parseFloat(d.promoPriceGHS) : null;
+
+      // Save dirty rows OR any row with a promo price so global enable/disable/audience syncs cleanly
+      const hasAnyPromo =
+        (promoNum !== null && !isNaN(promoNum) && promoNum > 0) ||
+        Boolean(pkg.promoPriceGHS && pkg.promoPriceGHS > 0);
+      if (!d.dirty && !hasAnyPromo) continue;
+      if (isNaN(regular) || regular <= 0) continue;
+
+      const applyPromo = promoEnabled && promoNum !== null && !isNaN(promoNum) && promoNum > 0;
+
+      payload.push({
+        packageId: pkg.packageId,
+        priceGHS: regular,
+        promoPriceGHS: applyPromo ? promoNum : null,
+        promoLabel: applyPromo ? promoLabel.trim() || "Promo" : null,
+        promoAudience: promoAudience,
+        promoRecipientIds: promoAudience === "ALL" ? [] : promoRecipients,
+        promoEndsAt: applyPromo && promoEndsAt ? new Date(promoEndsAt).toISOString() : null,
+      });
+    }
+
+    if (payload.length === 0) {
+      toast("No changes to save yet — edit a price or promo field first.", "info");
+      return;
+    }
+
+    setSavingAll(true);
+    try {
       const res = await fetch("/api/affiliate/pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prices: [
-            {
-              packageId: promoPkg.packageId,
-              priceGHS: promoPkg.subAgentWholesalePrice,
-              promoPriceGHS: clear ? null : numPrice,
-              promoLabel: clear ? null : promoLabel.trim() || "Promo",
-              promoAudience: clear ? "ALL" : promoAudience,
-              promoRecipientIds: clear || promoAudience === "ALL" ? [] : promoRecipients,
-              promoEndsAt: clear || !promoEndsAt ? null : new Date(promoEndsAt).toISOString(),
-            },
-          ],
-        }),
+        body: JSON.stringify({ prices: payload }),
       });
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
-        toast(json.error || "Failed to save promo price.", "error");
+        toast(json.error || "Failed to save pricing.", "error");
         return;
       }
-      toast(clear ? "Promo cleared." : "Promo pricing saved!", "success");
-      setPromoPkg(null);
+      toast(`Saved ${payload.length} package price${payload.length === 1 ? "" : "s"}!`, "success");
       await loadData();
     } catch {
-      toast("Error saving promo pricing.", "error");
+      toast("Error saving pricing sheet.", "error");
     } finally {
-      setSavingPromo(false);
+      setSavingAll(false);
     }
   };
 
@@ -226,16 +310,10 @@ export function AffiliateControlDeck({
         prev.map((p) => (p.packageId === pkg.packageId ? { ...p, ...patch } : p))
       );
       if (typeof patch.isFrozen === "boolean") {
-        toast(
-          patch.isFrozen ? `${pkg.name} frozen for sub-agents.` : `${pkg.name} unfrozen.`,
-          "info"
-        );
+        toast(patch.isFrozen ? `${pkg.name} frozen.` : `${pkg.name} unfrozen.`, "info");
       }
       if (typeof patch.isHidden === "boolean") {
-        toast(
-          patch.isHidden ? `${pkg.name} hidden from sub-agents.` : `${pkg.name} visible again.`,
-          "info"
-        );
+        toast(patch.isHidden ? `${pkg.name} hidden from sub-agents.` : `${pkg.name} visible again.`, "info");
       }
     } finally {
       setPkgBusyId(null);
@@ -243,7 +321,7 @@ export function AffiliateControlDeck({
   };
 
   const handleResetPrice = async (pkg: ControlPackage) => {
-    if (!window.confirm(`Delete your custom price override for ${pkg.name}? It will revert to your base cost.`)) {
+    if (!window.confirm(`Reset ${pkg.name} back to your base cost and clear its custom price/promo?`)) {
       return;
     }
     setPkgBusyId(pkg.packageId);
@@ -253,10 +331,10 @@ export function AffiliateControlDeck({
         { method: "DELETE" }
       );
       if (!res.ok) {
-        toast("Failed to delete price override.", "error");
+        toast("Failed to reset package price.", "error");
         return;
       }
-      toast(`Deleted custom price for ${pkg.name}.`, "success");
+      toast(`Reset ${pkg.name} to base cost.`, "success");
       await loadData();
     } finally {
       setPkgBusyId(null);
@@ -279,8 +357,8 @@ export function AffiliateControlDeck({
       }
       toast(
         ann.enabled
-          ? "Sub-agent dashboard announcement published!"
-          : "Announcement saved (currently hidden).",
+          ? "Dashboard announcement published to your sub-agents!"
+          : "Announcement saved (turned off).",
         "success"
       );
     } finally {
@@ -355,16 +433,27 @@ export function AffiliateControlDeck({
     }
   };
 
-  const filteredPackages = useMemo(() => {
-    return packages.filter((p) => {
+  const groupedPackages = useMemo(() => {
+    const q = pkgSearch.trim().toLowerCase();
+    const filtered = packages.filter((p) => {
       if (networkFilter !== "ALL" && p.network.toUpperCase() !== networkFilter) return false;
       if (statusFilter === "PROMO" && !(p.promoPriceGHS && p.promoPriceGHS > 0)) return false;
       if (statusFilter === "FROZEN" && !p.isFrozen) return false;
       if (statusFilter === "HIDDEN" && !p.isHidden) return false;
       if (statusFilter === "CUSTOM" && !p.isCustomized) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !`${p.gbAmount}gb`.includes(q)) return false;
       return true;
     });
-  }, [packages, networkFilter, statusFilter]);
+
+    const groups = new Map<string, ControlPackage[]>();
+    for (const p of filtered) {
+      const key = p.network.toUpperCase();
+      const list = groups.get(key) || [];
+      list.push(p);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries());
+  }, [packages, networkFilter, statusFilter, pkgSearch]);
 
   const filteredSubAgents = useMemo(() => {
     const q = subSearch.trim().toLowerCase();
@@ -385,13 +474,13 @@ export function AffiliateControlDeck({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Section Switcher */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+    <div className="space-y-6">
+      {/* Clean Sub-Nav Pills */}
+      <div className="flex flex-wrap items-center gap-2">
         {[
-          { key: "promos", label: "Promo Pricing, Freeze & Hide", icon: Tag },
-          { key: "announcements", label: "Announcements & Notifications", icon: Megaphone },
-          { key: "subagents", label: `Sub-Agent Controls (${subAgents.length})`, icon: Users },
+          { key: "promos", label: "Pricing & Promo Profile", icon: Tag },
+          { key: "announcements", label: "Announcements & Alerts", icon: Megaphone },
+          { key: "subagents", label: `Sub-Agents (${subAgents.length})`, icon: Users },
         ].map((item) => {
           const Icon = item.icon;
           const active = section === item.key;
@@ -401,10 +490,10 @@ export function AffiliateControlDeck({
               type="button"
               onClick={() => setSection(item.key as typeof section)}
               className={cn(
-                "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer",
+                "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition-all cursor-pointer",
                 active
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
               )}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -414,168 +503,444 @@ export function AffiliateControlDeck({
         })}
       </div>
 
-      {/* SECTION 1: PROMO PRICING, FREEZE, HIDE & DELETE */}
+      {/* SECTION 1: PRICING PROFILE STYLE PROMO & PACKAGE EDITOR */}
       {section === "promos" && (
-        <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-emerald-500" />
-                Promo Pricing &amp; Package Controls
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Give everyone or specific sub-agents promo prices, freeze packages, hide them, or delete custom overrides.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={networkFilter}
-                onChange={(e) => setNetworkFilter(e.target.value)}
-                className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+        <div className="space-y-5">
+          {/* Promo Campaign Control Card */}
+          <div className="rounded-3xl border border-emerald-200/80 bg-white p-5 sm:p-6 shadow-sm dark:border-emerald-900/60 dark:bg-slate-900 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    Promo Pricing Profile
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Enable or disable promo pricing, pick who gets it, then type your prices neatly on the packages below.
+                  </p>
+                </div>
+              </div>
+
+              {/* Big Clear ON / OFF Switch */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={promoEnabled}
+                onClick={() => setPromoEnabled((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 w-fit",
+                  promoEnabled
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                )}
               >
-                <option value="ALL">All Networks</option>
-                <option value="MTN">MTN</option>
-                <option value="TELECEL">Telecel</option>
-                <option value="AIRTELTIGO">AirtelTigo</option>
-              </select>
+                <span
+                  className={cn(
+                    "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
+                    promoEnabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform",
+                      promoEnabled ? "translate-x-4.5" : "translate-x-1"
+                    )}
+                  />
+                </span>
+                <span>{promoEnabled ? "Promo Pricing ON" : "Promo Pricing OFF"}</span>
+              </button>
+            </div>
+
+            {/* Promo Meta & Audience Selector */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-3 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Promo Name / Label
+                </label>
+                <input
+                  type="text"
+                  value={promoLabel}
+                  onChange={(e) => setPromoLabel(e.target.value)}
+                  placeholder="Weekend Promo"
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+
+              <div className="lg:col-span-3 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Expiry Date (Optional)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={promoEndsAt}
+                  onChange={(e) => setPromoEndsAt(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+
+              <div className="lg:col-span-6 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Who receives promo pricing?
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPromoAudience("ALL")}
+                    className={cn(
+                      "flex items-center justify-center gap-2 h-10 rounded-xl border text-xs font-bold transition cursor-pointer",
+                      promoAudience === "ALL"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                    )}
+                  >
+                    {promoAudience === "ALL" && <Check className="h-3.5 w-3.5" />}
+                    All Sub-Agents ({subAgents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromoAudience("SELECTED")}
+                    className={cn(
+                      "flex items-center justify-center gap-2 h-10 rounded-xl border text-xs font-bold transition cursor-pointer",
+                      promoAudience === "SELECTED"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                    )}
+                  >
+                    {promoAudience === "SELECTED" && <Check className="h-3.5 w-3.5" />}
+                    Selected Only ({promoRecipients.length})
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Inline Sub-Agent Picker when "Selected Only" */}
+            {promoAudience === "SELECTED" && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 dark:border-slate-700 dark:bg-slate-950/50">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Choose which sub-agents get promo prices
+                  </p>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={promoSearch}
+                      onChange={(e) => setPromoSearch(e.target.value)}
+                      placeholder="Filter sub-agents..."
+                      className="w-full h-8 rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </div>
+                </div>
+                {subAgents.length === 0 ? (
+                  <p className="text-xs text-slate-400">You don&apos;t have any sub-agents yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                    {subAgents
+                      .filter(
+                        (s) =>
+                          !promoSearch.trim() ||
+                          s.name.toLowerCase().includes(promoSearch.toLowerCase()) ||
+                          s.email.toLowerCase().includes(promoSearch.toLowerCase())
+                      )
+                      .map((s) => {
+                        const checked = promoRecipients.includes(s.id);
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() =>
+                              setPromoRecipients((prev) =>
+                                prev.includes(s.id)
+                                  ? prev.filter((id) => id !== s.id)
+                                  : [...prev, s.id]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
+                              checked
+                                ? "border-emerald-500 bg-emerald-600 text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            )}
+                          >
+                            {checked && <Check className="h-3 w-3" />}
+                            <span>{s.name}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Save Button Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {dirtyCount > 0
+                  ? `${dirtyCount} package${dirtyCount === 1 ? "" : "s"} edited — click Save to apply.`
+                  : "All prices are floor-protected so you can never sell below your cost."}
+              </p>
+              <button
+                type="button"
+                disabled={savingAll}
+                onClick={handleSaveAllPricing}
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 text-xs font-bold text-white shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="h-4 w-4" />
+                <span>{savingAll ? "Saving..." : dirtyCount > 0 ? `Save All Changes (${dirtyCount})` : "Save Pricing & Promo"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {["ALL", "MTN", "TELECEL", "AIRTELTIGO"].map((net) => {
+                const active = networkFilter === net;
+                const meta = NETWORK_BADGE[net];
+                return (
+                  <button
+                    key={net}
+                    type="button"
+                    onClick={() => setNetworkFilter(net)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition cursor-pointer",
+                      active
+                        ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    )}
+                  >
+                    {meta && <span className={cn("h-2 w-2 rounded-full", meta.dot)} />}
+                    <span>{net === "ALL" ? "All Networks" : net}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={pkgSearch}
+                  onChange={(e) => setPkgSearch(e.target.value)}
+                  placeholder="Search bundle (e.g. 5GB)..."
+                  className="h-9 w-48 rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
               >
-                <option value="ALL">All Packages</option>
-                <option value="PROMO">Active Promo</option>
+                <option value="ALL">All Statuses</option>
+                <option value="PROMO">Has Promo</option>
+                <option value="CUSTOM">Customized</option>
                 <option value="FROZEN">Frozen</option>
                 <option value="HIDDEN">Hidden</option>
-                <option value="CUSTOM">Customized</option>
               </select>
             </div>
           </div>
 
+          {/* Spacious Grouped Pricing Cards */}
           {loading ? (
-            <div className="flex justify-center py-14">
-              <Spinner className="h-6 w-6 text-emerald-600" />
+            <div className="flex justify-center py-16">
+              <Spinner className="h-7 w-7 text-emerald-600" />
+            </div>
+          ) : groupedPackages.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-xs text-slate-400 dark:border-slate-700 dark:bg-slate-900">
+              No packages match your filters.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
-                    <th className="px-4 py-3">Package</th>
-                    <th className="px-4 py-3">Your Cost</th>
-                    <th className="px-4 py-3">Sub-Agent Price</th>
-                    <th className="px-4 py-3">Promo / Status</th>
-                    <th className="px-4 py-3 text-right">Controls</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredPackages.map((pkg) => {
-                    const hasPromo = Boolean(pkg.promoPriceGHS && pkg.promoPriceGHS > 0);
-                    const busy = pkgBusyId === pkg.packageId;
-                    return (
-                      <tr key={pkg.packageId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                        <td className="px-4 py-3">
-                          <p className="font-bold text-slate-900 dark:text-white">{pkg.name}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {pkg.network} · {pkg.gbAmount} GB
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 font-mono font-semibold text-slate-600 dark:text-slate-300">
-                          {formatGHS(pkg.agentCost)}
-                        </td>
-                        <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
-                          {formatGHS(pkg.subAgentWholesalePrice)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            {hasPromo && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                                <Tag className="h-3 w-3" />
-                                {formatGHS(pkg.promoPriceGHS!)} ·{" "}
-                                {pkg.promoAudience === "SELECTED"
-                                  ? `${pkg.promoRecipientIds?.length || 0} selected`
-                                  : "Everyone"}
-                              </span>
+            <div className="space-y-6">
+              {groupedPackages.map(([net, items]) => {
+                const badge = NETWORK_BADGE[net] ?? {
+                  dot: "bg-slate-400",
+                  text: "text-slate-700 dark:text-slate-300",
+                  bg: "bg-slate-100 border-slate-200 dark:bg-slate-800 dark:border-slate-700",
+                };
+                return (
+                  <div key={net} className="space-y-3">
+                    <div className="flex items-center gap-2.5 px-1">
+                      <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black tracking-wide", badge.bg, badge.text)}>
+                        <span className={cn("h-2 w-2 rounded-full", badge.dot)} />
+                        {net}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">
+                        {items.length} package{items.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {items.map((pkg) => {
+                        const d = drafts[pkg.packageId] ?? {
+                          priceGHS: pkg.subAgentWholesalePrice.toFixed(2),
+                          promoPriceGHS: "",
+                          dirty: false,
+                        };
+                        const regNum = parseFloat(d.priceGHS);
+                        const regMargin = Number.isFinite(regNum)
+                          ? Math.round((regNum - pkg.agentCost) * 100) / 100
+                          : 0;
+                        const promoNum = d.promoPriceGHS.trim() ? parseFloat(d.promoPriceGHS) : null;
+                        const promoMargin =
+                          promoNum !== null && Number.isFinite(promoNum)
+                            ? Math.round((promoNum - pkg.agentCost) * 100) / 100
+                            : null;
+                        const busy = pkgBusyId === pkg.packageId;
+
+                        return (
+                          <div
+                            key={pkg.packageId}
+                            className={cn(
+                              "rounded-2xl border bg-white p-4 space-y-3.5 transition-all dark:bg-slate-900",
+                              pkg.isHidden
+                                ? "border-rose-200/80 bg-rose-50/20 opacity-80 dark:border-rose-900/50"
+                                : pkg.isFrozen
+                                ? "border-sky-200/80 bg-sky-50/20 dark:border-sky-900/50"
+                                : d.dirty
+                                ? "border-emerald-400 ring-1 ring-emerald-400/30"
+                                : "border-slate-200 dark:border-slate-800"
                             )}
-                            {pkg.isFrozen && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-500/20 dark:text-sky-300">
-                                <Snowflake className="h-3 w-3" /> Frozen
-                              </span>
-                            )}
-                            {pkg.isHidden && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
-                                <EyeOff className="h-3 w-3" /> Hidden
-                              </span>
-                            )}
-                            {!hasPromo && !pkg.isFrozen && !pkg.isHidden && (
-                              <span className="text-[11px] text-slate-400">Active</span>
-                            )}
+                          >
+                            {/* Card header */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                  {pkg.name}
+                                </h4>
+                                <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                                  Your Cost: <strong className="text-slate-700 dark:text-slate-200">{formatGHS(pkg.agentCost)}</strong>
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                                {pkg.isFrozen && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-500/20 dark:text-sky-300">
+                                    Frozen
+                                  </span>
+                                )}
+                                {pkg.isHidden && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
+                                    Hidden
+                                  </span>
+                                )}
+                                {!pkg.isFrozen && !pkg.isHidden && d.dirty && (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                    Unsaved
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Neatly aligned price inputs */}
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  <span>Regular (GHS)</span>
+                                  <span className={regMargin > 0 ? "text-emerald-600" : "text-slate-400"}>
+                                    +{regMargin.toFixed(2)}
+                                  </span>
+                                </div>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min={pkg.agentCost}
+                                  value={d.priceGHS}
+                                  onChange={(e) =>
+                                    updateDraft(pkg.packageId, "priceGHS", e.target.value)
+                                  }
+                                  className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                  <span>Promo (GHS)</span>
+                                  {promoMargin !== null && (
+                                    <span className={promoMargin > 0 ? "text-emerald-600" : "text-amber-600"}>
+                                      +{promoMargin.toFixed(2)}
+                                    </span>
+                                  )}
+                                </div>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min={pkg.agentCost}
+                                  disabled={!promoEnabled}
+                                  placeholder={promoEnabled ? "Optional" : "Promo Off"}
+                                  value={d.promoPriceGHS}
+                                  onChange={(e) =>
+                                    updateDraft(pkg.packageId, "promoPriceGHS", e.target.value)
+                                  }
+                                  className="w-full h-9 rounded-xl border border-emerald-200 bg-emerald-50/40 px-2.5 font-mono text-xs font-bold text-emerald-900 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-50 dark:border-emerald-800/70 dark:bg-emerald-950/30 dark:text-emerald-200"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Clear labeled controls */}
+                            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    handleToggleVisibility(pkg, { isFrozen: !pkg.isFrozen })
+                                  }
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
+                                    pkg.isFrozen
+                                      ? "border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
+                                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                                  )}
+                                >
+                                  <Snowflake className="h-3 w-3" />
+                                  {pkg.isFrozen ? "Unfreeze" : "Freeze"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    handleToggleVisibility(pkg, { isHidden: !pkg.isHidden })
+                                  }
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
+                                    pkg.isHidden
+                                      ? "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                                  )}
+                                >
+                                  {pkg.isHidden ? (
+                                    <>
+                                      <Eye className="h-3 w-3" /> Show
+                                    </>
+                                  ) : (
+                                    <>
+                                      <EyeOff className="h-3 w-3" /> Hide
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+
+                              {pkg.isCustomized && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleResetPrice(pkg)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-400 cursor-pointer"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Reset
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => openPromoModal(pkg)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/10 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300 cursor-pointer"
-                            >
-                              <Tag className="h-3 w-3" /> Promo
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleToggleVisibility(pkg, { isFrozen: !pkg.isFrozen })
-                              }
-                              title={pkg.isFrozen ? "Unfreeze package" : "Freeze package"}
-                              className={cn(
-                                "inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer",
-                                pkg.isFrozen
-                                  ? "border-sky-300 bg-sky-100 text-sky-700 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
-                                  : "border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                              )}
-                            >
-                              <Snowflake className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleToggleVisibility(pkg, { isHidden: !pkg.isHidden })
-                              }
-                              title={pkg.isHidden ? "Show to sub-agents" : "Hide from sub-agents"}
-                              className={cn(
-                                "inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer",
-                                pkg.isHidden
-                                  ? "border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                                  : "border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                              )}
-                            >
-                              {pkg.isHidden ? (
-                                <Eye className="h-3.5 w-3.5" />
-                              ) : (
-                                <EyeOff className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            {pkg.isCustomized && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleResetPrice(pkg)}
-                                title="Delete custom price override"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-rose-500 hover:bg-rose-50 dark:border-slate-700 dark:hover:bg-rose-950/40 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -583,73 +948,72 @@ export function AffiliateControlDeck({
 
       {/* SECTION 2: ANNOUNCEMENT DECK & NOTIFICATION BLAST */}
       {section === "announcements" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Announcement Deck */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form
             onSubmit={handleSaveAnnouncement}
-            className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900"
+            className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Megaphone className="h-4 w-4 text-emerald-500" />
-                  Sub-Agent Dashboard Announcement
+                  Dashboard Announcement
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Shows as a banner on your sub-agents&apos; <strong>dashboard</strong> (never on storefronts).
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Displays on your sub-agents&apos; <strong>dashboard</strong> only (never on storefronts).
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={ann.enabled}
-                  onChange={(e) => setAnn((p) => ({ ...p, enabled: e.target.checked }))}
-                  className="rounded border-slate-300 text-emerald-600"
-                />
-                <span>{ann.enabled ? "Live" : "Off"}</span>
-              </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={ann.enabled}
+                onClick={() => setAnn((p) => ({ ...p, enabled: !p.enabled }))}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-bold cursor-pointer shrink-0",
+                  ann.enabled
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                    : "border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800"
+                )}
+              >
+                {ann.enabled ? "Live" : "Off"}
+              </button>
             </div>
 
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input
-                  type="text"
-                  value={ann.title}
-                  onChange={(e) => setAnn((p) => ({ ...p, title: e.target.value }))}
-                  placeholder="Headline (e.g. Weekend Promo!)"
-                  className="sm:col-span-2 h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-                <select
-                  value={ann.tone}
-                  onChange={(e) =>
-                    setAnn((p) => ({
-                      ...p,
-                      tone: e.target.value as AnnouncementState["tone"],
-                    }))
-                  }
-                  className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value="info">Info (Blue)</option>
-                  <option value="success">Success (Green)</option>
-                  <option value="warning">Warning (Amber)</option>
-                  <option value="danger">Urgent (Red)</option>
-                </select>
-              </div>
-              <textarea
-                rows={3}
-                value={ann.message}
-                onChange={(e) => setAnn((p) => ({ ...p, message: e.target.value }))}
-                placeholder="Write the message your sub-agents will see at the top of their dashboard..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                value={ann.title}
+                onChange={(e) => setAnn((p) => ({ ...p, title: e.target.value }))}
+                placeholder="Headline (e.g. Weekend Promo!)"
+                className="sm:col-span-2 h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               />
+              <select
+                value={ann.tone}
+                onChange={(e) =>
+                  setAnn((p) => ({ ...p, tone: e.target.value as AnnouncementState["tone"] }))
+                }
+                className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="info">Info (Blue)</option>
+                <option value="success">Success (Green)</option>
+                <option value="warning">Warning (Amber)</option>
+                <option value="danger">Urgent (Red)</option>
+              </select>
             </div>
 
-            {/* Live Preview */}
+            <textarea
+              rows={4}
+              value={ann.message}
+              onChange={(e) => setAnn((p) => ({ ...p, message: e.target.value }))}
+              placeholder="Write your announcement message..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+
             {(ann.title || ann.message) && (
-              <div className={cn("rounded-xl border px-3.5 py-2.5 text-xs space-y-0.5", toneClasses[ann.tone])}>
+              <div className={cn("rounded-2xl border px-4 py-3 text-xs space-y-0.5", toneClasses[ann.tone])}>
                 <p className="font-bold flex items-center gap-1.5">
                   <Info className="h-3.5 w-3.5 shrink-0" />
-                  <span>{ann.title || "Announcement Preview"}</span>
+                  <span>{ann.title || "Preview"}</span>
                 </p>
                 {ann.message && <p className="opacity-90">{ann.message}</p>}
               </div>
@@ -658,34 +1022,33 @@ export function AffiliateControlDeck({
             <button
               type="submit"
               disabled={savingAnn}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
               {savingAnn ? "Saving..." : "Save Announcement"}
             </button>
           </form>
 
-          {/* Send Notification Banner */}
           <form
             onSubmit={handleSendNotification}
-            className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900"
+            className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           >
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Bell className="h-4 w-4 text-indigo-500" />
-                Send Notification to Sub-Agents
+                Send Notification Alert
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pushes straight to your sub-agents&apos; notification bell and alert banner.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Pushes immediately to your sub-agents&apos; notification bell.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setNotifTarget("ALL")}
                 className={cn(
-                  "flex-1 h-9 rounded-xl border text-xs font-bold cursor-pointer",
+                  "h-10 rounded-xl border text-xs font-bold cursor-pointer",
                   notifTarget === "ALL"
                     ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                     : "border-slate-200 text-slate-600 dark:border-slate-700"
@@ -697,52 +1060,63 @@ export function AffiliateControlDeck({
                 type="button"
                 onClick={() => setNotifTarget("SELECTED")}
                 className={cn(
-                  "flex-1 h-9 rounded-xl border text-xs font-bold cursor-pointer",
+                  "h-10 rounded-xl border text-xs font-bold cursor-pointer",
                   notifTarget === "SELECTED"
                     ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                     : "border-slate-200 text-slate-600 dark:border-slate-700"
                 )}
               >
-                Specific ({notifRecipients.length})
+                Selected ({notifRecipients.length})
               </button>
             </div>
 
             {notifTarget === "SELECTED" && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 space-y-2 max-h-40 overflow-y-auto">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2 max-h-40 overflow-y-auto">
                 <input
                   type="text"
                   value={notifSearch}
                   onChange={(e) => setNotifSearch(e.target.value)}
                   placeholder="Search sub-agents..."
-                  className="w-full h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs"
+                  className="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
-                {subAgents
-                  .filter(
-                    (s) =>
-                      !notifSearch.trim() ||
-                      s.name.toLowerCase().includes(notifSearch.toLowerCase()) ||
-                      s.email.toLowerCase().includes(notifSearch.toLowerCase())
-                  )
-                  .map((s) => (
-                    <label key={s.id} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
-                      <input
-                        type="checkbox"
-                        checked={notifRecipients.includes(s.id)}
-                        onChange={() =>
-                          setNotifRecipients((prev) =>
-                            prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]
-                          )
-                        }
-                        className="rounded border-slate-300 text-indigo-600"
-                      />
-                      <span className="font-semibold truncate">{s.name}</span>
-                      <span className="text-[11px] text-slate-400 truncate">{s.email}</span>
-                    </label>
-                  ))}
+                <div className="flex flex-wrap gap-1.5">
+                  {subAgents
+                    .filter(
+                      (s) =>
+                        !notifSearch.trim() ||
+                        s.name.toLowerCase().includes(notifSearch.toLowerCase()) ||
+                        s.email.toLowerCase().includes(notifSearch.toLowerCase())
+                    )
+                    .map((s) => {
+                      const checked = notifRecipients.includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() =>
+                            setNotifRecipients((prev) =>
+                              prev.includes(s.id)
+                                ? prev.filter((id) => id !== s.id)
+                                : [...prev, s.id]
+                            )
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer",
+                            checked
+                              ? "border-indigo-500 bg-indigo-600 text-white"
+                              : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          )}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                          {s.name}
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
                 value={notifTitle}
@@ -762,7 +1136,7 @@ export function AffiliateControlDeck({
               </select>
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={notifMessage}
               onChange={(e) => setNotifMessage(e.target.value)}
               placeholder="Write your notification message..."
@@ -771,7 +1145,7 @@ export function AffiliateControlDeck({
             <button
               type="submit"
               disabled={sendingNotif || subAgents.length === 0}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               {sendingNotif ? "Sending..." : "Send Notification"}
@@ -782,14 +1156,14 @@ export function AffiliateControlDeck({
 
       {/* SECTION 3: SUB-AGENT ACCOUNT CONTROLS */}
       {section === "subagents" && (
-        <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Sub-Agent Controls
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pause (freeze) or re-enable your direct (Tier 1) sub-agents anytime.
+                Pause or re-enable your direct (Tier 1) sub-agents anytime.
               </p>
             </div>
             <div className="relative">
@@ -799,249 +1173,69 @@ export function AffiliateControlDeck({
                 value={subSearch}
                 onChange={(e) => setSubSearch(e.target.value)}
                 placeholder="Search sub-agents..."
-                className="h-9 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="h-9 w-full sm:w-64 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
           </div>
           {filteredSubAgents.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              No sub-agents found.
-            </div>
+            <div className="py-14 text-center text-xs text-slate-400">No sub-agents found.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/60">
-                    <th className="px-4 py-3">Sub-Agent</th>
-                    <th className="px-4 py-3">Tier</th>
-                    <th className="px-4 py-3">Orders</th>
-                    <th className="px-4 py-3">Balance</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredSubAgents.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                      <td className="px-4 py-3">
-                        <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
-                        <p className="text-[11px] text-slate-400">{s.email}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          Tier {s.tierLevel || 1}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredSubAgents.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">{s.name}</p>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        Tier {s.tierLevel || 1}
+                      </span>
+                      {s.status === "SUSPENDED" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
+                          <AlertTriangle className="h-3 w-3" /> Paused
                         </span>
-                      </td>
-                      <td className="px-4 py-3 font-mono font-semibold">{s.orderCount}</td>
-                      <td className="px-4 py-3 font-mono font-semibold">
-                        {formatGHS(s.balance ?? 0)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {s.status === "SUSPENDED" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
-                            <AlertTriangle className="h-3 w-3" /> Paused
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3 w-3" /> Active
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {s.tierLevel === 1 || !s.tierLevel ? (
-                          <button
-                            type="button"
-                            disabled={subBusyId === s.id}
-                            onClick={() => handleToggleSubAgentStatus(s)}
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer",
-                              s.status === "SUSPENDED"
-                                ? "bg-emerald-600/10 text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300"
-                                : "bg-rose-600/10 text-rose-700 hover:bg-rose-600/20 dark:text-rose-300"
-                            )}
-                          >
-                            {s.status === "SUSPENDED" ? (
-                              <>
-                                <PlayCircle className="h-3.5 w-3.5" /> Re-enable
-                              </>
-                            ) : (
-                              <>
-                                <PauseCircle className="h-3.5 w-3.5" /> Pause
-                              </>
-                            )}
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">Indirect</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" /> Active
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5 truncate">
+                      {s.email} · {s.orderCount} orders · Balance: {formatGHS(s.balance ?? 0)}
+                    </p>
+                  </div>
+
+                  {s.tierLevel === 1 || !s.tierLevel ? (
+                    <button
+                      type="button"
+                      disabled={subBusyId === s.id}
+                      onClick={() => handleToggleSubAgentStatus(s)}
+                      className={cn(
+                        "inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold shrink-0 w-fit cursor-pointer",
+                        s.status === "SUSPENDED"
+                          ? "bg-emerald-600/10 text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-300"
+                          : "bg-rose-600/10 text-rose-700 hover:bg-rose-600/20 dark:text-rose-300"
+                      )}
+                    >
+                      {s.status === "SUSPENDED" ? (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5" /> Re-enable
+                        </>
+                      ) : (
+                        <>
+                          <PauseCircle className="h-3.5 w-3.5" /> Pause Account
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-400">Indirect downline</span>
+                  )}
+                </div>
+              ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* PROMO PRICING MODAL */}
-      {promoPkg && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
-          onClick={() => setPromoPkg(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4 dark:border-slate-700 dark:bg-slate-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Set Promo Price · {promoPkg.name}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Your cost: <strong>{formatGHS(promoPkg.agentCost)}</strong> · Regular price:{" "}
-                  <strong>{formatGHS(promoPkg.subAgentWholesalePrice)}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPromoPkg(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Promo Price (GHS)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={promoPkg.agentCost}
-                  value={promoPrice}
-                  onChange={(e) => setPromoPrice(e.target.value)}
-                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-mono dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Label</label>
-                <input
-                  type="text"
-                  value={promoLabel}
-                  onChange={(e) => setPromoLabel(e.target.value)}
-                  placeholder="Weekend Promo"
-                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Expires At (Optional)</label>
-              <input
-                type="datetime-local"
-                value={promoEndsAt}
-                onChange={(e) => setPromoEndsAt(e.target.value)}
-                className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold block">Who gets this promo?</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPromoAudience("ALL")}
-                  className={cn(
-                    "flex-1 h-9 rounded-xl border text-xs font-bold cursor-pointer",
-                    promoAudience === "ALL"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                      : "border-slate-200 text-slate-600 dark:border-slate-700"
-                  )}
-                >
-                  Everyone
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPromoAudience("SELECTED")}
-                  className={cn(
-                    "flex-1 h-9 rounded-xl border text-xs font-bold cursor-pointer",
-                    promoAudience === "SELECTED"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                      : "border-slate-200 text-slate-600 dark:border-slate-700"
-                  )}
-                >
-                  Specific Sub-Agents ({promoRecipients.length})
-                </button>
-              </div>
-
-              {promoAudience === "SELECTED" && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 space-y-2 max-h-40 overflow-y-auto">
-                  <input
-                    type="text"
-                    value={promoSearch}
-                    onChange={(e) => setPromoSearch(e.target.value)}
-                    placeholder="Search sub-agents..."
-                    className="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                  />
-                  {subAgents
-                    .filter(
-                      (s) =>
-                        !promoSearch.trim() ||
-                        s.name.toLowerCase().includes(promoSearch.toLowerCase()) ||
-                        s.email.toLowerCase().includes(promoSearch.toLowerCase())
-                    )
-                    .map((s) => (
-                      <label key={s.id} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
-                        <input
-                          type="checkbox"
-                          checked={promoRecipients.includes(s.id)}
-                          onChange={() =>
-                            setPromoRecipients((prev) =>
-                              prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]
-                            )
-                          }
-                          className="rounded border-slate-300 text-emerald-600"
-                        />
-                        <span className="font-semibold truncate">{s.name}</span>
-                      </label>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              {promoPkg.promoPriceGHS ? (
-                <button
-                  type="button"
-                  disabled={savingPromo}
-                  onClick={() => handleSavePromo(true)}
-                  className="h-10 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                >
-                  Clear Promo
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPromoPkg(null)}
-                  className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-semibold cursor-pointer dark:border-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={savingPromo}
-                  onClick={() => handleSavePromo(false)}
-                  className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
-                >
-                  {savingPromo ? "Saving..." : "Save Promo"}
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>
