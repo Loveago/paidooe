@@ -2755,6 +2755,51 @@ export default function AdminSettingsPage() {
                     Maximum amount allowed in a single MoMo withdrawal request.
                   </p>
                 </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Compulsory Min Withdrawal Percentage (%)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={settings.storefront_min_withdrawal_percent ?? "0"}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        storefront_min_withdrawal_percent: e.target.value,
+                      }))
+                    }
+                    placeholder="0"
+                  />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {[0, 50, 70, 80, 90, 100].map((pct) => {
+                      const active = Number(settings.storefront_min_withdrawal_percent ?? 0) === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() =>
+                            setSettings((s) => ({
+                              ...s,
+                              storefront_min_withdrawal_percent: String(pct),
+                            }))
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                            active
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                          }`}
+                        >
+                          {pct === 0 ? "0% (Off)" : `${pct}%`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Forces users withdrawing to MoMo (both <strong>Storefront</strong> and <strong>Affiliate</strong>) to withdraw at least this % of their withdrawable balance (e.g. <strong>80%</strong> means a user with GHS 1,000 must withdraw GHS 800–1,000). Set <strong>0%</strong> to disable. Wallet transfers stay unrestricted.
+                  </p>
+                </div>
               </div>
               <p className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                 Active fee mode:{" "}

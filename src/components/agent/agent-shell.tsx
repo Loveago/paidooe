@@ -36,8 +36,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/agent", icon: LayoutDashboard, matchExact: true },
-  { label: "Bulk Buy", href: "/dashboard/send", icon: SendHorizontal },
   { label: "Buy Now", href: "/dashboard/buy-now", icon: ShoppingCart },
+  { label: "Bulk Buy", href: "/dashboard/send", icon: SendHorizontal },
   { label: "Orders", href: "/dashboard/orders", icon: Package },
   { label: "Reports", href: "/dashboard/not-received", icon: AlertCircle },
   { label: "Wallet & Billing", href: "/dashboard/billing", icon: Wallet },
@@ -77,9 +77,12 @@ export function AgentShell({
   }, [pathname]);
 
   // Public auth & recruitment routes (including subdomain-rewritten /:code URLs
-  // on agent.topiphy.com where usePathname() returns "/:code") render cleanly
-  // without the authenticated dashboard shell.
-  const isAuthOrRecruitmentRoute = !user || pathname !== "/agent";
+  // on agent.topiphy.com) render cleanly without the shell; /agent and /dashboard/* stay inside AgentShell.
+  const isAuthOrRecruitmentRoute =
+    !user ||
+    pathname === "/agent/login" ||
+    pathname === "/agent/register" ||
+    (pathname !== "/agent" && !pathname.startsWith("/dashboard"));
 
   if (isAuthOrRecruitmentRoute) {
     return <>{children}</>;

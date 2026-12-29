@@ -290,8 +290,31 @@ export async function resolveUserWholesalePrice(
           },
         },
       });
-      if (affPrice && affPrice.priceGHS > 0) {
-        return affPrice.priceGHS;
+      if (affPrice) {
+        // Check active promo price first (respecting expiry window + ALL/SELECTED audience)
+        const now = new Date();
+        const promoActive =
+          typeof affPrice.promoPriceGHS === "number" &&
+          affPrice.promoPriceGHS > 0 &&
+          (!affPrice.promoStartsAt || now >= new Date(affPrice.promoStartsAt)) &&
+          (!affPrice.promoEndsAt || now <= new Date(affPrice.promoEndsAt));
+
+        if (promoActive) {
+          const audience = (affPrice.promoAudience || "ALL").toUpperCase();
+          const eligible =
+            audience === "ALL" ||
+            (audience === "SELECTED" &&
+              Boolean(userId) &&
+              Array.isArray(affPrice.promoRecipientIds) &&
+              affPrice.promoRecipientIds.includes(userId!));
+          if (eligible) {
+            return affPrice.promoPriceGHS;
+          }
+        }
+
+        if (affPrice.priceGHS > 0) {
+          return affPrice.priceGHS;
+        }
       }
     }
 

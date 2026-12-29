@@ -3,6 +3,8 @@ import { requireActiveStorefront, fromPesewas } from "@/lib/storefront";
 import { getAfaSettings } from "@/lib/afa";
 import { StorefrontSettingsForm } from "./settings-form";
 import { StoreStatusToggle } from "@/components/storefront/store-status-toggle";
+import { CustomDomainCard } from "@/components/storefront/custom-domain-card";
+import { VPS_PUBLIC_IP } from "@/lib/custom-domains";
 import { cleanDomain } from "@/lib/storefront-utils";
 import { Settings, ShieldCheck } from "lucide-react";
 
@@ -40,6 +42,14 @@ export default async function StorefrontSettingsPage() {
         initialActive={storefront.isActive}
         storeStatus={storefront.status}
         variant="card"
+      />
+
+      <CustomDomainCard
+        vpsIp={VPS_PUBLIC_IP}
+        initialDomain={storefront.customDomain ?? null}
+        initialStatus={storefront.customDomainStatus || "NONE"}
+        initialError={storefront.customDomainError ?? null}
+        initialVerifiedAt={storefront.customDomainVerifiedAt?.toISOString() ?? null}
       />
 
       <StorefrontSettingsForm

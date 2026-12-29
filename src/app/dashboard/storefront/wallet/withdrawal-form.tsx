@@ -27,6 +27,7 @@ export function WithdrawalForm({
   feeFixedGHS = 0,
   minWithdrawalGHS = 50,
   maxWithdrawalGHS = 10000,
+  minWithdrawalPercent = 0,
   withdrawalsEnabled = true,
 }: {
   available: number; // pesewas
@@ -38,11 +39,39 @@ export function WithdrawalForm({
   feeFixedGHS?: number;
   minWithdrawalGHS?: number;
   maxWithdrawalGHS?: number;
+  minWithdrawalPercent?: number;
   withdrawalsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [amount, setAmount] = React.useState("");
+  const availableGHS = Math.max(0, available / 100);
+  const maxAllowedGHS = Math.round(Math.max(0, Math.min(availableGHS, maxWithdrawalGHS)) * 100) / 100;
+  const pct = minWithdrawalPercent > 0 ? Math.min(100, minWithdrawalPercent) : 0;
+  const compulsoryPercentMinGHS = pct > 0 ? Math.round(availableGHS * (pct / 100) * 100) / 100 : 0;
+  const rawMinGHS = Math.max(minWithdrawalGHS, compulsoryPercentMinGHS);
+  const effectiveMinGHS =
+    pct > 0 && maxAllowedGHS > 0 && rawMinGHS > maxAllowedGHS
+      ? maxAllowedGHS
+      : Math.round(rawMinGHS * 100) / 100;
+  const appliedByPercent = pct > 0 && compulsoryPercentMinGHS > minWithdrawalGHS;
+
+  const [amount, setAmount] = React.useState(() =>
+    pct > 0 && effectiveMinGHS > 0 && availableGHS >= minWithdrawalGHS
+      ? effectiveMinGHS.toFixed(2)
+      : ""
+  );
+
+  React.useEffect(() => {
+    if (pct > 0 && effectiveMinGHS > 0 && availableGHS >= minWithdrawalGHS) {
+      setAmount((prev) => {
+        const cur = parseFloat(prev || "0");
+        if (!prev || !Number.isFinite(cur) || cur < effectiveMinGHS) {
+          return effectiveMinGHS.toFixed(2);
+        }
+        return prev;
+      });
+    }
+  }, [pct, effectiveMinGHS, availableGHS, minWithdrawalGHS]);
   const [network, setNetwork] = React.useState("MTN");
   const [momoNumber, setMomoNumber] = React.useState("");
   const [accountName, setAccountName] = React.useState("");
@@ -59,13 +88,23 @@ export function WithdrawalForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
+    const reqAmount = parseFloat(amount || "0");
+    if (!Number.isFinite(reqAmount) || reqAmount < effectiveMinGHS) {
+      setMsg({
+        kind: "err",
+        text: appliedByPercent
+          ? `Minimum MoMo withdrawal is GHS ${effectiveMinGHS.toFixed(2)} (${pct}% of your GHS ${availableGHS.toFixed(2)} available balance).`
+          : `Minimum MoMo withdrawal is GHS ${effectiveMinGHS.toFixed(2)}.`,
+      });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch("/api/storefront/withdrawals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: parseFloat(amount || "0"), network, momoNumber, accountName }),
+        body: JSON.stringify({ amount: reqAmount, network, momoNumber, accountName }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Withdrawal request failed");
@@ -160,21 +199,42 @@ export function WithdrawalForm({
       )}
 
       <div className="space-y-4">
-        <div className="max-w-xs">
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-            Amount (GHS)
-          </label>
-          <input
-            type="number"
-            step="0.01"
-            min="1"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="50.00"
-            disabled={isFormLocked}
-            required
-            className="h-10 w-full rounded-xl border border-slate-200 dark:border-[#162740] bg-slate-50 dark:bg-[#070d18] px-3 font-mono text-xs font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-600 dark:focus:border-indigo-500 focus:outline-none disabled:opacity-40"
-          />
+        <div className="max-w-sm">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Amount (GHS)
+            </label>
+            <span className="text-[11px] font-mono text-slate-500">
+              Available: GHS {availableGHS.toFixed(2)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              step="0.01"
+              min={effectiveMinGHS > 0 ? effectiveMinGHS : 1}
+              max={maxAllowedGHS > 0 ? maxAllowedGHS : undefined}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder={effectiveMinGHS.toFixed(2)}
+              disabled={isFormLocked}
+              required
+              className="h-10 flex-1 rounded-xl border border-slate-200 dark:border-[#162740] bg-slate-50 dark:bg-[#070d18] px-3 font-mono text-xs font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-600 dark:focus:border-indigo-500 focus:outline-none disabled:opacity-40"
+            />
+            <button
+              type="button"
+              disabled={isFormLocked || maxAllowedGHS <= 0}
+              onClick={() => setAmount(maxAllowedGHS.toFixed(2))}
+              className="h-10 shrink-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-black uppercase tracking-wider text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 disabled:opacity-40 transition cursor-pointer"
+            >
+              MAX
+            </button>
+          </div>
+          {appliedByPercent && (
+            <p className="mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+              Compulsory {pct}% rule: enter between GHS {effectiveMinGHS.toFixed(2)} and GHS {maxAllowedGHS.toFixed(2)}.
+            </p>
+          )}
         </div>
 
         <SavedMomoPicker
@@ -201,7 +261,8 @@ export function WithdrawalForm({
           ) : (
             <>
               <p>
-                Min: GHS {minWithdrawalGHS.toFixed(2)} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feeLabel}
+                Min: GHS {effectiveMinGHS.toFixed(2)}
+                {appliedByPercent ? ` (${pct}% compulsory)` : ""} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feeLabel}
               </p>
               {numericAmount > 0 && (
                 <p className="text-slate-700 dark:text-slate-300 font-semibold">

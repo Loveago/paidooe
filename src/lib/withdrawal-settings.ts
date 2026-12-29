@@ -7,6 +7,7 @@ export interface WithdrawalSettings {
   autoApprove: boolean;
   minWithdrawalGHS: number;
   maxWithdrawalGHS: number;
+  minWithdrawalPercent: number; // 0 = disabled; e.g. 80 = must withdraw >= 80% of withdrawable balance for MoMo
   feeType: WithdrawalFeeType;
   feePercent: number;
   feeFixedGHS: number;
@@ -14,8 +15,53 @@ export interface WithdrawalSettings {
 
 const DEFAULT_MIN_WITHDRAWAL = 50;
 const DEFAULT_MAX_WITHDRAWAL = 10000;
+const DEFAULT_MIN_WITHDRAWAL_PERCENT = 0;
 const DEFAULT_FEE_PERCENT = 0;
 const DEFAULT_FEE_FIXED = 0;
+
+/**
+ * Computes the effective minimum and maximum allowed MoMo withdrawal amounts
+ * given a user's current withdrawable balance and the admin's rules.
+ *
+ * Example: balance=1000, minWithdrawalGHS=100, maxWithdrawalGHS=2000, minWithdrawalPercent=80
+ *   -> compulsoryPercentMinGHS = 800
+ *   -> effectiveMinGHS = 800
+ *   -> maxAllowedGHS = 1000
+ *   User must withdraw between 800.00 and 1000.00.
+ *
+ * Safety clamp: if compulsory % exceeds maxWithdrawalGHS (e.g. balance=3000, 80%=2400, max=2000),
+ * effectiveMinGHS clamps to maxAllowedGHS (2000) so the user is never locked out of withdrawing.
+ */
+export function computeEffectiveMinWithdrawal(
+  balanceGHS: number,
+  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "maxWithdrawalGHS" | "minWithdrawalPercent">
+): {
+  effectiveMinGHS: number;
+  maxAllowedGHS: number;
+  compulsoryPercentMinGHS: number;
+  appliedByPercent: boolean;
+} {
+  const safeBalance = Number.isFinite(balanceGHS) && balanceGHS > 0 ? balanceGHS : 0;
+  const maxAllowedGHS = Math.round(Math.max(0, Math.min(safeBalance, settings.maxWithdrawalGHS)) * 100) / 100;
+  const pct =
+    Number.isFinite(settings.minWithdrawalPercent) && settings.minWithdrawalPercent > 0
+      ? Math.min(100, settings.minWithdrawalPercent)
+      : 0;
+  const compulsoryPercentMinGHS = pct > 0 ? Math.round(safeBalance * (pct / 100) * 100) / 100 : 0;
+  const rawMin = Math.max(settings.minWithdrawalGHS, compulsoryPercentMinGHS);
+  const effectiveMinGHS =
+    pct > 0 && maxAllowedGHS > 0 && rawMin > maxAllowedGHS
+      ? maxAllowedGHS
+      : Math.round(rawMin * 100) / 100;
+  const appliedByPercent = pct > 0 && compulsoryPercentMinGHS > settings.minWithdrawalGHS;
+
+  return {
+    effectiveMinGHS,
+    maxAllowedGHS,
+    compulsoryPercentMinGHS,
+    appliedByPercent,
+  };
+}
 
 export function computeWithdrawalFee(
   amountGHS: number,
@@ -59,6 +105,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
           "storefront_auto_approve_withdrawal",
           "storefront_min_withdrawal",
           "storefront_max_withdrawal",
+          "storefront_min_withdrawal_percent",
           "storefront_withdrawal_fee_type",
           "storefront_withdrawal_fee_percent",
           "storefront_withdrawal_fee_fixed",
@@ -72,6 +119,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
 
   const minRaw = parseFloat(map.get("storefront_min_withdrawal") || "");
   const maxRaw = parseFloat(map.get("storefront_max_withdrawal") || "");
+  const minPctRaw = parseFloat(map.get("storefront_min_withdrawal_percent") || "");
   const feePercentRaw = parseFloat(map.get("storefront_withdrawal_fee_percent") || "");
   const feeFixedRaw = parseFloat(map.get("storefront_withdrawal_fee_fixed") || "");
   const feeTypeRaw = (map.get("storefront_withdrawal_fee_type") || "").toUpperCase();
@@ -82,6 +130,10 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
     Number.isFinite(maxRaw) && maxRaw >= minWithdrawalGHS
       ? maxRaw
       : Math.max(DEFAULT_MAX_WITHDRAWAL, minWithdrawalGHS);
+  const minWithdrawalPercent =
+    Number.isFinite(minPctRaw) && minPctRaw >= 0 && minPctRaw <= 100
+      ? Math.round(minPctRaw * 100) / 100
+      : DEFAULT_MIN_WITHDRAWAL_PERCENT;
   const feeType: WithdrawalFeeType = feeTypeRaw === "FIXED" ? "FIXED" : "PERCENT";
   const feePercent =
     Number.isFinite(feePercentRaw) && feePercentRaw >= 0 && feePercentRaw < 100
@@ -97,6 +149,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
     autoApprove: map.get("storefront_auto_approve_withdrawal") === "true",
     minWithdrawalGHS,
     maxWithdrawalGHS,
+    minWithdrawalPercent,
     feeType,
     feePercent,
     feeFixedGHS,

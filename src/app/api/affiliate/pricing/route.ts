@@ -4,6 +4,8 @@ import { handleRouteError, apiError } from "@/lib/api-helpers";
 import {
   getAgentAffiliatePricingSheet,
   saveAgentAffiliatePricingSheet,
+  setAgentPackageVisibility,
+  deleteOrHideAgentPackagePrice,
 } from "@/lib/affiliate";
 
 export async function GET() {
@@ -31,6 +33,48 @@ export async function POST(request: NextRequest) {
       success: true,
       count: saved.length,
     });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await requireUser();
+    const body = await request.json();
+    const packageId = String(body?.packageId || "").trim();
+    if (!packageId) {
+      return apiError(400, "packageId is required.");
+    }
+
+    const patch: { isFrozen?: boolean; isHidden?: boolean } = {};
+    if (typeof body?.isFrozen === "boolean") patch.isFrozen = body.isFrozen;
+    if (typeof body?.isHidden === "boolean") patch.isHidden = body.isHidden;
+
+    if (Object.keys(patch).length === 0) {
+      return apiError(400, "Provide isFrozen or isHidden boolean.");
+    }
+
+    const updated = await setAgentPackageVisibility(user.id, packageId, patch);
+    return NextResponse.json({ success: true, item: updated });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await requireUser();
+    const url = new URL(request.url);
+    const packageId = url.searchParams.get("packageId")?.trim() || "";
+    const mode = url.searchParams.get("mode") === "hide" ? "hide" : "reset";
+
+    if (!packageId) {
+      return apiError(400, "packageId query param is required.");
+    }
+
+    const result = await deleteOrHideAgentPackagePrice(user.id, packageId, mode);
+    return NextResponse.json({ success: true, mode, result });
   } catch (err) {
     return handleRouteError(err);
   }

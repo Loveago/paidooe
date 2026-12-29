@@ -24,6 +24,7 @@ import { formatGHS, STATUS_META, normalizeOrderStatus, type AuthUser } from "@/l
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
+import { UplineAnnouncementBanner } from "@/components/affiliate/upline-announcement-banner";
 
 interface RecentOrder {
   id: number;
@@ -155,6 +156,9 @@ export default function AgentOverviewPage() {
 
   return (
     <div className="space-y-6">
+      {/* Main Agent Dashboard Announcement Banner (never shown on storefronts) */}
+      <UplineAnnouncementBanner />
+
       {/* Emerald Partner Hero Banner */}
       <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] p-5 sm:p-8 text-white shadow-lg shadow-emerald-900/15">
         <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
@@ -176,18 +180,18 @@ export default function AgentOverviewPage() {
 
           <div className="flex items-center gap-2 sm:gap-2.5">
             <Link
-              href="/dashboard/send"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-white px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 transition-colors whitespace-nowrap"
-            >
-              <SendHorizontal className="h-4 w-4 shrink-0" />
-              <span>Bulk Buy</span>
-            </Link>
-            <Link
               href="/dashboard/buy-now"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-white/30 bg-white/15 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-xs hover:bg-white/25 transition-colors whitespace-nowrap"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-white px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 transition-colors whitespace-nowrap"
             >
               <ShoppingCart className="h-4 w-4 shrink-0" />
               <span>Buy Now</span>
+            </Link>
+            <Link
+              href="/dashboard/send"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-white/30 bg-white/15 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-xs hover:bg-white/25 transition-colors whitespace-nowrap"
+            >
+              <SendHorizontal className="h-4 w-4 shrink-0" />
+              <span>Bulk Buy</span>
             </Link>
             <button
               type="button"
@@ -313,22 +317,6 @@ export default function AgentOverviewPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Link
-              href="/dashboard/send"
-              className="group flex items-center gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-[#07110E] dark:hover:border-emerald-700 dark:hover:bg-emerald-950/50 transition-all"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white shadow-xs">
-                <SendHorizontal className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-slate-900 dark:text-white">Bulk Buy</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  Dispatch multiple bundles fast
-                </p>
-              </div>
-              <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
-            </Link>
-
-            <Link
               href="/dashboard/buy-now"
               className="group flex items-center gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-[#07110E] dark:hover:border-emerald-700 dark:hover:bg-emerald-950/50 transition-all"
             >
@@ -339,6 +327,22 @@ export default function AgentOverviewPage() {
                 <p className="text-sm font-bold text-slate-900 dark:text-white">Buy Now Cart</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   Quick single &amp; cart checkout
+                </p>
+              </div>
+              <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
+            </Link>
+
+            <Link
+              href="/dashboard/send"
+              className="group flex items-center gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-[#07110E] dark:hover:border-emerald-700 dark:hover:bg-emerald-950/50 transition-all"
+            >
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white shadow-xs">
+                <SendHorizontal className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">Bulk Buy</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  Dispatch multiple bundles fast
                 </p>
               </div>
               <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />

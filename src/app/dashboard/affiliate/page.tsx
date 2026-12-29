@@ -34,12 +34,15 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import { SavedMomoPicker } from "@/components/wallet/saved-momo-picker";
+import { AffiliateControlDeck } from "@/components/affiliate/affiliate-control-deck";
 
 interface SubAgent {
   id: string;
   name: string;
   email: string;
   phone: string | null;
+  status?: string;
+  balance?: number;
   joinedAt: string;
   orderCount: number;
   tierLevel?: 1 | 2 | 3;
@@ -91,6 +94,15 @@ interface OverviewData {
   totalWithdrawn: number;
   hasPendingWithdrawal: boolean;
   pendingWithdrawalAmount: number;
+  withdrawalSettings?: {
+    enabled: boolean;
+    minWithdrawalGHS: number;
+    maxWithdrawalGHS: number;
+    minWithdrawalPercent: number;
+    feeType: "PERCENT" | "FIXED";
+    feePercent: number;
+    feeFixedGHS: number;
+  };
   subAgents: SubAgent[];
   recentCommissions: Commission[];
   withdrawals: Withdrawal[];
@@ -108,7 +120,7 @@ interface PricingPackage {
   isCustomized: boolean;
 }
 
-type TabType = "pricing" | "earnings" | "subagents" | "commissions" | "guide";
+type TabType = "pricing" | "controls" | "earnings" | "subagents" | "commissions" | "guide";
 
 export default function AffiliateDashboardPage() {
   const { toast } = useToast();
@@ -313,6 +325,23 @@ export default function AffiliateDashboardPage() {
       toast("Please enter a valid withdrawal amount.", "error");
       return;
     }
+    if (withdrawalMethod === "MOMO" && overview?.withdrawalSettings) {
+      const ws = overview.withdrawalSettings;
+      const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
+      const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+      const pctMin = pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0;
+      const rawMin = Math.max(ws.minWithdrawalGHS, pctMin);
+      const effMin = pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+      if (amountNum < effMin) {
+        toast(
+          pct > 0 && pctMin > ws.minWithdrawalGHS
+            ? `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)} (${pct}% of your GHS ${affiliateBal.toFixed(2)} affiliate balance).`
+            : `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)}.`,
+          "error"
+        );
+        return;
+      }
+    }
 
     if (amountNum < 5) {
       toast("Minimum withdrawal amount is GHS 5.00.", "error");
@@ -388,6 +417,27 @@ export default function AffiliateDashboardPage() {
   }
 
   const affiliateBal = overview?.affiliateBalance ?? 0;
+
+  // Auto-prefill compulsory minimum percentage when MoMo payout is selected
+  useEffect(() => {
+    if (withdrawalMethod !== "MOMO") return;
+    const ws = overview?.withdrawalSettings;
+    if (!ws || ws.minWithdrawalPercent <= 0 || affiliateBal <= 0) return;
+    const pct = Math.min(100, ws.minWithdrawalPercent);
+    const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+    const pctMin = Math.round(affiliateBal * (pct / 100) * 100) / 100;
+    const rawMin = Math.max(ws.minWithdrawalGHS, pctMin);
+    const effMin = maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+    if (effMin > 0 && affiliateBal >= ws.minWithdrawalGHS) {
+      setWithdrawAmount((prev) => {
+        const cur = parseFloat(prev || "0");
+        if (!prev || !Number.isFinite(cur) || cur < effMin) {
+          return effMin.toFixed(2);
+        }
+        return prev;
+      });
+    }
+  }, [withdrawalMethod, affiliateBal, overview?.withdrawalSettings]);
 
   return (
     <div className="space-y-6 pb-12">
@@ -639,6 +689,18 @@ export default function AffiliateDashboardPage() {
         </button>
 
         <button
+          onClick={() => setActiveTab("controls")}
+          className={`pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap px-1 ${
+            activeTab === "controls"
+              ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+              : "border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+          }`}
+        >
+          <Sparkles className="h-4 w-4" />
+          Promos &amp; Controls
+        </button>
+
+        <button
           onClick={() => setActiveTab("guide")}
           className={`pb-3 text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap px-1 ${
             activeTab === "guide"
@@ -650,6 +712,16 @@ export default function AffiliateDashboardPage() {
           How It Works
         </button>
       </div>
+
+      {/* Tab: Promos, Freeze, Hide, Announcements & Sub-Agent Controls */}
+      {activeTab === "controls" && (
+        <AffiliateControlDeck
+          subAgents={overview?.subAgents ?? []}
+          onRefreshOverview={() => {
+            void loadData();
+          }}
+        />
+      )}
 
       {/* Tab: Earnings & Withdrawals */}
       {activeTab === "earnings" && (
@@ -814,14 +886,67 @@ export default function AffiliateDashboardPage() {
                       <Input
                         type="number"
                         step="0.01"
-                        min="5"
-                        max={affiliateBal}
+                        min={
+                          withdrawalMethod === "MOMO" && overview?.withdrawalSettings
+                            ? (() => {
+                                const ws = overview.withdrawalSettings;
+                                const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
+                                const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+                                const rawMin = Math.max(ws.minWithdrawalGHS, pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0);
+                                return pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+                              })()
+                            : 5
+                        }
+                        max={
+                          withdrawalMethod === "MOMO" && overview?.withdrawalSettings
+                            ? Math.min(affiliateBal, overview.withdrawalSettings.maxWithdrawalGHS)
+                            : affiliateBal
+                        }
                         placeholder="0.00"
                         value={withdrawAmount}
                         onChange={(e) => setWithdrawAmount(e.target.value)}
-                        className="pl-14 h-12 text-base font-mono font-bold rounded-xl focus:border-emerald-500"
+                        className="pl-14 pr-16 h-12 text-base font-mono font-bold rounded-xl focus:border-emerald-500"
                       />
+                      <button
+                        type="button"
+                        disabled={affiliateBal <= 0}
+                        onClick={() => {
+                          const cap =
+                            withdrawalMethod === "MOMO" && overview?.withdrawalSettings
+                              ? Math.min(affiliateBal, overview.withdrawalSettings.maxWithdrawalGHS)
+                              : affiliateBal;
+                          setWithdrawAmount(Math.max(0, cap).toFixed(2));
+                        }}
+                        className="absolute right-2 top-2 h-8 px-2.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-black uppercase tracking-wider hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                      >
+                        MAX
+                      </button>
                     </div>
+                    {withdrawalMethod === "MOMO" &&
+                      overview?.withdrawalSettings &&
+                      overview.withdrawalSettings.minWithdrawalPercent > 0 && (() => {
+                        const ws = overview.withdrawalSettings;
+                        const pct = Math.min(100, ws.minWithdrawalPercent);
+                        const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+                        const pctMin = Math.round(affiliateBal * (pct / 100) * 100) / 100;
+                        const rawMin = Math.max(ws.minWithdrawalGHS, pctMin);
+                        const effMin = maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+                        if (pctMin <= ws.minWithdrawalGHS) return null;
+                        return (
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                            <span>
+                              Compulsory {pct}% MoMo rule: GHS {effMin.toFixed(2)} – GHS {maxAllowed.toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setWithdrawAmount(effMin.toFixed(2))}
+                              className="underline cursor-pointer"
+                            >
+                              Use min ({effMin.toFixed(2)})
+                            </button>
+                          </div>
+                        );
+                      })()}
                     {/* Quick Pill Shortcuts */}
                     <div className="flex flex-wrap gap-2 pt-1">
                       {[10, 20, 50, 100].map((quick) => (

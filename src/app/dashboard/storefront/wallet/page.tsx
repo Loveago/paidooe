@@ -159,6 +159,7 @@ export default async function StorefrontWalletPage({
         feeFixedGHS={wdSettings.feeFixedGHS}
         minWithdrawalGHS={wdSettings.minWithdrawalGHS}
         maxWithdrawalGHS={wdSettings.maxWithdrawalGHS}
+        minWithdrawalPercent={wdSettings.minWithdrawalPercent}
         withdrawalsEnabled={wdSettings.enabled}
       />
 

@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { getOrderAvailabilityStatus } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
+import { cleanDomain } from "@/lib/storefront-utils";
 import { BundlePortalShell } from "@/components/bundle-portal-shell";
+import { AgentShell } from "@/components/agent/agent-shell";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 import { SessionGuard } from "@/components/auth/session-guard";
 
@@ -55,6 +58,26 @@ export default async function DashboardLayout({
           updatedAt: popupMap.popup_announcement_updated_at || undefined,
         }
       : null;
+
+  const reqHeaders = await headers();
+  const host = (reqHeaders.get("x-forwarded-host") || reqHeaders.get("host") || "")
+    .split(":")[0]
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const agentDomain = cleanDomain(
+    process.env.AGENT_DOMAIN || process.env.NEXT_PUBLIC_AGENT_DOMAIN,
+    "agent.topiphy.com"
+  );
+  const isAgentPortalHost = host === agentDomain || host === "agent.topiphy.com";
+
+  if (isAgentPortalHost) {
+    return (
+      <AgentShell user={user}>
+        <SessionGuard />
+        {children}
+      </AgentShell>
+    );
+  }
 
   return (
     <BundlePortalShell

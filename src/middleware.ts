@@ -109,11 +109,93 @@ async function getSessionRole(request: NextRequest): Promise<string | null> {
   }
 }
 
+function timingSafeEqualEdge(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = cleanDomain(rawHost);
   const isLocalhost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+
+  // ---------------------------------------------------------------------------
+  // -1. VERIFIED CUSTOM STOREFRONT DOMAIN ROUTING (injected by Nginx + secret)
+  // ---------------------------------------------------------------------------
+  const customSlugHeader = (request.headers.get("x-storefront-slug") || "").trim().toLowerCase();
+  const nginxSecretHeader = request.headers.get("x-nginx-domain-secret") || "";
+  const expectedNginxSecret = process.env.NGINX_DOMAIN_SECRET || "";
+  const isVerifiedCustomDomain =
+    Boolean(customSlugHeader) &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(customSlugHeader) &&
+    Boolean(expectedNginxSecret) &&
+    expectedNginxSecret.length >= 16 &&
+    timingSafeEqualEdge(nginxSecretHeader, expectedNginxSecret);
+
+  if (isVerifiedCustomDomain) {
+    // Block dashboard & admin on reseller custom domains
+    if (pathname.startsWith("/admin") || pathname.startsWith("/dashboard")) {
+      return NextResponse.redirect(`https://${MAIN_DOMAIN}/login`);
+    }
+
+    // Serve dedicated storefront icons
+    if (
+      pathname === "/favicon.ico" ||
+      pathname === "/favicon.svg" ||
+      pathname === "/icon.svg" ||
+      pathname === "/icon.png" ||
+      pathname === "/apple-icon.png"
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname =
+        pathname === "/favicon.ico"
+          ? "/store/favicon.ico"
+          : pathname === "/apple-icon.png"
+            ? "/store/apple-icon.png"
+            : pathname === "/icon.png"
+              ? "/store/icon.png"
+              : "/store/icon.svg";
+      return NextResponse.rewrite(url);
+    }
+
+    // Allow API, static assets, and legal pages directly
+    if (
+      pathname.startsWith("/api") ||
+      pathname.startsWith("/_next") ||
+      pathname.includes(".") ||
+      LEGAL_PATHS.has(pathname)
+    ) {
+      return NextResponse.next();
+    }
+
+    // Strip redundant /store/:slug prefix if requested directly
+    const basePrefix = `/store/${customSlugHeader}`;
+    if (pathname === basePrefix || pathname === `${basePrefix}/`) {
+      const cleanUrl = request.nextUrl.clone();
+      cleanUrl.pathname = "/";
+      return NextResponse.redirect(cleanUrl);
+    }
+    if (pathname.startsWith(`${basePrefix}/`)) {
+      const cleanUrl = request.nextUrl.clone();
+      cleanUrl.pathname = pathname.slice(basePrefix.length) || "/";
+      return NextResponse.redirect(cleanUrl);
+    }
+
+    // Rewrite clean custom-domain paths into the storefront route:
+    // / -> /store/:slug
+    // /mtn -> /store/:slug/mtn
+    // /track -> /store/:slug/track
+    // /order/:ref -> /store/:slug/order/:ref
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === "/" || pathname === "" ? basePrefix : `${basePrefix}${pathname}`;
+    return NextResponse.rewrite(url);
+  }
+
   const isStorefrontDomain =
     !isLocalhost &&
     (host === STOREFRONT_DOMAIN ||
