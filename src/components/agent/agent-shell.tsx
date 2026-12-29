@@ -76,11 +76,10 @@ export function AgentShell({
     setDrawerOpen(false);
   }, [pathname]);
 
-  // Public auth & recruitment routes render cleanly without the dashboard shell
-  const isAuthOrRecruitmentRoute =
-    pathname === "/agent/login" ||
-    pathname === "/agent/register" ||
-    (pathname.startsWith("/agent/") && pathname !== "/agent");
+  // Public auth & recruitment routes (including subdomain-rewritten /:code URLs
+  // on agent.topiphy.com where usePathname() returns "/:code") render cleanly
+  // without the authenticated dashboard shell.
+  const isAuthOrRecruitmentRoute = !user || pathname !== "/agent";
 
   if (isAuthOrRecruitmentRoute) {
     return <>{children}</>;
