@@ -38,6 +38,8 @@ export default function BlacklistPage() {
   const [scope, setScope] = useState<"global" | "storefront">("global");
   const [storefronts, setStorefronts] = useState<StorefrontOption[]>([]);
   const [selectedStorefrontId, setSelectedStorefrontId] = useState<string>("");
+  const [sfPickerOpen, setSfPickerOpen] = useState(false);
+  const [sfSearch, setSfSearch] = useState("");
 
   const [entries, setEntries] = useState<BlacklistEntry[]>([]);
   const [total, setTotal] = useState(0);
@@ -256,24 +258,100 @@ export default function BlacklistPage() {
         </div>
 
         {scope === "storefront" && (
-          <select
-            value={selectedStorefrontId}
-            onChange={(e) => {
-              setSelectedStorefrontId(e.target.value);
-              setSelected([]);
-            }}
-            className="flex-1 h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
-          >
-            {storefronts.length === 0 ? (
-              <option value="">No storefronts found</option>
-            ) : (
-              storefronts.map((sf) => (
-                <option key={sf.id} value={sf.id}>
-                  {sf.name} (/{sf.slug}) — {sf.user?.name || sf.user?.email || "Owner"}
-                </option>
-              ))
+          <div className="relative flex-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSfPickerOpen((v) => !v)}
+              className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs font-semibold text-slate-800 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 cursor-pointer"
+            >
+              <span className="truncate">
+                {activeStorefront
+                  ? `${activeStorefront.name} (/${activeStorefront.slug}) — ${activeStorefront.user?.name || activeStorefront.user?.email || "Owner"}`
+                  : "Select a storefront..."}
+              </span>
+              <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            </button>
+
+            {sfPickerOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setSfPickerOpen(false)}
+                />
+                <div className="absolute left-0 right-0 top-11 z-50 rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden dark:border-slate-700 dark:bg-slate-900">
+                  <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={sfSearch}
+                        onChange={(e) => setSfSearch(e.target.value)}
+                        placeholder="Search store name, slug, or owner..."
+                        className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm sm:text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                    {storefronts
+                      .filter((sf) => {
+                        const q = sfSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const hay = `${sf.name} ${sf.slug} ${sf.user?.name || ""} ${sf.user?.email || ""}`.toLowerCase();
+                        return hay.includes(q);
+                      })
+                      .map((sf) => {
+                        const isActive = sf.id === selectedStorefrontId;
+                        return (
+                          <button
+                            key={sf.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedStorefrontId(sf.id);
+                              setSelected([]);
+                              setSfPickerOpen(false);
+                              setSfSearch("");
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer",
+                              isActive && "bg-indigo-50/80 dark:bg-indigo-950/60"
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white truncate">
+                                {sf.name}{" "}
+                                <span className="font-mono font-normal text-slate-400">
+                                  /{sf.slug}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {sf.user?.name || "Owner"} · {sf.user?.email || ""}
+                              </p>
+                            </div>
+                            {isActive && (
+                              <span className="shrink-0 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                Selected
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    {storefronts.filter((sf) => {
+                      const q = sfSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return `${sf.name} ${sf.slug} ${sf.user?.name || ""} ${sf.user?.email || ""}`
+                        .toLowerCase()
+                        .includes(q);
+                    }).length === 0 && (
+                      <p className="px-4 py-6 text-center text-xs text-slate-400">
+                        No storefronts matching &ldquo;{sfSearch}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
-          </select>
+          </div>
         )}
       </div>
 

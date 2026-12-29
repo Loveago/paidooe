@@ -112,9 +112,13 @@ export function AdminStorefrontPanel({
     return counts;
   }, [storefronts]);
 
+  const [storeSort, setStoreSort] = React.useState<
+    "default" | "available_desc" | "available_asc" | "pending_desc" | "pending_asc"
+  >("default");
+
   const filteredStorefronts = React.useMemo(() => {
     const q = storeSearch.trim().toLowerCase();
-    return storefronts.filter((s) => {
+    const list = storefronts.filter((s) => {
       if (statusFilter === "ENABLED" && !(s.status === "ENABLED" && s.isActive !== false)) return false;
       if (statusFilter === "PAUSED" && !(s.status === "ENABLED" && s.isActive === false)) return false;
       if (statusFilter === "SUSPENDED" && s.status !== "SUSPENDED") return false;
@@ -127,7 +131,21 @@ export function AdminStorefrontPanel({
       }
       return true;
     });
-  }, [storefronts, statusFilter, storeSearch]);
+
+    if (storeSort === "available_desc") {
+      return [...list].sort((a, b) => (b.availableBalance ?? 0) - (a.availableBalance ?? 0));
+    }
+    if (storeSort === "available_asc") {
+      return [...list].sort((a, b) => (a.availableBalance ?? 0) - (b.availableBalance ?? 0));
+    }
+    if (storeSort === "pending_desc") {
+      return [...list].sort((a, b) => (b.pendingBalance ?? 0) - (a.pendingBalance ?? 0));
+    }
+    if (storeSort === "pending_asc") {
+      return [...list].sort((a, b) => (a.pendingBalance ?? 0) - (b.pendingBalance ?? 0));
+    }
+    return list;
+  }, [storefronts, statusFilter, storeSearch, storeSort]);
 
   const allVisibleSelected =
     filteredStorefronts.length > 0 &&
@@ -1186,6 +1204,18 @@ export function AdminStorefrontPanel({
               className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-[#11141D] dark:text-white"
             />
           </div>
+          <select
+            value={storeSort}
+            onChange={(e) => setStoreSort(e.target.value as typeof storeSort)}
+            aria-label="Sort storefronts"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-[#11141D] dark:text-slate-200 cursor-pointer"
+          >
+            <option value="default">Sort: Default</option>
+            <option value="available_desc">Available: High → Low</option>
+            <option value="available_asc">Available: Low → High</option>
+            <option value="pending_desc">Pending Clearance: High → Low</option>
+            <option value="pending_asc">Pending Clearance: Low → High</option>
+          </select>
         </div>
 
         {/* Bulk action bar */}
@@ -1247,8 +1277,34 @@ export function AdminStorefrontPanel({
               </th>
               <th className="px-4 py-2">Owner</th>
               <th className="px-4 py-2">Store</th>
-              <th className="px-4 py-2 text-right">Available</th>
-              <th className="px-4 py-2 text-right whitespace-nowrap">Pending Clearance</th>
+              <th className="px-4 py-2 text-right">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStoreSort((prev) =>
+                      prev === "available_desc" ? "available_asc" : "available_desc"
+                    )
+                  }
+                  className="inline-flex items-center gap-1 uppercase hover:text-violet-600 cursor-pointer"
+                >
+                  Available
+                  {storeSort === "available_desc" ? " ↓" : storeSort === "available_asc" ? " ↑" : ""}
+                </button>
+              </th>
+              <th className="px-4 py-2 text-right whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStoreSort((prev) =>
+                      prev === "pending_desc" ? "pending_asc" : "pending_desc"
+                    )
+                  }
+                  className="inline-flex items-center gap-1 uppercase hover:text-violet-600 cursor-pointer"
+                >
+                  Pending Clearance
+                  {storeSort === "pending_desc" ? " ↓" : storeSort === "pending_asc" ? " ↑" : ""}
+                </button>
+              </th>
               <th className="px-4 py-2">Status</th>
               <th className="px-4 py-2">Actions</th>
             </tr>
