@@ -51,6 +51,7 @@ export default function AdminChatPage() {
   const [sending, setSending] = React.useState(false);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = React.useState<string | null>(null);
   const [readFilter, setReadFilter] = React.useState<"all" | "unread" | "read">("all");
+  const [selectMode, setSelectMode] = React.useState(false);
   const [selectedBulkIds, setSelectedBulkIds] = React.useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
@@ -79,6 +80,7 @@ export default function AdminChatPage() {
         }
         const count = selectedBulkIds.length;
         setSelectedBulkIds([]);
+        setSelectMode(false);
         await loadConversations(searchQuery.trim() || undefined);
         toast(`Deleted ${count} conversation(s)`, "success");
       } else {
@@ -368,45 +370,71 @@ export default function AdminChatPage() {
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500">
               <div className="flex items-center gap-2">
-                {filteredConversations.length > 0 && (
-                  <input
-                    type="checkbox"
-                    checked={
-                      filteredConversations.length > 0 &&
-                      filteredConversations.every((c) => selectedBulkIds.includes(c.userId))
-                    }
-                    onChange={() => {
-                      const allSelected = filteredConversations.every((c) =>
-                        selectedBulkIds.includes(c.userId)
-                      );
-                      if (allSelected) {
-                        setSelectedBulkIds((prev) =>
-                          prev.filter((id) => !filteredConversations.some((c) => c.userId === id))
-                        );
-                      } else {
-                        setSelectedBulkIds((prev) =>
-                          Array.from(new Set([...prev, ...filteredConversations.map((c) => c.userId)]))
-                        );
+                {selectMode ? (
+                  filteredConversations.length > 0 && (
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredConversations.length > 0 &&
+                        filteredConversations.every((c) => selectedBulkIds.includes(c.userId))
                       }
-                    }}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                    title="Select all conversations"
-                  />
+                      onChange={() => {
+                        const allSelected = filteredConversations.every((c) =>
+                          selectedBulkIds.includes(c.userId)
+                        );
+                        if (allSelected) {
+                          setSelectedBulkIds((prev) =>
+                            prev.filter((id) => !filteredConversations.some((c) => c.userId === id))
+                          );
+                        } else {
+                          setSelectedBulkIds((prev) =>
+                            Array.from(new Set([...prev, ...filteredConversations.map((c) => c.userId)]))
+                          );
+                        }
+                      }}
+                      className="rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer"
+                      title="Select all conversations"
+                    />
+                  )
+                ) : (
+                  filteredConversations.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectMode(true)}
+                      className="font-semibold text-violet-600 hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300 cursor-pointer"
+                    >
+                      Select
+                    </button>
+                  )
                 )}
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
                   Customer Chats ({filteredConversations.length})
                 </span>
               </div>
-              {selectedBulkIds.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={bulkDeleting}
-                  onClick={() => void handleBulkDeleteChats()}
-                  className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
-                >
-                  <Trash2 className="h-3 w-3" />
-                  {bulkDeleting ? "Deleting…" : `Delete (${selectedBulkIds.length})`}
-                </button>
+              {selectMode ? (
+                <div className="flex items-center gap-2">
+                  {selectedBulkIds.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => void handleBulkDeleteChats()}
+                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {bulkDeleting ? "Deleting…" : `Delete (${selectedBulkIds.length})`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectMode(false);
+                      setSelectedBulkIds([]);
+                    }}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               ) : (
                 totalUnread > 0 && (
                   <span className="inline-flex items-center rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">
@@ -446,18 +474,24 @@ export default function AdminChatPage() {
                         : "hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
                     }`}
                   >
-                    <div className="pl-3 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={isBulkChecked}
-                        onChange={() => toggleBulkChat(c.userId)}
-                        aria-label={`Select chat with ${c.userName}`}
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                      />
-                    </div>
+                    {selectMode && (
+                      <div className="pl-3 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isBulkChecked}
+                          onChange={() => toggleBulkChat(c.userId)}
+                          aria-label={`Select chat with ${c.userName}`}
+                          className="rounded border-slate-300 text-violet-600 focus:ring-violet-500 cursor-pointer"
+                        />
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
+                        if (selectMode) {
+                          toggleBulkChat(c.userId);
+                          return;
+                        }
                         setSelectedUserId(c.userId);
                         setConversations((prev) =>
                           prev.map((item) =>
