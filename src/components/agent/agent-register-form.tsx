@@ -46,7 +46,7 @@ interface SignupFeeInfo {
 }
 
 const inputCls =
-  "w-full h-10 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors";
+  "w-full h-11 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-3 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors";
 
 export function AgentRegisterForm({
   initialRefCode = "",
@@ -433,8 +433,8 @@ export function AgentRegisterForm({
       </div>
 
       {/* Main Layout */}
-      <div className="flex-1 flex items-center justify-center px-4 pb-12 pt-2">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-3xl border border-emerald-200/80 bg-white shadow-xl shadow-emerald-950/5 dark:border-emerald-900/60 dark:bg-[#0B1714]">
+      <div className="flex-1 flex items-center justify-center px-3 sm:px-4 pb-10 pt-2">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-2xl sm:rounded-3xl border border-emerald-200/80 bg-white shadow-xl shadow-emerald-950/5 dark:border-emerald-900/60 dark:bg-[#0B1714]">
           {/* Left Emerald Recruitment Panel */}
           <div className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] p-8 text-white relative overflow-hidden">
             <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
@@ -486,7 +486,7 @@ export function AgentRegisterForm({
           </div>
 
           {/* Right Form Panel */}
-          <div className="lg:col-span-7 p-6 sm:p-8">
+          <div className="lg:col-span-7 p-5 sm:p-8">
             <div className="mb-5">
               <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {smsVerification ? "Verify your phone number" : "Create Sub-Agent account"}
@@ -661,7 +661,7 @@ export function AgentRegisterForm({
 
                     {/* Locked Referral Badge */}
                     {isRefLocked && (
-                      <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/90 px-3.5 py-2.5 dark:border-emerald-700/60 dark:bg-emerald-950/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-emerald-300/80 bg-emerald-50/90 px-3.5 py-2.5 dark:border-emerald-700/60 dark:bg-emerald-950/60">
                         <div className="flex items-center gap-2 min-w-0">
                           <Lock className="h-4 w-4 text-[#059669] dark:text-[#10B981] shrink-0" />
                           <div className="min-w-0">
@@ -683,7 +683,7 @@ export function AgentRegisterForm({
 
                     {hasFee && (
                       <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 text-xs space-y-1 dark:border-emerald-900/60 dark:bg-emerald-950/40">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold flex items-center gap-1.5 text-slate-900 dark:text-white">
                             <CreditCard className="h-4 w-4 text-[#059669] dark:text-[#10B981]" />
                             {signupFee.description || "Partner Activation Fee"}

@@ -156,17 +156,17 @@ export default function AgentOverviewPage() {
   return (
     <div className="space-y-6">
       {/* Emerald Partner Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] p-6 sm:p-8 text-white shadow-lg shadow-emerald-900/15">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] p-5 sm:p-8 text-white shadow-lg shadow-emerald-900/15">
         <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute -bottom-16 left-1/3 h-48 w-48 rounded-full bg-teal-300/15 blur-3xl" />
 
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs">
+        <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs">
               <Sparkles className="h-3.5 w-3.5 text-emerald-200" />
               <span>Sub-Agent Partner Hub</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight">
               Welcome back, {user?.name?.split(" ")[0] || user?.username || "Partner"}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed">
@@ -174,27 +174,27 @@ export default function AgentOverviewPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <Link
               href="/dashboard/send"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs sm:text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 transition-colors"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-white px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 transition-colors whitespace-nowrap"
             >
-              <SendHorizontal className="h-4 w-4" />
+              <SendHorizontal className="h-4 w-4 shrink-0" />
               <span>Bulk Buy</span>
             </Link>
             <Link
               href="/dashboard/buy-now"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-xs hover:bg-white/25 transition-colors"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-white/30 bg-white/15 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-xs hover:bg-white/25 transition-colors whitespace-nowrap"
             >
-              <ShoppingCart className="h-4 w-4" />
-              <span>Buy Now Cart</span>
+              <ShoppingCart className="h-4 w-4 shrink-0" />
+              <span>Buy Now</span>
             </Link>
             <button
               type="button"
               onClick={() => loadData(true)}
               disabled={refreshing}
               aria-label="Refresh overview"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20 transition-colors disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20 transition-colors disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
             </button>
@@ -203,45 +203,45 @@ export default function AgentOverviewPage() {
       </section>
 
       {/* Stats Grid */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714]">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border border-emerald-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714] min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                 Main Wallet
               </p>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="mt-1.5 sm:mt-2 font-mono text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums truncate">
                 {formatGHS(user?.balance ?? 0)}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-[#059669] dark:text-[#10B981]">
+            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-[#059669] dark:text-[#10B981]">
               <Wallet className="h-5 w-5" />
             </div>
           </div>
           <Link
             href="/dashboard/billing"
-            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
+            className="mt-2 sm:mt-3 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
           >
-            <span>Top up wallet</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <span>Top up</span>
+            <ArrowUpRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714]">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-emerald-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714] min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                 Affiliate Wallet
               </p>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="mt-1.5 sm:mt-2 font-mono text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums truncate">
                 {formatGHS(affiliateBalance)}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
+            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
               <TrendingUp className="h-5 w-5" />
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 sm:mt-3 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
             Earned:{" "}
             <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
               {formatGHS(totalEarned)}
@@ -249,49 +249,49 @@ export default function AgentOverviewPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714]">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-emerald-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714] min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                 Total Orders
               </p>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="mt-1.5 sm:mt-2 font-mono text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
                 {totalOrders.toLocaleString()}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-[#059669] dark:text-[#10B981]">
+            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-[#059669] dark:text-[#10B981]">
               <Package className="h-5 w-5" />
             </div>
           </div>
           <Link
             href="/dashboard/orders"
-            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
+            className="mt-2 sm:mt-3 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
           >
-            <span>View order history</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <span>View orders</span>
+            <ArrowUpRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714]">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Network Referrals
+        <div className="rounded-2xl border border-emerald-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-emerald-900/60 dark:bg-[#0B1714] min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                Referrals
               </p>
-              <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="mt-1.5 sm:mt-2 font-mono text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
                 {totalReferrals.toLocaleString()}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
+            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
               <Users className="h-5 w-5" />
             </div>
           </div>
           <Link
             href="/dashboard/affiliate"
-            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
+            className="mt-2 sm:mt-3 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#059669] hover:underline dark:text-[#10B981]"
           >
-            <span>Manage network</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <span>Network</span>
+            <ArrowUpRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           </Link>
         </div>
       </section>
@@ -509,66 +509,114 @@ export default function AgentOverviewPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-emerald-900/40 dark:bg-[#07110E]/60 dark:text-slate-400">
-                  <th className="px-5 py-3">Recipient</th>
-                  <th className="px-4 py-3">Network</th>
-                  <th className="px-4 py-3">Bundle</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-emerald-900/40">
-                {orders.map((order) => {
-                  const normStatus = normalizeOrderStatus(order.status);
-                  const meta = STATUS_META[normStatus] ?? STATUS_META[order.status] ?? {
-                    label: order.status,
-                    className: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
-                    dot: "bg-slate-400",
-                  };
-                  return (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
-                    >
-                      <td className="px-5 py-3 font-mono font-semibold text-slate-900 dark:text-white">
+          <>
+            {/* Mobile Card List */}
+            <div className="divide-y divide-slate-100 md:hidden dark:divide-emerald-900/40">
+              {orders.map((order) => {
+                const normStatus = normalizeOrderStatus(order.status);
+                const meta = STATUS_META[normStatus] ?? STATUS_META[order.status] ?? {
+                  label: order.status,
+                  className: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
+                  dot: "bg-slate-400",
+                };
+                return (
+                  <div key={order.id} className="px-4 py-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
                         {order.phoneNumber}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200">
-                        {order.network}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
-                        {order.gbAmount} GB
-                      </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                          meta.className
+                        )}
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
+                        {meta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        {order.network} · <span className="font-mono">{order.gbAmount} GB</span>
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                         {formatGHS(order.amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-                            meta.className
-                          )}
-                        >
-                          <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
-                          {meta.label}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {new Date(order.createdAt).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      {new Date(order.createdAt).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-emerald-900/40 dark:bg-[#07110E]/60 dark:text-slate-400">
+                    <th className="px-5 py-3">Recipient</th>
+                    <th className="px-4 py-3">Network</th>
+                    <th className="px-4 py-3">Bundle</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-emerald-900/40">
+                  {orders.map((order) => {
+                    const normStatus = normalizeOrderStatus(order.status);
+                    const meta = STATUS_META[normStatus] ?? STATUS_META[order.status] ?? {
+                      label: order.status,
+                      className: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
+                      dot: "bg-slate-400",
+                    };
+                    return (
+                      <tr
+                        key={order.id}
+                        className="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
+                      >
+                        <td className="px-5 py-3 font-mono font-semibold text-slate-900 dark:text-white">
+                          {order.phoneNumber}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200">
+                          {order.network}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
+                          {order.gbAmount} GB
+                        </td>
+                        <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {formatGHS(order.amount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                              meta.className
+                            )}
+                          >
+                            <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {new Date(order.createdAt).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

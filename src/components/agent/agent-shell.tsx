@@ -108,36 +108,36 @@ export function AgentShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4FBF8] text-slate-900 dark:bg-[#07110E] dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F4FBF8] text-slate-900 dark:bg-[#07110E] dark:text-slate-100 flex flex-col">
       {/* Top Emerald/Slate Brand Header */}
       <header className="sticky top-0 z-40 border-b border-emerald-200/70 bg-white/90 backdrop-blur-md dark:border-emerald-900/50 dark:bg-[#0B1714]/90">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4">
             {/* Left: Mobile Menu + Partner Brand */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+                className="inline-flex lg:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
               >
                 <Menu className="h-5 w-5" />
               </button>
 
-              <Link href="/agent" className="flex items-center gap-2.5 group shrink-0">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#0D9488] text-white shadow-sm shadow-emerald-600/25 group-hover:scale-[1.03] transition-transform">
-                  <Sparkles className="h-4.5 w-4.5" />
+              <Link href="/agent" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+                <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#0D9488] text-white shadow-sm shadow-emerald-600/25 group-hover:scale-[1.03] transition-transform">
+                  <Sparkles className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
                 </div>
-                <div className="leading-tight">
+                <div className="leading-tight min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                    <span className="truncate font-display text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">
                       Partner Portal
                     </span>
                     <span className="hidden sm:inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                       Hub
                     </span>
                   </div>
-                  <p className="text-[11px] font-medium text-emerald-700/85 dark:text-emerald-400/85">
+                  <p className="truncate text-[10px] sm:text-[11px] font-medium text-emerald-700/85 dark:text-emerald-400/85">
                     Sub-Agent Hub
                   </p>
                 </div>
@@ -334,13 +334,13 @@ export function AgentShell({
       )}
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-8 sm:px-6 sm:py-6 lg:px-8">
         {children}
       </main>
 
       {/* Subtle Partner Footer */}
       <footer className="border-t border-emerald-200/60 bg-white/60 py-4 dark:border-emerald-900/40 dark:bg-[#0B1714]/60">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 text-[11px] text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-emerald-700 dark:text-emerald-400">
               Partner Portal

@@ -165,8 +165,8 @@ export default function AgentLoginPage() {
       </div>
 
       {/* Centered Split Auth Card */}
-      <div className="flex-1 flex items-center justify-center px-4 pb-12 pt-2">
-        <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 overflow-hidden rounded-3xl border border-emerald-200/80 bg-white shadow-xl shadow-emerald-950/5 dark:border-emerald-900/60 dark:bg-[#0B1714]">
+      <div className="flex-1 flex items-center justify-center px-3 sm:px-4 pb-10 pt-2">
+        <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 overflow-hidden rounded-2xl sm:rounded-3xl border border-emerald-200/80 bg-white shadow-xl shadow-emerald-950/5 dark:border-emerald-900/60 dark:bg-[#0B1714]">
           {/* Left Emerald Brand Panel */}
           <div className="hidden md:flex md:col-span-5 flex-col justify-between bg-gradient-to-br from-[#064E3B] via-[#059669] to-[#0D9488] p-8 text-white relative overflow-hidden">
             <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
@@ -200,7 +200,7 @@ export default function AgentLoginPage() {
           </div>
 
           {/* Right Form Panel */}
-          <div className="md:col-span-7 p-6 sm:p-9 flex flex-col justify-center">
+          <div className="md:col-span-7 p-5 sm:p-9 flex flex-col justify-center">
             <div className="mb-6 space-y-1.5">
               <div className="inline-flex md:hidden items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 mb-1">
                 <ShieldCheck className="h-3 w-3" />
@@ -238,7 +238,7 @@ export default function AgentLoginPage() {
                       type="text"
                       autoComplete="username"
                       placeholder="you@example.com, kwame_99, or 0575097872"
-                      className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors"
+                      className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-3 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors"
                     />
                   </div>
                   {errors.email && (
@@ -266,7 +266,7 @@ export default function AgentLoginPage() {
                       type={showPassword ? "text" : "password"}
                       autoComplete="current-password"
                       placeholder="••••••••••"
-                      className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors"
+                      className="w-full h-11 rounded-xl bg-slate-50 dark:bg-[#07110E] border border-slate-200 dark:border-emerald-900/70 pl-9 pr-10 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-[#059669] dark:focus:border-[#10B981] focus:ring-2 focus:ring-emerald-500/15 dark:focus:ring-emerald-400/20 transition-colors"
                     />
                     <button
                       type="button"
