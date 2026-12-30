@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
+import { FreeDataRedeemButton } from "@/components/orders/free-data-redeem-modal";
 import { PaymentUnavailableModal } from "@/components/billing/payment-unavailable-modal";
 import { PortedNumberWarningModal } from "@/components/ported-number-warning-modal";
 import { checkNetworkPrefixMismatch } from "@/lib/phone-utils";
@@ -661,6 +662,7 @@ export default function BuyNowPage() {
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <FreeDataRedeemButton />
           <button
             type="button"
             onClick={() => setCartOpen(true)}

@@ -1099,4 +1099,43 @@ model AffiliateWithdrawal {
   @@index([createdAt])
 }
 
+model FreeDataCode {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  gbAmount      Int       // 1 or 2
+  source        String    @default("ADMIN") // ADMIN | SPIN
+  status        String    @default("ACTIVE") // ACTIVE | REDEEMED | DISABLED
+  note          String?
+  createdById   String?
+  ownerUserId   String?
+  redeemedById  String?
+  redeemedPhone String?
+  redeemedNet   String?
+  orderId       Int?
+  expiresAt     DateTime?
+  redeemedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([status])
+  @@index([source])
+  @@index([ownerUserId])
+  @@index([redeemedById])
+  @@index([createdAt])
+}
+
+model SpinAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  spinDate  String   // YYYY-MM-DD (UTC)
+  outcome   String   // NO_WIN | WIN_1GB | WIN_2GB
+  gbWon     Int      @default(0)
+  code      String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, spinDate])
+  @@index([userId])
+  @@index([spinDate])
+  @@index([createdAt])
+}
+
 

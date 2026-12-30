@@ -33,6 +33,7 @@ import {
   Wallet,
   Layers,
   Share2,
+  Gift,
   X,
   Menu,
   ShoppingBag,
@@ -91,6 +92,7 @@ export function resolveNavIcon(name: NavIconName | undefined): React.ComponentTy
 export const userNav: NavItem[] = [
   { href: "/dashboard/buy-now", label: "Buy Now", icon: ShoppingBag },
   { href: "/dashboard/send", label: "Bulk Order", icon: Send },
+  { href: "/dashboard/spin", label: "Spin & Win", icon: Gift },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList, badge: true },
   { href: "/dashboard/not-received", label: "Order Reports", icon: FileWarning },
   { href: "/dashboard/affiliate", label: "Affiliate Network", icon: Share2 },
@@ -117,6 +119,7 @@ export const adminNav: NavItem[] = [
   { href: "/admin/wallets", label: "User Wallets", icon: Wallet },
   { href: "/admin/chat", label: "Support Chat", icon: MessageSquare },
   { href: "/admin/users/signup-codes", label: "Signup Codes", icon: Ticket },
+  { href: "/admin/free-data", label: "Free Data", icon: Gift },
   { href: "/admin/storefronts", label: "Storefronts", icon: Store, badge: true },
   { href: "/admin/storefronts/withdrawals", label: "Withdrawals", icon: Banknote, badge: true },
   { href: "/admin/packages", label: "Packages", icon: Package },
