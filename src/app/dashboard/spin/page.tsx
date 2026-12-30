@@ -6,11 +6,11 @@ import {
   Gift,
   Copy,
   Check,
-  Sparkles,
   Clock,
   ArrowRight,
   RefreshCw,
   X,
+  Disc,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
@@ -173,12 +173,12 @@ export default function SpinAndWinPage() {
       <div className="rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-600 p-6 text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider">
-            <Sparkles className="h-3.5 w-3.5" />
-            Daily Reward Wheel
+            <Disc className="h-3.5 w-3.5" />
+            Daily Reward Wheel · MTN Only
           </span>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Spin &amp; Win Free Data</h1>
           <p className="text-xs sm:text-sm text-indigo-50/90 max-w-xl">
-            Spin once every day for a chance to win a <strong>1 GB</strong> or <strong>2 GB</strong> Free Data code you can redeem instantly on the <strong>Buy Now</strong> page!
+            Spin once every day for a chance to win a <strong>1 GB</strong> or <strong>2 GB</strong> MTN Free Data code you can redeem instantly on the <strong>Buy Now</strong> page!
           </p>
         </div>
         <Link
@@ -272,7 +272,7 @@ export default function SpinAndWinPage() {
               </>
             ) : data?.canSpinToday ? (
               <>
-                <Sparkles className="h-4 w-4" />
+                <Disc className="h-4 w-4" />
                 Spin Now (Free)
               </>
             ) : (

@@ -20,7 +20,6 @@ import {
   ArrowRight,
   Lightbulb,
   BookOpen,
-  Sparkles,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -439,7 +438,7 @@ export default function UserGuidePage() {
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-900 p-4 text-slate-100 shadow-inner space-y-1.5">
                       <div className="flex items-center justify-between mb-2">
                         <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                          <Sparkles className="h-3 w-3" /> Quick Visual Map
+                          <BookOpen className="h-3 w-3" /> Quick Visual Map
                         </span>
                         <div className="flex gap-1">
                           <span className="h-2 w-2 rounded-full bg-rose-400/70" />

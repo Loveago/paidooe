@@ -3,29 +3,19 @@
 import React, { useState } from "react";
 import { Gift, Loader2, X, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/components/toast";
-import { getNetworkFromGhanaPhone } from "@/lib/phone-utils";
 
 export function FreeDataRedeemButton() {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [network, setNetwork] = useState("MTN");
   const [busy, setBusy] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const handlePhoneChange = (val: string) => {
-    setPhoneNumber(val);
-    const detected = getNetworkFromGhanaPhone(val);
-    if (detected && ["MTN", "TELECEL", "AIRTELTIGO"].includes(detected)) {
-      setNetwork(detected);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !phoneNumber.trim()) {
-      toast("Enter both your Free Data code and phone number.", "error");
+      toast("Enter both your Free Data code and MTN phone number.", "error");
       return;
     }
     setBusy(true);
@@ -37,7 +27,7 @@ export function FreeDataRedeemButton() {
         body: JSON.stringify({
           code: code.trim().toUpperCase(),
           phoneNumber: phoneNumber.trim(),
-          network,
+          network: "MTN",
         }),
       });
       const json = await res.json();
@@ -126,32 +116,25 @@ export function FreeDataRedeemButton() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Recipient Phone Number
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Recipient MTN Phone Number
+                  </label>
+                  <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                    MTN Only
+                  </span>
+                </div>
                 <input
                   type="tel"
                   value={phoneNumber}
-                  onChange={(e) => handlePhoneChange(e.target.value)}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
                   placeholder="0241234567"
                   required
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Network
-                </label>
-                <select
-                  value={network}
-                  onChange={(e) => setNetwork(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="MTN">MTN</option>
-                  <option value="TELECEL">Telecel</option>
-                  <option value="AIRTELTIGO">AirtelTigo</option>
-                </select>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Free Data codes work strictly on the <strong>MTN</strong> network.
+                </p>
               </div>
 
               <button

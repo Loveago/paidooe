@@ -27,15 +27,12 @@ export async function POST(request: NextRequest) {
       return apiError(403, `This number (${normPhone}) is blocked from receiving data bundles.`);
     }
 
-    let network = String(body?.network || "").trim().toUpperCase();
-    if (!["MTN", "TELECEL", "AIRTELTIGO"].includes(network)) {
-      const detected = getNetworkFromGhanaPhone(normPhone);
-      if (detected && ["MTN", "TELECEL", "AIRTELTIGO"].includes(detected)) {
-        network = detected;
-      } else {
-        return apiError(400, "Select a valid network (MTN, TELECEL, or AIRTELTIGO).");
-      }
+    // Free Data codes (Spin & Win and Admin-generated) are strictly for MTN only
+    const requestedNet = String(body?.network || "MTN").trim().toUpperCase();
+    if (requestedNet && requestedNet !== "MTN") {
+      return apiError(400, "Free Data codes can only be redeemed on MTN numbers.");
     }
+    const network = "MTN";
 
     let redeemedResult: { orderId: number; gbAmount: number; network: string; phoneNumber: string };
 

@@ -28,6 +28,8 @@ import {
   Plus,
   Clock,
   HelpCircle,
+  Gift,
+  BookOpen,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useTheme } from "next-themes";
@@ -61,6 +63,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Statistics", icon: LayoutDashboard },
   { href: "/dashboard/buy-now", label: "Buy Bundle", icon: Zap },
   { href: "/dashboard/send", label: "Bulk Order", icon: ShoppingCart },
+  { href: "/dashboard/spin", label: "Spin & Win", icon: Gift },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
   { href: "/dashboard/customers", label: "Customers", icon: Users },
   { href: "/dashboard/packages", label: "Products", icon: Package },
@@ -72,6 +75,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/storefront", label: "Storefront", icon: Store },
   { href: "/dashboard/affiliate", label: "Affiliate Network", icon: Share2 },
   { href: "/dashboard/reports", label: "Reports", icon: BarChart3 },
+  { href: "/dashboard/guide", label: "Guide & Tutorials", icon: BookOpen },
   { href: "/admin", label: "Admin Center", icon: Shield, adminOnly: true },
 ];
 
