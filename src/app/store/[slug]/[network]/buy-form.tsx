@@ -407,6 +407,10 @@ export function NetworkBuyForm({
     detectedCarrier &&
     targetNetwork &&
     detectedCarrier.network !== targetNetwork &&
+    !(
+      detectedCarrier.network === "AIRTELTIGO" &&
+      targetNetwork === "AIRTELTIGO_BIGTIME"
+    ) &&
     phoneValid;
 
   if (unavailableReason) {

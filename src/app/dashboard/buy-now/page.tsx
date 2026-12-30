@@ -997,9 +997,14 @@ export default function BuyNowPage() {
                   detectedCarrier !== modalPkg.network &&
                   !(
                     detectedCarrier === "AIRTELTIGO" &&
-                    ["AT_BIGTIME", "AT_BIG_TIME", "AT BIG TIME", "BIGTIME"].includes(
-                      modalPkg.network.toUpperCase()
-                    )
+                    [
+                      "AIRTELTIGO_BIGTIME",
+                      "AIRTELTIGO_BIG_TIME",
+                      "AT_BIGTIME",
+                      "AT_BIG_TIME",
+                      "AT BIG TIME",
+                      "BIGTIME",
+                    ].includes(modalPkg.network.toUpperCase())
                   ) && (
                   <p className="text-[11px] text-[#D97706] dark:text-[#F59E0B]">
                     Prefix looks like {detectedCarrier}, but you selected {modalMeta.label} (ok if ported).
