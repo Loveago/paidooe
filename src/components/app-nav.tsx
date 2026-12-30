@@ -101,6 +101,7 @@ export const userNav: NavItem[] = [
   { href: "/dashboard/mtn-verification", label: "MTN Verification", icon: CheckCircle2 },
   { href: "/dashboard/api", label: "API", icon: BookOpen },
   { href: "/dashboard/packages", label: "Packages", icon: Package },
+  { href: "/dashboard/guide", label: "Guide & Tutorials", icon: BookOpen },
   { href: "/dashboard/reports", label: "Reports", icon: FileBarChart },
   { href: "/dashboard/profile", label: "Profile", icon: User, mobileOnly: true },
 ];
