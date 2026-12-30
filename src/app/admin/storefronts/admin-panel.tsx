@@ -376,6 +376,10 @@ export function AdminStorefrontPanel({
     () => storefronts.filter((s) => s.status === "ENABLED").length,
     [storefronts]
   );
+  const [balanceSort, setBalanceSort] = React.useState<
+    "available_desc" | "available_asc" | "pending_desc" | "pending_asc"
+  >("available_desc");
+
   const filteredBalances = React.useMemo(() => {
     const q = balanceSearch.trim().toLowerCase();
     const list = q
@@ -383,8 +387,17 @@ export function AdminStorefrontPanel({
           [s.name, s.slug, s.owner, s.status].some((v) => v.toLowerCase().includes(q))
         )
       : [...storefronts];
+    if (balanceSort === "available_asc") {
+      return list.sort((a, b) => (a.availableBalance ?? 0) - (b.availableBalance ?? 0));
+    }
+    if (balanceSort === "pending_desc") {
+      return list.sort((a, b) => (b.pendingBalance ?? 0) - (a.pendingBalance ?? 0));
+    }
+    if (balanceSort === "pending_asc") {
+      return list.sort((a, b) => (a.pendingBalance ?? 0) - (b.pendingBalance ?? 0));
+    }
     return list.sort((a, b) => (b.availableBalance ?? 0) - (a.availableBalance ?? 0));
-  }, [storefronts, balanceSearch]);
+  }, [storefronts, balanceSearch, balanceSort]);
 
   async function toggleMasterStorefronts() {
     setTogglingMaster(true);
@@ -589,14 +602,27 @@ export function AdminStorefrontPanel({
 
       {activeTab === "balances" && (
         <div className="space-y-4">
-          <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={balanceSearch}
-              onChange={(e) => setBalanceSearch(e.target.value)}
-              placeholder="Search store, slug, owner..."
-              className={`${inputCls} pl-9`}
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] max-w-sm flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={balanceSearch}
+                onChange={(e) => setBalanceSearch(e.target.value)}
+                placeholder="Search store, slug, owner..."
+                className={`${inputCls} pl-9`}
+              />
+            </div>
+            <select
+              value={balanceSort}
+              onChange={(e) => setBalanceSort(e.target.value as typeof balanceSort)}
+              aria-label="Sort balances"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-[#11141D] dark:text-slate-200"
+            >
+              <option value="available_desc">Available: High → Low</option>
+              <option value="available_asc">Available: Low → High</option>
+              <option value="pending_desc">Pending Clearance: High → Low</option>
+              <option value="pending_asc">Pending Clearance: Low → High</option>
+            </select>
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#11141D]">
@@ -606,8 +632,34 @@ export function AdminStorefrontPanel({
                   <th className="px-4 py-2.5">Storefront</th>
                   <th className="px-4 py-2.5">Owner</th>
                   <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Available Balance</th>
-                  <th className="px-4 py-2.5 text-right">Pending Balance</th>
+                  <th className="px-4 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBalanceSort((prev) =>
+                          prev === "available_desc" ? "available_asc" : "available_desc"
+                        )
+                      }
+                      className="inline-flex items-center gap-1 uppercase hover:text-violet-600 dark:hover:text-violet-400 cursor-pointer"
+                    >
+                      <span>Available Balance</span>
+                      {balanceSort === "available_desc" ? "↓" : balanceSort === "available_asc" ? "↑" : ""}
+                    </button>
+                  </th>
+                  <th className="px-4 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBalanceSort((prev) =>
+                          prev === "pending_desc" ? "pending_asc" : "pending_desc"
+                        )
+                      }
+                      className="inline-flex items-center gap-1 uppercase hover:text-violet-600 dark:hover:text-violet-400 cursor-pointer"
+                    >
+                      <span>Pending Clearance</span>
+                      {balanceSort === "pending_desc" ? "↓" : balanceSort === "pending_asc" ? "↑" : ""}
+                    </button>
+                  </th>
                   <th className="px-4 py-2.5 text-right">Orders</th>
                 </tr>
               </thead>
