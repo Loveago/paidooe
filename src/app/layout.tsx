@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ToastProvider } from "@/components/toast";
 import { NavigationProgress } from "@/components/navigation-progress";
+import { InstallAppPrompt } from "@/components/pwa/install-app-prompt";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -31,18 +32,26 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
+  themeColor: "#4f46e5",
 };
 
 export const metadata: Metadata = {
   title: "Toppify — Telecom & Data Distribution",
   description:
     "Ghana's precision telecom and data bundle distribution platform for MTN, Telecel, and AirtelTigo.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: "Toppify",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon.svg", type: "image/svg+xml" },
     ],
     apple: [
-      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
 };
@@ -59,7 +68,10 @@ export default function RootLayout({
       <body className="min-h-screen overflow-x-clip font-sans antialiased">
         <NavigationProgress />
         <ThemeProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            {children}
+            <InstallAppPrompt />
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>
