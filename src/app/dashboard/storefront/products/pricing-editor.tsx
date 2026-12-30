@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent } from "lucide-react";
+import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/components/toast";
 
 interface Pkg {
@@ -270,6 +270,34 @@ export function PricingEditor({
     }
   }
 
+  async function applyBulkVisibility(isActive: boolean) {
+    if (selected.size === 0) return;
+    setBulkBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/storefront/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packageIds: [...selected], isActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Bulk update failed");
+      setMsg({
+        kind: "ok",
+        text: isActive
+          ? `Shown ${data.updated} package(s) on your storefront.`
+          : `Hidden ${data.updated} package(s) from your storefront.`,
+      });
+      setSelected(new Set());
+      await refreshData(false);
+      router.refresh();
+    } catch (e) {
+      setMsg({ kind: "err", text: e instanceof Error ? e.message : "Bulk update failed" });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function applyBulk() {
     setBulkBusy(true);
     setMsg(null);
@@ -356,6 +384,26 @@ export function PricingEditor({
             >
               {bulkBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Apply to ({selected.size}) Selected</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyBulkVisibility(false)}
+              disabled={bulkBusy || selected.size === 0 || disabled}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-40 transition cursor-pointer"
+              title="Hide all selected packages from your storefront"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              <span>Bulk Hide ({selected.size})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyBulkVisibility(true)}
+              disabled={bulkBusy || selected.size === 0 || disabled}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 transition cursor-pointer"
+              title="Show all selected packages on your storefront"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Show ({selected.size})</span>
             </button>
           </div>
         </div>

@@ -128,6 +128,72 @@ export async function POST(request: NextRequest) {
   }
 }
 
+/** Bulk show/hide selected storefront packages without changing prices. */
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await requireUser();
+    const storefront = await requireStorefront(user.id);
+    if (storefront.status !== "ENABLED") return apiError(403, "Storefront is not active");
+    const body = await request.json().catch(() => ({}));
+    const packageIds: string[] = Array.isArray(body?.packageIds)
+      ? body.packageIds.filter((id: unknown): id is string => typeof id === "string" && id.trim().length > 0)
+      : [];
+    const isActive = Boolean(body?.isActive);
+
+    if (packageIds.length === 0) {
+      return apiError(400, "Select at least one package.");
+    }
+
+    const packages = await prisma.dataPackage.findMany({
+      where: { id: { in: packageIds } },
+    });
+    if (packages.length === 0) {
+      return apiError(404, "No matching packages found.");
+    }
+
+    const existingRows = await prisma.storefrontProduct.findMany({
+      where: { storefrontId: storefront.id, packageId: { in: packages.map((p) => p.id) } },
+      select: { packageId: true },
+    });
+    const existingSet = new Set(existingRows.map((r) => r.packageId));
+
+    const missingPkgs = packages.filter((p) => !existingSet.has(p.id));
+    const missingWithCost = await Promise.all(
+      missingPkgs.map(async (pkg) => ({
+        pkg,
+        cost: toPesewas(await resolveUserWholesalePrice(user, pkg)),
+      }))
+    );
+
+    await prisma.$transaction([
+      prisma.storefrontProduct.updateMany({
+        where: {
+          storefrontId: storefront.id,
+          packageId: { in: packages.map((p) => p.id) },
+        },
+        data: { isActive },
+      }),
+      ...missingWithCost.map(({ pkg, cost }) =>
+        prisma.storefrontProduct.create({
+          data: {
+            storefrontId: storefront.id,
+            packageId: pkg.id,
+            sellingPrice: cost,
+            isActive,
+          },
+        })
+      ),
+    ]);
+
+    return NextResponse.json({
+      updated: packages.length,
+      isActive,
+    });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
 /** Deactivate a product (rows are kept for order history). */
 export async function DELETE(request: NextRequest) {
   try {
