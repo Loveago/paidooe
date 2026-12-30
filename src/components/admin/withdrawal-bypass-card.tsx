@@ -14,13 +14,29 @@ export function WithdrawalBypassCard({
   bypassAll,
   bypassUserIdsJson,
   onChange,
+  title = "Bypass Minimum Withdrawal (Withdraw Less)",
+  description,
+  globalHint,
+  emptyHint = "No users bypassed yet. Normal minimum withdrawal rules apply to everyone.",
+  searchPlaceholder = "Search user by name, email, or phone to allow bypass...",
+  variant = "emerald",
+  onSetGlobal,
+  onSetUserIds,
 }: {
   bypassAll: boolean;
   bypassUserIdsJson: string;
-  onChange: (patch: {
+  onChange?: (patch: {
     storefront_min_withdrawal_bypass_all?: string;
     storefront_min_withdrawal_bypass_user_ids?: string;
   }) => void;
+  title?: string;
+  description?: React.ReactNode;
+  globalHint?: string;
+  emptyHint?: string;
+  searchPlaceholder?: string;
+  variant?: "emerald" | "amber";
+  onSetGlobal?: (nextVal: string) => void;
+  onSetUserIds?: (nextJson: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<MiniUser[]>([]);
@@ -85,29 +101,55 @@ export function WithdrawalBypassCard({
     return () => clearTimeout(timer);
   }, [search]);
 
+  const setGlobal = (val: "true" | "false") => {
+    if (onSetGlobal) onSetGlobal(val);
+    else onChange?.({ storefront_min_withdrawal_bypass_all: val });
+  };
+
+  const setUserIds = (json: string) => {
+    if (onSetUserIds) onSetUserIds(json);
+    else onChange?.({ storefront_min_withdrawal_bypass_user_ids: json });
+  };
+
   const addUser = (u: MiniUser) => {
     if (selectedIds.includes(u.id)) return;
     const next = [...selectedIds, u.id];
     setKnownUsers((prev) => ({ ...prev, [u.id]: u }));
-    onChange({ storefront_min_withdrawal_bypass_user_ids: JSON.stringify(next) });
+    setUserIds(JSON.stringify(next));
     setSearch("");
     setResults([]);
   };
 
   const removeUser = (id: string) => {
     const next = selectedIds.filter((x) => x !== id);
-    onChange({ storefront_min_withdrawal_bypass_user_ids: JSON.stringify(next) });
+    setUserIds(JSON.stringify(next));
   };
 
+  const isAmber = variant === "amber";
+
   return (
-    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20 space-y-3">
+    <div
+      className={`rounded-xl border p-4 space-y-3 ${
+        isAmber
+          ? "border-amber-200/80 bg-amber-50/40 dark:border-amber-800/60 dark:bg-amber-950/20"
+          : "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-800/60 dark:bg-emerald-950/20"
+      }`}
+    >
       <div className="space-y-1">
         <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          Bypass Minimum Withdrawal (Withdraw Less)
+          <ShieldCheck
+            className={`h-3.5 w-3.5 ${
+              isAmber ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
+            }`}
+          />
+          {title}
         </h4>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-          Allow either <strong>selected users</strong> or <strong>everyone globally</strong> to withdraw below the minimum MoMo withdrawal (and compulsory percentage), down to GHS 1.00 (above fee).
+          {description ?? (
+            <>
+              Allow either <strong>selected users</strong> or <strong>everyone globally</strong> to withdraw below the minimum MoMo withdrawal (and compulsory percentage), down to GHS 1.00 (above fee).
+            </>
+          )}
         </p>
       </div>
 
@@ -115,10 +157,12 @@ export function WithdrawalBypassCard({
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => onChange({ storefront_min_withdrawal_bypass_all: "false" })}
+          onClick={() => setGlobal("false")}
           className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
             !bypassAll
-              ? "border-emerald-600 bg-emerald-600 text-white"
+              ? isAmber
+                ? "border-amber-600 bg-amber-600 text-white"
+                : "border-emerald-600 bg-emerald-600 text-white"
               : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           }`}
         >
@@ -127,10 +171,12 @@ export function WithdrawalBypassCard({
         </button>
         <button
           type="button"
-          onClick={() => onChange({ storefront_min_withdrawal_bypass_all: "true" })}
+          onClick={() => setGlobal("true")}
           className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
             bypassAll
-              ? "border-emerald-600 bg-emerald-600 text-white"
+              ? isAmber
+                ? "border-amber-600 bg-amber-600 text-white"
+                : "border-emerald-600 bg-emerald-600 text-white"
               : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           }`}
         >
@@ -140,8 +186,15 @@ export function WithdrawalBypassCard({
       </div>
 
       {bypassAll ? (
-        <p className="rounded-lg border border-emerald-300/70 bg-white/80 px-3 py-2 text-[11px] font-semibold text-emerald-800 dark:border-emerald-700/60 dark:bg-slate-900/60 dark:text-emerald-300">
-          Global bypass is ON — every user can withdraw below the minimum withdrawal (minimum GHS 1.00, above fee). Remember to click Save Settings.
+        <p
+          className={`rounded-lg border bg-white/80 px-3 py-2 text-[11px] font-semibold dark:bg-slate-900/60 ${
+            isAmber
+              ? "border-amber-300/70 text-amber-800 dark:border-amber-700/60 dark:text-amber-300"
+              : "border-emerald-300/70 text-emerald-800 dark:border-emerald-700/60 dark:text-emerald-300"
+          }`}
+        >
+          {globalHint ??
+            "Global bypass is ON — every user can withdraw below the minimum withdrawal (minimum GHS 1.00, above fee). Remember to click Save Settings."}
         </p>
       ) : (
         <div className="space-y-2.5">
@@ -152,7 +205,7 @@ export function WithdrawalBypassCard({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search user by name, email, or phone to allow bypass..."
+              placeholder={searchPlaceholder}
               className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
             />
             {(results.length > 0 || searching) && search.trim() && (
@@ -192,9 +245,7 @@ export function WithdrawalBypassCard({
 
           {/* Selected users chips */}
           {selectedIds.length === 0 ? (
-            <p className="text-[11px] text-slate-400">
-              No users bypassed yet. Normal minimum withdrawal rules apply to everyone.
-            </p>
+            <p className="text-[11px] text-slate-400">{emptyHint}</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {selectedIds.map((id) => {

@@ -6,20 +6,32 @@ import { createAndSendMomoOtp, verifyMomoOtp, normalizeMomoPhone } from "@/lib/s
 import { applyLedgerEntry, toPesewas } from "@/lib/storefront";
 
 export const MAIN_WALLET_TRANSFER_KEY = "main_wallet_transfer_enabled";
+export const MAIN_WALLET_TRANSFER_USERS_KEY = "main_wallet_transfer_user_ids";
 
-async function isMainWalletTransferEnabled(): Promise<boolean> {
-  const row = await prisma.systemSetting.findUnique({
-    where: { key: MAIN_WALLET_TRANSFER_KEY },
-    select: { value: true },
+async function canUserTransferMainWallet(userId: string): Promise<boolean> {
+  const rows = await prisma.systemSetting.findMany({
+    where: {
+      key: { in: [MAIN_WALLET_TRANSFER_KEY, MAIN_WALLET_TRANSFER_USERS_KEY] },
+    },
+    select: { key: true, value: true },
   });
-  return row?.value === "true";
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  if (map.get(MAIN_WALLET_TRANSFER_KEY) === "true") return true;
+  const rawIds = map.get(MAIN_WALLET_TRANSFER_USERS_KEY);
+  if (!rawIds) return false;
+  try {
+    const parsed = JSON.parse(rawIds);
+    return Array.isArray(parsed) && parsed.includes(userId);
+  } catch {
+    return false;
+  }
 }
 
 export async function GET() {
   try {
     const user = await requireUser();
     const [enabled, freshUser, storefront] = await Promise.all([
-      isMainWalletTransferEnabled(),
+      canUserTransferMainWallet(user.id),
       prisma.user.findUnique({
         where: { id: user.id },
         select: { balance: true },
@@ -45,7 +57,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
-    const enabled = await isMainWalletTransferEnabled();
+    const enabled = await canUserTransferMainWallet(user.id);
     if (!enabled) {
       return apiError(403, "Main wallet transfer is currently disabled by the administrator.");
     }
