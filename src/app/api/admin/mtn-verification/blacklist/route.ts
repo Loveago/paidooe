@@ -7,6 +7,7 @@ import {
   addBlacklistNumbers,
   removeBlacklistNumbers,
   getStorefrontBlacklistEntries,
+  getAllStorefrontBlacklistEntries,
   addStorefrontBlacklistNumbers,
   removeStorefrontBlacklistNumbers,
 } from "@/lib/blacklist";
@@ -20,17 +21,61 @@ export async function GET(request: NextRequest) {
     const search = (params.get("search") || "").trim().toLowerCase();
 
     if (listStorefronts) {
-      const storefronts = await prisma.storefront.findMany({
-        orderBy: { name: "asc" },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          status: true,
-          user: { select: { name: true, email: true } },
-        },
+      const [storefronts, allSf] = await Promise.all([
+        prisma.storefront.findMany({
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            status: true,
+            user: { select: { name: true, email: true } },
+          },
+        }),
+        getAllStorefrontBlacklistEntries(),
+      ]);
+      return NextResponse.json({
+        storefronts,
+        storefrontCounts: allSf.countsByStorefront,
+        totalStorefrontBlocked: allSf.entries.length,
       });
-      return NextResponse.json({ storefronts });
+    }
+
+    if (storefrontId === "__all__") {
+      const [allSf, storefronts] = await Promise.all([
+        getAllStorefrontBlacklistEntries(),
+        prisma.storefront.findMany({
+          select: { id: true, name: true, slug: true },
+        }),
+      ]);
+      const sfMap = new Map(storefronts.map((s) => [s.id, s]));
+      const enriched = allSf.entries.map((e) => {
+        const sf = sfMap.get(e.storefrontId);
+        return {
+          ...e,
+          storefrontName: sf?.name || "Unknown Storefront",
+          storefrontSlug: sf?.slug || "",
+        };
+      });
+      const digitsSearch = search.replace(/\D/g, "");
+      const filtered = search
+        ? enriched.filter(
+            (e) =>
+              e.number.includes(digitsSearch || search) ||
+              e.reason.toLowerCase().includes(search) ||
+              e.addedBy.toLowerCase().includes(search) ||
+              e.storefrontName.toLowerCase().includes(search) ||
+              e.storefrontSlug.toLowerCase().includes(search)
+          )
+        : enriched;
+
+      return NextResponse.json({
+        scope: "storefront",
+        storefrontId: "__all__",
+        total: enriched.length,
+        storefrontCounts: allSf.countsByStorefront,
+        entries: filtered,
+      });
     }
 
     const entries = storefrontId

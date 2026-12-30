@@ -48,6 +48,9 @@ export default function AdminUsersPage() {
   const [registrationPayment, setRegistrationPayment] = React.useState("");
   const [affiliateLevel, setAffiliateLevel] = React.useState("");
   const [hasStorefront, setHasStorefront] = React.useState("");
+  const [purchaseActivity, setPurchaseActivity] = React.useState<"" | "active" | "inactive">("");
+  const [purchaseDays, setPurchaseDays] = React.useState("30");
+  const [customPurchaseDays, setCustomPurchaseDays] = React.useState("");
   const [sortBy, setSortBy] = React.useState("newest");
 
   // Counts for tabs/badges
@@ -146,6 +149,14 @@ export default function AdminUsersPage() {
     if (registrationPayment) params.set("registrationPayment", registrationPayment);
     if (affiliateLevel) params.set("affiliateLevel", affiliateLevel);
     if (hasStorefront) params.set("hasStorefront", hasStorefront);
+    if (purchaseActivity) {
+      const daysVal = purchaseDays === "custom" ? customPurchaseDays : purchaseDays;
+      const parsedDays = parseInt(daysVal, 10);
+      if (Number.isFinite(parsedDays) && parsedDays >= 1) {
+        params.set("purchaseActivity", purchaseActivity);
+        params.set("purchaseDays", String(parsedDays));
+      }
+    }
     if (sortBy && sortBy !== "newest") params.set("sortBy", sortBy);
 
     try {
@@ -162,7 +173,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, hasStorefront, sortBy, toast]);
+  }, [page, pageSize, q, role, status, balance, pricingProfileId, hasOrders, hasSignupCode, registrationPayment, affiliateLevel, hasStorefront, purchaseActivity, purchaseDays, customPurchaseDays, sortBy, toast]);
 
   React.useEffect(() => {
     const t = setTimeout(load, 250);
@@ -286,6 +297,7 @@ export default function AdminUsersPage() {
     Boolean(registrationPayment) ||
     Boolean(affiliateLevel) ||
     Boolean(hasStorefront) ||
+    Boolean(purchaseActivity) ||
     sortBy !== "newest";
 
   const clearAllFilters = () => {
@@ -299,6 +311,9 @@ export default function AdminUsersPage() {
     setRegistrationPayment("");
     setAffiliateLevel("");
     setHasStorefront("");
+    setPurchaseActivity("");
+    setPurchaseDays("30");
+    setCustomPurchaseDays("");
     setSortBy("newest");
     setPage(1);
   };
@@ -604,6 +619,55 @@ export default function AdminUsersPage() {
           <option value="yes">Has Storefront</option>
           <option value="no">No Storefront</option>
         </Select>
+
+        {/* Last Purchase Activity Filter (Active / Inactive) */}
+        <Select
+          value={purchaseActivity}
+          onChange={(e) => {
+            setPurchaseActivity(e.target.value as "" | "active" | "inactive");
+            setPage(1);
+          }}
+          className="w-48 h-9 text-xs font-medium"
+        >
+          <option value="">All Purchase Activity</option>
+          <option value="active">Active (Bought within…)</option>
+          <option value="inactive">Inactive (Not within…)</option>
+        </Select>
+
+        {purchaseActivity && (
+          <Select
+            value={purchaseDays}
+            onChange={(e) => {
+              setPurchaseDays(e.target.value);
+              setPage(1);
+            }}
+            className="w-44 h-9 text-xs font-medium"
+          >
+            <option value="7">Last 7 days</option>
+            <option value="14">Last 14 days</option>
+            <option value="30">Last 1 month (30d)</option>
+            <option value="60">Last 2 months (60d)</option>
+            <option value="90">Last 3 months (90d)</option>
+            <option value="180">Last 6 months (180d)</option>
+            <option value="365">Last 1 year (365d)</option>
+            <option value="custom">Custom days...</option>
+          </Select>
+        )}
+
+        {purchaseActivity && purchaseDays === "custom" && (
+          <Input
+            type="number"
+            min={1}
+            max={3650}
+            value={customPurchaseDays}
+            onChange={(e) => {
+              setCustomPurchaseDays(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Days (e.g. 45)"
+            className="w-32 h-9 text-xs"
+          />
+        )}
 
         {/* Sort Order */}
         <Select

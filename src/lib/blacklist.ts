@@ -294,6 +294,58 @@ export async function removeStorefrontBlacklistNumbers(
   return { removed, total: next.length };
 }
 
+export interface StorefrontBlacklistEntryWithStore extends BlacklistEntry {
+  storefrontId: string;
+}
+
+/**
+ * Returns every storefront-specific blacklist entry across all storefronts,
+ * sorted newest first, plus a per-storefront count map.
+ */
+export async function getAllStorefrontBlacklistEntries(): Promise<{
+  entries: StorefrontBlacklistEntryWithStore[];
+  countsByStorefront: Record<string, number>;
+}> {
+  const rows = await prisma.systemSetting.findMany({
+    where: { key: { startsWith: "storefront_blacklist:" } },
+    select: { key: true, value: true },
+  });
+
+  const entries: StorefrontBlacklistEntryWithStore[] = [];
+  const countsByStorefront: Record<string, number> = {};
+
+  for (const row of rows) {
+    const storefrontId = row.key.slice("storefront_blacklist:".length);
+    if (!storefrontId || !row.value) continue;
+    try {
+      const parsed = JSON.parse(row.value);
+      if (!Array.isArray(parsed)) continue;
+      let count = 0;
+      for (const item of parsed) {
+        if (!item || typeof item.number !== "string") continue;
+        const number = normalizeBlacklistPhone(item.number);
+        if (number.length < 9) continue;
+        count++;
+        entries.push({
+          storefrontId,
+          number,
+          reason: String(item.reason || "").trim(),
+          addedBy: String(item.addedBy || "Store Owner"),
+          addedAt: String(item.addedAt || new Date().toISOString()),
+        });
+      }
+      if (count > 0) {
+        countsByStorefront[storefrontId] = count;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  entries.sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  return { entries, countsByStorefront };
+}
+
 /**
  * Checks whether a phone number is blocked on a specific storefront.
  * Checks GLOBAL blacklist first, then that specific storefront's blacklist.

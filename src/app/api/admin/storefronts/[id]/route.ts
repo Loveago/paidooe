@@ -9,6 +9,7 @@ import {
   slugify,
   RESERVED_SLUGS,
   syncStorefrontProducts,
+  resolveStorefrontWholesalePrices,
   toPesewas,
 } from "@/lib/storefront";
 
@@ -50,10 +51,12 @@ export async function GET(
     await requireAdmin();
     const { id } = await params;
 
+    await syncStorefrontProducts(id);
+
     const storefront = await prisma.storefront.findUnique({
       where: { id },
       include: {
-        user: { select: { id: true, name: true, email: true, phone: true, username: true } },
+        user: { select: { id: true, name: true, email: true, phone: true, username: true, role: true, pricingProfileId: true, referredById: true } },
         products: {
           include: {
             dataPackage: {
@@ -78,7 +81,28 @@ export async function GET(
 
     if (!storefront) return apiError(404, "Storefront not found");
 
-    return NextResponse.json({ storefront }, { headers: { "Cache-Control": "no-store" } });
+    const allPkgs = await prisma.dataPackage.findMany({
+      where: { id: { in: storefront.products.map((p) => p.dataPackage.id) } },
+    });
+    const costsMap = await resolveStorefrontWholesalePrices(
+      {
+        id: storefront.user.id,
+        role: storefront.user.role,
+        pricingProfileId: storefront.user.pricingProfileId,
+        referredById: storefront.user.referredById,
+      },
+      allPkgs
+    );
+
+    const enriched = {
+      ...storefront,
+      products: storefront.products.map((p) => ({
+        ...p,
+        ownerCostGHS: costsMap.get(p.dataPackage.id) ?? p.dataPackage.retailPriceGHS ?? null,
+      })),
+    };
+
+    return NextResponse.json({ storefront: enriched }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleRouteError(err);
   }

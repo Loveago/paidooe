@@ -11,6 +11,19 @@ export interface WithdrawalSettings {
   feeType: WithdrawalFeeType;
   feePercent: number;
   feeFixedGHS: number;
+  balanceTierFeeEnabled: boolean; // When true: 0–30% of balance => GHS 1.00 capped, >30% => 1% fee
+  minWithdrawalBypassAll: boolean; // When true: all users can withdraw below min withdrawal
+  minWithdrawalBypassUserIds: string[]; // Specific user IDs allowed to bypass min withdrawal
+}
+
+export function canBypassMinWithdrawal(
+  userId: string | null | undefined,
+  settings: Pick<WithdrawalSettings, "minWithdrawalBypassAll" | "minWithdrawalBypassUserIds">
+): boolean {
+  if (settings.minWithdrawalBypassAll) return true;
+  if (!userId) return false;
+  return Array.isArray(settings.minWithdrawalBypassUserIds) &&
+    settings.minWithdrawalBypassUserIds.includes(userId);
 }
 
 const DEFAULT_MIN_WITHDRAWAL = 50;
@@ -34,15 +47,36 @@ const DEFAULT_FEE_FIXED = 1;
  */
 export function computeEffectiveMinWithdrawal(
   balanceGHS: number,
-  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "maxWithdrawalGHS" | "minWithdrawalPercent">
+  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "maxWithdrawalGHS" | "minWithdrawalPercent"> & {
+    minWithdrawalBypassAll?: boolean;
+    minWithdrawalBypassUserIds?: string[];
+  },
+  userId?: string | null
 ): {
   effectiveMinGHS: number;
   maxAllowedGHS: number;
   compulsoryPercentMinGHS: number;
   appliedByPercent: boolean;
+  bypassed: boolean;
 } {
   const safeBalance = Number.isFinite(balanceGHS) && balanceGHS > 0 ? balanceGHS : 0;
   const maxAllowedGHS = Math.round(Math.max(0, Math.min(safeBalance, settings.maxWithdrawalGHS)) * 100) / 100;
+
+  if (
+    canBypassMinWithdrawal(userId, {
+      minWithdrawalBypassAll: Boolean(settings.minWithdrawalBypassAll),
+      minWithdrawalBypassUserIds: settings.minWithdrawalBypassUserIds ?? [],
+    })
+  ) {
+    return {
+      effectiveMinGHS: 1,
+      maxAllowedGHS,
+      compulsoryPercentMinGHS: 0,
+      appliedByPercent: false,
+      bypassed: true,
+    };
+  }
+
   const pct =
     Number.isFinite(settings.minWithdrawalPercent) && settings.minWithdrawalPercent > 0
       ? Math.min(100, settings.minWithdrawalPercent)
@@ -60,6 +94,7 @@ export function computeEffectiveMinWithdrawal(
     maxAllowedGHS,
     compulsoryPercentMinGHS,
     appliedByPercent,
+    bypassed: false,
   };
 }
 
@@ -89,8 +124,44 @@ export interface TieredWithdrawalFeeResult {
  */
 export function computeTieredWithdrawalFee(
   amountGHS: number,
-  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "feeType" | "feePercent" | "feeFixedGHS">
+  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "feeType" | "feePercent" | "feeFixedGHS"> & {
+    balanceTierFeeEnabled?: boolean;
+  },
+  balanceGHS?: number
 ): TieredWithdrawalFeeResult {
+  // Optional Admin Toggle: Balance-based 2-tier fee rule
+  //   - 0% to 30% of actual balance -> GHS 1.00 capped
+  //   - > 30% of actual balance      -> 1% of withdrawal amount
+  if (
+    settings.balanceTierFeeEnabled &&
+    Number.isFinite(amountGHS) &&
+    amountGHS > 0 &&
+    typeof balanceGHS === "number" &&
+    Number.isFinite(balanceGHS) &&
+    balanceGHS > 0
+  ) {
+    const pctOfBalance = Math.round((amountGHS / balanceGHS) * 10000) / 100;
+    if (pctOfBalance <= 30) {
+      return {
+        feeGHS: 1,
+        label: `GHS 1.00 flat (${pctOfBalance.toFixed(1)}% of balance · ≤30%)`,
+        isTiered: true,
+        tierExcessPercent: null,
+        tierFeePercent: null,
+        actualExcessPercent: 0,
+      };
+    }
+    const feeGHS = Math.round(amountGHS * 0.01 * 100) / 100;
+    return {
+      feeGHS,
+      label: `1% (${pctOfBalance.toFixed(1)}% of balance · >30%)`,
+      isTiered: true,
+      tierExcessPercent: 30,
+      tierFeePercent: 1,
+      actualExcessPercent: pctOfBalance,
+    };
+  }
+
   const minGHS = Math.max(0.01, settings.minWithdrawalGHS || 0);
   const actualExcessPercent =
     Number.isFinite(amountGHS) && amountGHS > minGHS
@@ -169,6 +240,9 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
           "storefront_withdrawal_fee_type",
           "storefront_withdrawal_fee_percent",
           "storefront_withdrawal_fee_fixed",
+          "storefront_withdrawal_balance_tier_enabled",
+          "storefront_min_withdrawal_bypass_all",
+          "storefront_min_withdrawal_bypass_user_ids",
         ],
       },
     },
@@ -204,6 +278,19 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
       ? Math.round(feeFixedRaw * 100) / 100
       : DEFAULT_FEE_FIXED;
 
+  let minWithdrawalBypassUserIds: string[] = [];
+  const rawBypassIds = map.get("storefront_min_withdrawal_bypass_user_ids");
+  if (rawBypassIds) {
+    try {
+      const parsed = JSON.parse(rawBypassIds);
+      if (Array.isArray(parsed)) {
+        minWithdrawalBypassUserIds = parsed.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+      }
+    } catch {
+      minWithdrawalBypassUserIds = [];
+    }
+  }
+
   return {
     enabled: map.get("storefront_withdrawal_enabled") !== "false",
     autoApprove: map.get("storefront_auto_approve_withdrawal") === "true",
@@ -213,5 +300,8 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
     feeType,
     feePercent,
     feeFixedGHS,
+    balanceTierFeeEnabled: map.get("storefront_withdrawal_balance_tier_enabled") === "true",
+    minWithdrawalBypassAll: map.get("storefront_min_withdrawal_bypass_all") === "true",
+    minWithdrawalBypassUserIds,
   };
 }

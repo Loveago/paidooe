@@ -265,6 +265,24 @@ export async function getProviderForNetwork(
 
 export const TSK_UNVERIFIED_QUEUE_TAG = "[TSK_UNVERIFIED_QUEUE]";
 export const TSK_UNVERIFIED_QUEUE_THRESHOLD = 5;
+export const TSK_UNVERIFIED_AUTO_QUEUE_KEY = "tsk_unverified_auto_queue_enabled";
+
+export async function isTskUnverifiedAutoQueueEnabled(): Promise<boolean> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: TSK_UNVERIFIED_AUTO_QUEUE_KEY },
+    select: { value: true },
+  });
+  return row?.value !== "false";
+}
+
+export async function setTskUnverifiedAutoQueueEnabled(enabled: boolean): Promise<boolean> {
+  await prisma.systemSetting.upsert({
+    where: { key: TSK_UNVERIFIED_AUTO_QUEUE_KEY },
+    create: { key: TSK_UNVERIFIED_AUTO_QUEUE_KEY, value: enabled ? "true" : "false" },
+    update: { value: enabled ? "true" : "false" },
+  });
+  return enabled;
+}
 
 export function isTskUnverifiedQueued(failureReason?: string | null): boolean {
   return typeof failureReason === "string" && failureReason.trim().startsWith(TSK_UNVERIFIED_QUEUE_TAG);
@@ -575,8 +593,11 @@ export async function dispatchOrder(
         } catch {}
       }
 
+      const autoQueueEnabled = isUnverified ? await isTskUnverifiedAutoQueueEnabled() : false;
       const queuedNote = isUnverified
-        ? `${TSK_UNVERIFIED_QUEUE_TAG} Unverified on TSK: ${rawErrMsg}`
+        ? autoQueueEnabled
+          ? `${TSK_UNVERIFIED_QUEUE_TAG} Unverified on TSK: ${rawErrMsg}`
+          : `[Provider Failed] Unverified on TSK: ${rawErrMsg}`
         : errMsg;
 
       await prisma.order.updateMany({
@@ -587,7 +608,9 @@ export async function dispatchOrder(
         data: {
           providerReference: null,
           failureReason: queuedNote,
-          ...(isUnverified ? { status: "PENDING", provider: "TOPUPGH" } : {}),
+          ...(isUnverified
+            ? { status: "PENDING", provider: autoQueueEnabled ? "TOPUPGH" : "MANUAL" }
+            : {}),
         },
       });
 
@@ -612,18 +635,28 @@ export async function dispatchOrder(
           status: isUnverified ? "PENDING" : order.status,
           previousStatus: order.status,
           note: isUnverified
-            ? `Queued in TSK Unverified -> TopUpGH Fallback Queue (unverified on TSK): ${rawErrMsg}`
+            ? autoQueueEnabled
+              ? `Queued in TSK Unverified -> TopUpGH Fallback Queue (unverified on TSK): ${rawErrMsg}`
+              : `Held on manual PENDING (auto-queue OFF; unverified on TSK): ${rawErrMsg}`
             : `Dispatch failed: ${errMsg}`,
           changedBy: "Tskconnect Gateway",
         },
       });
 
-      // If this unverified rejection brought the fallback queue to 5+, flush immediately to TopUpGH.
-      if (isUnverified) {
+      // If auto-queue is enabled and this unverified rejection brought the fallback queue to 5+, flush immediately to TopUpGH.
+      if (isUnverified && autoQueueEnabled) {
         await flushTskUnverifiedFallbackQueue({ trigger: "auto_threshold" }).catch(() => null);
         return {
           success: true,
           provider: "TOPUPGH",
+          status: "PENDING",
+          error: queuedNote,
+        };
+      }
+      if (isUnverified && !autoQueueEnabled) {
+        return {
+          success: false,
+          provider: "MANUAL",
           status: "PENDING",
           error: queuedNote,
         };
@@ -1944,6 +1977,21 @@ export async function flushTskUnverifiedFallbackQueue(
   message?: string;
 }> {
   const threshold = TSK_UNVERIFIED_QUEUE_THRESHOLD;
+
+  if (!options.force && options.trigger !== "admin_flush") {
+    const autoQueueEnabled = await isTskUnverifiedAutoQueueEnabled();
+    if (!autoQueueEnabled) {
+      return {
+        flushed: false,
+        count: 0,
+        threshold,
+        dispatched: 0,
+        failed: 0,
+        message: "TSK Unverified auto-forward to TopUpGH is currently turned OFF by admin.",
+      };
+    }
+  }
+
   const config = await getProviderRoutingConfig();
 
   if (!config.topupgh.enabled || !config.topupgh.apiKey || !config.topupgh.apiSecret) {

@@ -50,6 +50,7 @@ interface QueueResponse {
   count: number;
   threshold: number;
   readyToFlush: boolean;
+  autoQueueEnabled: boolean;
   topupghActive: boolean;
   tskVerificationEnabled: boolean;
   orders: QueuedOrder[];
@@ -62,6 +63,7 @@ export default function UnverifiedQueuePage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [flushing, setFlushing] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -88,6 +90,33 @@ export default function UnverifiedQueuePage() {
     }, 15000);
     return () => clearInterval(timer);
   }, [loadQueue]);
+
+  const handleToggleAutoQueue = async () => {
+    if (!data) return;
+    const nextEnabled = !data.autoQueueEnabled;
+    setToggling(true);
+    try {
+      const res = await fetch("/api/admin/orders/unverified-queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_auto_queue", enabled: nextEnabled }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error || "Failed to update auto-queue setting", "error");
+        return;
+      }
+      setData((prev) => (prev ? { ...prev, autoQueueEnabled: nextEnabled } : prev));
+      toast(
+        json.message || (nextEnabled ? "Auto-queue turned ON" : "Auto-queue turned OFF"),
+        nextEnabled ? "success" : "info"
+      );
+    } catch {
+      toast("Failed to update auto-queue setting", "error");
+    } finally {
+      setToggling(false);
+    }
+  };
 
   const handleFlush = async (force = false) => {
     if (!data || data.count === 0) return;
@@ -184,6 +213,34 @@ export default function UnverifiedQueuePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(data?.autoQueueEnabled)}
+            disabled={toggling || !data}
+            onClick={handleToggleAutoQueue}
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition cursor-pointer disabled:opacity-50",
+              data?.autoQueueEnabled
+                ? "border-emerald-500 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
+                : "border-rose-400 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300"
+            )}
+          >
+            <span
+              className={cn(
+                "relative inline-flex h-4 w-7 items-center rounded-full transition-colors",
+                data?.autoQueueEnabled ? "bg-emerald-500" : "bg-rose-500"
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-block h-3 w-3 transform rounded-full bg-white transition-transform",
+                  data?.autoQueueEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                )}
+              />
+            </span>
+            <span>{data?.autoQueueEnabled ? "Auto-Queue: ON" : "Auto-Queue: OFF"}</span>
+          </button>
           <button
             type="button"
             onClick={() => loadQueue(true)}
@@ -291,6 +348,12 @@ export default function UnverifiedQueuePage() {
               {data?.tskVerificationEnabled ? "ON" : "OFF"}
             </span>
           </div>
+          {data && !data.autoQueueEnabled && (
+            <p className="flex items-start gap-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+              <PauseCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              Auto-Queue is turned OFF — unverified TSK rejections are held on manual PENDING so you can export and handle them yourself.
+            </p>
+          )}
           {!data?.topupghActive && (
             <p className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />

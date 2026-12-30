@@ -89,6 +89,7 @@ export function AdminStorefrontPanel({
   const [selectedStoreIds, setSelectedStoreIds] = React.useState<Set<string>>(new Set());
   const [bulkStoreBusy, setBulkStoreBusy] = React.useState(false);
   const [editingStorefrontId, setEditingStorefrontId] = React.useState<string | null>(null);
+  const [editingStorefrontTab, setEditingStorefrontTab] = React.useState<"details" | "packages">("details");
 
   const statusCounts = React.useMemo(() => {
     const counts = {
@@ -1409,11 +1410,24 @@ export function AdminStorefrontPanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setEditingStorefrontId(s.id)}
+                      onClick={() => {
+                        setEditingStorefrontTab("details");
+                        setEditingStorefrontId(s.id);
+                      }}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                     >
                       <Pencil className="h-3 w-3" />
                       Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStorefrontTab("packages");
+                        setEditingStorefrontId(s.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-100 dark:border-violet-700/60 dark:bg-violet-500/15 dark:text-violet-300 dark:hover:bg-violet-500/25 cursor-pointer"
+                    >
+                      Prices
                     </button>
                     {s.status === "ENABLED" ? (
                       <button onClick={() => setStatus(s, "SUSPEND")} disabled={busy} className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-400 disabled:opacity-50 cursor-pointer">
@@ -1457,6 +1471,7 @@ export function AdminStorefrontPanel({
 
       <EditStorefrontModal
         storefrontId={editingStorefrontId}
+        initialTab={editingStorefrontTab}
         onClose={() => setEditingStorefrontId(null)}
         onSaved={() => router.refresh()}
       />

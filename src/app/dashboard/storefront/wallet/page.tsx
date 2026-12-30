@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { requireActiveStorefront, ensureWallet, fromPesewas } from "@/lib/storefront";
-import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
+import { getWithdrawalSettings, canBypassMinWithdrawal } from "@/lib/withdrawal-settings";
 import { WithdrawalExcessAlertModal } from "@/components/wallet/withdrawal-excess-alert-modal";
 import { WithdrawalForm } from "./withdrawal-form";
 import { TransferToMainCard } from "./transfer-to-main-card";
@@ -162,6 +162,8 @@ export default async function StorefrontWalletPage({
         minWithdrawalGHS={wdSettings.minWithdrawalGHS}
         maxWithdrawalGHS={wdSettings.maxWithdrawalGHS}
         minWithdrawalPercent={wdSettings.minWithdrawalPercent}
+        minWithdrawalBypassed={canBypassMinWithdrawal(user.id, wdSettings)}
+        balanceTierFeeEnabled={wdSettings.balanceTierFeeEnabled}
         withdrawalsEnabled={wdSettings.enabled}
       />
 

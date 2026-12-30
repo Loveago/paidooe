@@ -23,6 +23,9 @@ interface BlacklistEntry {
   reason: string;
   addedBy: string;
   addedAt: string;
+  storefrontId?: string;
+  storefrontName?: string;
+  storefrontSlug?: string;
 }
 
 interface StorefrontOption {
@@ -37,7 +40,9 @@ export default function BlacklistPage() {
   const { toast } = useToast();
   const [scope, setScope] = useState<"global" | "storefront">("global");
   const [storefronts, setStorefronts] = useState<StorefrontOption[]>([]);
+  const [storefrontCounts, setStorefrontCounts] = useState<Record<string, number>>({});
   const [selectedStorefrontId, setSelectedStorefrontId] = useState<string>("");
+  const [listMode, setListMode] = useState<"all" | "selected">("all");
   const [sfPickerOpen, setSfPickerOpen] = useState(false);
   const [sfSearch, setSfSearch] = useState("");
 
@@ -61,6 +66,9 @@ export default function BlacklistPage() {
       .then((json) => {
         if (json?.storefronts && Array.isArray(json.storefronts)) {
           setStorefronts(json.storefronts);
+          if (json.storefrontCounts && typeof json.storefrontCounts === "object") {
+            setStorefrontCounts(json.storefrontCounts);
+          }
           if (json.storefronts.length > 0 && !selectedStorefrontId) {
             setSelectedStorefrontId(json.storefronts[0].id);
           }
@@ -71,8 +79,13 @@ export default function BlacklistPage() {
   }, []);
 
   const loadEntries = useCallback(
-    async (q = search, activeScope = scope, sfId = selectedStorefrontId) => {
-      if (activeScope === "storefront" && !sfId) {
+    async (
+      q = search,
+      activeScope = scope,
+      sfId = selectedStorefrontId,
+      mode = listMode
+    ) => {
+      if (activeScope === "storefront" && mode === "selected" && !sfId) {
         setEntries([]);
         setTotal(0);
         setLoading(false);
@@ -82,7 +95,9 @@ export default function BlacklistPage() {
       try {
         const params = new URLSearchParams();
         if (q.trim()) params.set("search", q.trim());
-        if (activeScope === "storefront" && sfId) params.set("storefrontId", sfId);
+        if (activeScope === "storefront") {
+          params.set("storefrontId", mode === "all" ? "__all__" : sfId);
+        }
         const res = await fetch(
           `/api/admin/mtn-verification/blacklist?${params.toString()}`,
           { cache: "no-store" }
@@ -91,8 +106,17 @@ export default function BlacklistPage() {
         const json = await res.json();
         setEntries(Array.isArray(json.entries) ? json.entries : []);
         setTotal(Number(json.total ?? 0));
+        if (json.storefrontCounts && typeof json.storefrontCounts === "object") {
+          setStorefrontCounts(json.storefrontCounts);
+        }
         setSelected((prev) =>
-          prev.filter((n) => (json.entries || []).some((e: BlacklistEntry) => e.number === n))
+          prev.filter((k) =>
+            (json.entries || []).some((e: BlacklistEntry) =>
+              mode === "all" && activeScope === "storefront"
+                ? `${e.storefrontId}:${e.number}` === k
+                : e.number === k
+            )
+          )
         );
       } catch {
         toast("Failed to load blacklist.", "error");
@@ -100,13 +124,13 @@ export default function BlacklistPage() {
         setLoading(false);
       }
     },
-    [search, scope, selectedStorefrontId, toast]
+    [search, scope, selectedStorefrontId, listMode, toast]
   );
 
   useEffect(() => {
-    loadEntries(search, scope, selectedStorefrontId);
+    loadEntries(search, scope, selectedStorefrontId, listMode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, selectedStorefrontId]);
+  }, [scope, selectedStorefrontId, listMode]);
 
   const activeStorefront = storefronts.find((s) => s.id === selectedStorefrontId) || null;
 
@@ -141,9 +165,15 @@ export default function BlacklistPage() {
         `Added ${json.added} number(s) ${targetLabel}${json.duplicates ? `, ${json.duplicates} duplicate(s) skipped` : ""}${json.invalid ? `, ${json.invalid} invalid skipped` : ""}.`,
         json.added > 0 ? "success" : "info"
       );
+      if (scope === "storefront" && selectedStorefrontId && json.added > 0) {
+        setStorefrontCounts((prev) => ({
+          ...prev,
+          [selectedStorefrontId]: (prev[selectedStorefrontId] || 0) + Number(json.added || 0),
+        }));
+      }
       setNumbersInput("");
       setReasonInput("");
-      await loadEntries(search, scope, selectedStorefrontId);
+      await loadEntries(search, scope, selectedStorefrontId, listMode);
     } catch {
       toast("Error adding numbers to blacklist.", "error");
     } finally {
@@ -151,38 +181,74 @@ export default function BlacklistPage() {
     }
   };
 
-  const handleRemove = async (numbers: string[]) => {
-    if (numbers.length === 0) return;
+  const entryKey = (e: BlacklistEntry) =>
+    scope === "storefront" && listMode === "all" && e.storefrontId
+      ? `${e.storefrontId}:${e.number}`
+      : e.number;
+
+  const handleRemove = async (keys: string[]) => {
+    if (keys.length === 0) return;
+    const isAllSfMode = scope === "storefront" && listMode === "all";
     const ok = window.confirm(
-      scope === "storefront" && activeStorefront
-        ? `Remove ${numbers.length} number(s) from ${activeStorefront.name}'s blacklist?`
-        : `Remove ${numbers.length} number(s) from the global blacklist? They will be able to buy data again.`
+      isAllSfMode
+        ? `Remove ${keys.length} number(s) from their respective storefront blacklist(s)?`
+        : scope === "storefront" && activeStorefront
+        ? `Remove ${keys.length} number(s) from ${activeStorefront.name}'s blacklist?`
+        : `Remove ${keys.length} number(s) from the global blacklist? They will be able to buy data again.`
     );
     if (!ok) return;
     setRemoving(true);
     try {
-      const res = await fetch("/api/admin/mtn-verification/blacklist", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          numbers,
-          ...(scope === "storefront" ? { storefrontId: selectedStorefrontId } : {}),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast(json.error || "Failed to remove numbers.", "error");
-        return;
+      let totalRemoved = 0;
+      if (isAllSfMode) {
+        const grouped = new Map<string, string[]>();
+        for (const k of keys) {
+          const sep = k.indexOf(":");
+          if (sep === -1) continue;
+          const sfId = k.slice(0, sep);
+          const num = k.slice(sep + 1);
+          const list = grouped.get(sfId) || [];
+          list.push(num);
+          grouped.set(sfId, list);
+        }
+        for (const [sfId, nums] of grouped.entries()) {
+          const res = await fetch("/api/admin/mtn-verification/blacklist", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ numbers: nums, storefrontId: sfId }),
+          });
+          const json = await res.json();
+          if (!res.ok) {
+            toast(json.error || "Failed to remove numbers.", "error");
+            return;
+          }
+          totalRemoved += Number(json.removed || 0);
+        }
+      } else {
+        const res = await fetch("/api/admin/mtn-verification/blacklist", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            numbers: keys,
+            ...(scope === "storefront" ? { storefrontId: selectedStorefrontId } : {}),
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          toast(json.error || "Failed to remove numbers.", "error");
+          return;
+        }
+        totalRemoved = Number(json.removed || 0);
       }
-      toast(`Removed ${json.removed} number(s) from blacklist.`, "success");
+      toast(`Removed ${totalRemoved} number(s) from blacklist.`, "success");
       setSelected([]);
-      await loadEntries(search, scope, selectedStorefrontId);
+      await loadEntries(search, scope, selectedStorefrontId, listMode);
     } finally {
       setRemoving(false);
     }
   };
 
-  const allSelected = entries.length > 0 && entries.every((e) => selected.includes(e.number));
+  const allSelected = entries.length > 0 && entries.every((e) => selected.includes(entryKey(e)));
 
   return (
     <div className="space-y-6 p-4 sm:p-6 max-w-6xl mx-auto">
@@ -328,6 +394,11 @@ export default function BlacklistPage() {
                                 {sf.user?.name || "Owner"} · {sf.user?.email || ""}
                               </p>
                             </div>
+                            {storefrontCounts[sf.id] > 0 && (
+                              <span className="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                {storefrontCounts[sf.id]} blocked
+                              </span>
+                            )}
                             {isActive && (
                               <span className="shrink-0 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
                                 Selected
@@ -376,6 +447,13 @@ export default function BlacklistPage() {
             placeholder={"Enter one number or paste multiple (one per line, comma, or space separated)\ne.g. 0241234567\n+233501234567\n0571234567"}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-mono text-slate-900 placeholder:text-slate-400 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
+          {numbersInput.trim() && (
+            <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+              Unsaved number(s) in box — click{" "}
+              <strong>{scope === "storefront" ? "Block on Storefront" : "Add to Global Blacklist"}</strong>{" "}
+              to save before leaving.
+            </p>
+          )}
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
               type="text"
@@ -403,20 +481,60 @@ export default function BlacklistPage() {
         </div>
       </form>
 
-      {/* Search & Bulk Remove */}
+      {/* Search, List Mode & Bulk Remove */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              void loadEntries(e.target.value, scope, selectedStorefrontId);
-            }}
-            placeholder="Search number or reason..."
-            className="w-full h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs dark:border-slate-700 dark:bg-slate-900"
-          />
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                void loadEntries(e.target.value, scope, selectedStorefrontId, listMode);
+              }}
+              placeholder={
+                scope === "storefront" && listMode === "all"
+                  ? "Search number, store, or reason..."
+                  : "Search number or reason..."
+              }
+              className="w-full h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+          {scope === "storefront" && (
+            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => {
+                  setListMode("all");
+                  setSelected([]);
+                }}
+                className={cn(
+                  "rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer",
+                  listMode === "all"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                )}
+              >
+                All Storefronts
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setListMode("selected");
+                  setSelected([]);
+                }}
+                className={cn(
+                  "rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer",
+                  listMode === "selected"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                )}
+              >
+                {activeStorefront ? activeStorefront.name : "Selected Store"}
+              </button>
+            </div>
+          )}
         </div>
         {selected.length > 0 && (
           <button
@@ -461,12 +579,15 @@ export default function BlacklistPage() {
                       type="checkbox"
                       checked={allSelected}
                       onChange={() =>
-                        setSelected(allSelected ? [] : entries.map((e) => e.number))
+                        setSelected(allSelected ? [] : entries.map((e) => entryKey(e)))
                       }
                       className="rounded border-slate-300 text-rose-600 cursor-pointer"
                     />
                   </th>
                   <th className="px-4 py-3">Phone Number</th>
+                  {scope === "storefront" && listMode === "all" && (
+                    <th className="px-4 py-3">Storefront</th>
+                  )}
                   <th className="px-4 py-3">Reason</th>
                   <th className="px-4 py-3">Added By</th>
                   <th className="px-4 py-3">Date Added</th>
@@ -474,17 +595,19 @@ export default function BlacklistPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {entries.map((entry) => (
-                  <tr key={entry.number} className="hover:bg-rose-50/30 dark:hover:bg-rose-950/10">
+                {entries.map((entry) => {
+                  const rowKey = entryKey(entry);
+                  return (
+                  <tr key={rowKey} className="hover:bg-rose-50/30 dark:hover:bg-rose-950/10">
                     <td className="px-4 py-3">
                       <input
                         type="checkbox"
-                        checked={selected.includes(entry.number)}
+                        checked={selected.includes(rowKey)}
                         onChange={() =>
                           setSelected((prev) =>
-                            prev.includes(entry.number)
-                              ? prev.filter((n) => n !== entry.number)
-                              : [...prev, entry.number]
+                            prev.includes(rowKey)
+                              ? prev.filter((n) => n !== rowKey)
+                              : [...prev, rowKey]
                           )
                         }
                         className="rounded border-slate-300 text-rose-600 cursor-pointer"
@@ -493,6 +616,14 @@ export default function BlacklistPage() {
                     <td className="px-4 py-3 font-mono font-bold text-rose-700 dark:text-rose-400">
                       {entry.number}
                     </td>
+                    {scope === "storefront" && listMode === "all" && (
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                          <Store className="h-3 w-3" />
+                          {entry.storefrontName || "Storefront"}
+                        </span>
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                       {entry.reason || "—"}
                     </td>
@@ -510,7 +641,7 @@ export default function BlacklistPage() {
                       <button
                         type="button"
                         disabled={removing}
-                        onClick={() => handleRemove([entry.number])}
+                        onClick={() => handleRemove([rowKey])}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:text-rose-400 dark:hover:bg-rose-950/30 cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -518,7 +649,8 @@ export default function BlacklistPage() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

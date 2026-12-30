@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyWebhookSignature } from "@/lib/paystack";
 import { verifyAndSettleStorefrontOrder } from "@/lib/storefront";
+import { notifyAdminsDuplicatePaystack } from "@/lib/admin-alerts";
 import { settleStorefrontAfaRegistration } from "@/lib/afa";
 import { getRequestOrigin } from "@/lib/api-helpers";
 import { cleanDomain } from "@/lib/storefront-utils";
@@ -111,6 +112,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, settled: afaResult.settled });
     }
     const result = await verifyAndSettleStorefrontOrder(reference);
+    if (result.alreadySettled) {
+      await notifyAdminsDuplicatePaystack({
+        kind: "STOREFRONT_ORDER",
+        reference,
+        target: `storefront_order:${reference}`,
+        link: "/admin/orders",
+        detail: result.orderId
+          ? `Underlying Order #${result.orderId} was already created & settled.`
+          : "Storefront order was already settled.",
+      });
+    }
     return NextResponse.json({ received: true, settled: result.settled });
   } catch (err) {
     console.error("Storefront webhook POST error:", err);

@@ -103,6 +103,8 @@ interface OverviewData {
     feeType: "PERCENT" | "FIXED";
     feePercent: number;
     feeFixedGHS: number;
+    balanceTierFeeEnabled?: boolean;
+    minWithdrawalBypassed?: boolean;
   };
   subAgents: SubAgent[];
   recentCommissions: Commission[];
@@ -328,23 +330,30 @@ export default function AffiliateDashboardPage() {
     }
     if (withdrawalMethod === "MOMO" && overview?.withdrawalSettings) {
       const ws = overview.withdrawalSettings;
-      const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
-      const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
-      const pctMin = pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0;
-      const rawMin = Math.max(ws.minWithdrawalGHS, pctMin);
-      const effMin = pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
-      if (amountNum < effMin) {
-        toast(
-          pct > 0 && pctMin > ws.minWithdrawalGHS
-            ? `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)} (${pct}% of your GHS ${affiliateBal.toFixed(2)} affiliate balance).`
-            : `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)}.`,
-          "error"
-        );
-        return;
+      if (ws.minWithdrawalBypassed) {
+        if (amountNum < 1) {
+          toast("Minimum withdrawal amount is GHS 1.00.", "error");
+          return;
+        }
+      } else {
+        const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
+        const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+        const pctMin = pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0;
+        const rawMin = Math.max(ws.minWithdrawalGHS, pctMin);
+        const effMin = pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+        if (amountNum < effMin) {
+          toast(
+            pct > 0 && pctMin > ws.minWithdrawalGHS
+              ? `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)} (${pct}% of your GHS ${affiliateBal.toFixed(2)} affiliate balance).`
+              : `Minimum MoMo withdrawal is GHS ${effMin.toFixed(2)}.`,
+            "error"
+          );
+          return;
+        }
       }
     }
 
-    if (amountNum < 5) {
+    if (!overview?.withdrawalSettings?.minWithdrawalBypassed && amountNum < 5) {
       toast("Minimum withdrawal amount is GHS 5.00.", "error");
       return;
     }
@@ -415,7 +424,7 @@ export default function AffiliateDashboardPage() {
   useEffect(() => {
     if (withdrawalMethod !== "MOMO") return;
     const ws = overview?.withdrawalSettings;
-    if (!ws || ws.minWithdrawalPercent <= 0 || affiliateBal <= 0) return;
+    if (!ws || ws.minWithdrawalBypassed || ws.minWithdrawalPercent <= 0 || affiliateBal <= 0) return;
     const pct = Math.min(100, ws.minWithdrawalPercent);
     const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
     const pctMin = Math.round(affiliateBal * (pct / 100) * 100) / 100;
@@ -890,14 +899,18 @@ export default function AffiliateDashboardPage() {
                         step="0.01"
                         min={
                           withdrawalMethod === "MOMO" && overview?.withdrawalSettings
-                            ? (() => {
-                                const ws = overview.withdrawalSettings;
-                                const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
-                                const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
-                                const rawMin = Math.max(ws.minWithdrawalGHS, pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0);
-                                return pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
-                              })()
-                            : 5
+                            ? overview.withdrawalSettings.minWithdrawalBypassed
+                              ? 1
+                              : (() => {
+                                  const ws = overview.withdrawalSettings;
+                                  const pct = ws.minWithdrawalPercent > 0 ? Math.min(100, ws.minWithdrawalPercent) : 0;
+                                  const maxAllowed = Math.round(Math.max(0, Math.min(affiliateBal, ws.maxWithdrawalGHS)) * 100) / 100;
+                                  const rawMin = Math.max(ws.minWithdrawalGHS, pct > 0 ? Math.round(affiliateBal * (pct / 100) * 100) / 100 : 0);
+                                  return pct > 0 && maxAllowed > 0 && rawMin > maxAllowed ? maxAllowed : rawMin;
+                                })()
+                            : overview?.withdrawalSettings?.minWithdrawalBypassed
+                              ? 1
+                              : 5
                         }
                         max={
                           withdrawalMethod === "MOMO" && overview?.withdrawalSettings
@@ -930,6 +943,9 @@ export default function AffiliateDashboardPage() {
                         const ws = overview.withdrawalSettings;
                         const amt = parseFloat(withdrawAmount || "0");
                         if (!Number.isFinite(amt) || amt <= 0) return null;
+                        const balPct =
+                          affiliateBal > 0 ? Math.round((amt / affiliateBal) * 10000) / 100 : 0;
+                        const useBalTier = Boolean(ws.balanceTierFeeEnabled && affiliateBal > 0);
                         const excessPct =
                           ws.minWithdrawalGHS > 0 && amt > ws.minWithdrawalGHS
                             ? ((amt - ws.minWithdrawalGHS) / ws.minWithdrawalGHS) * 100
@@ -944,24 +960,35 @@ export default function AffiliateDashboardPage() {
                                 : excessPct >= 30
                                   ? 1
                                   : null;
-                        const feeAmt =
-                          tieredFeePct !== null
+                        const feeAmt = useBalTier
+                          ? balPct <= 30
+                            ? 1
+                            : Math.round(amt * 0.01 * 100) / 100
+                          : tieredFeePct !== null
                             ? Math.round(amt * (tieredFeePct / 100) * 100) / 100
                             : ws.feeType === "FIXED"
                               ? Math.round(Math.max(0, ws.feeFixedGHS) * 100) / 100
                               : Math.round(amt * (ws.feePercent / 100) * 100) / 100;
+                        const feeTag = useBalTier
+                          ? balPct <= 30
+                            ? "≤30% of balance · Flat"
+                            : ">30% of balance · 1%"
+                          : tieredFeePct !== null
+                            ? `${tieredFeePct}% excess`
+                            : ws.feeType === "FIXED"
+                              ? "Flat"
+                              : `${ws.feePercent}%`;
                         const netAmt = Math.max(0, Math.round((amt - feeAmt) * 100) / 100);
                         return (
                           <div
                             className={`rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2 ${
-                              tieredFeePct !== null
+                              (useBalTier && balPct > 30) || (!useBalTier && tieredFeePct !== null)
                                 ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30"
                                 : "bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700"
                             }`}
                           >
                             <span>
-                              Fee ({tieredFeePct !== null ? `${tieredFeePct}% excess` : ws.feeType === "FIXED" ? "Flat" : `${ws.feePercent}%`}):{" "}
-                              <strong>GHS {feeAmt.toFixed(2)}</strong>
+                              Fee ({feeTag}): <strong>GHS {feeAmt.toFixed(2)}</strong>
                             </span>
                             <span>
                               Net payout: <strong>GHS {netAmt.toFixed(2)}</strong>
@@ -971,6 +998,7 @@ export default function AffiliateDashboardPage() {
                       })()}
                     {withdrawalMethod === "MOMO" &&
                       overview?.withdrawalSettings &&
+                      !overview.withdrawalSettings.minWithdrawalBypassed &&
                       overview.withdrawalSettings.minWithdrawalPercent > 0 && (() => {
                         const ws = overview.withdrawalSettings;
                         const pct = Math.min(100, ws.minWithdrawalPercent);

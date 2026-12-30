@@ -9,6 +9,7 @@ interface StorefrontProductItem {
   id: string;
   sellingPrice: number; // pesewas
   isActive: boolean;
+  ownerCostGHS?: number | null;
   dataPackage: {
     id: string;
     name: string;
@@ -51,10 +52,12 @@ interface StorefrontDetail {
 
 export function EditStorefrontModal({
   storefrontId,
+  initialTab = "details",
   onClose,
   onSaved,
 }: {
   storefrontId: string | null;
+  initialTab?: "details" | "packages";
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -64,10 +67,11 @@ export function EditStorefrontModal({
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [syncing, setSyncing] = React.useState(false);
-  const [tab, setTab] = React.useState<"details" | "packages">("details");
+  const [tab, setTab] = React.useState<"details" | "packages">(initialTab);
   const [detail, setDetail] = React.useState<StorefrontDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [pkgFilter, setPkgFilter] = React.useState("ALL");
+  const [bulkMarkup, setBulkMarkup] = React.useState("");
 
   // Form fields
   const [name, setName] = React.useState("");
@@ -131,7 +135,7 @@ export function EditStorefrontModal({
     }
     setLoading(true);
     setError(null);
-    setTab("details");
+    setTab(initialTab);
     fetch(`/api/admin/storefronts/${storefrontId}`, { cache: "no-store" })
       .then(async (res) => {
         const d = await res.json().catch(() => ({}));
@@ -140,7 +144,7 @@ export function EditStorefrontModal({
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load storefront"))
       .finally(() => setLoading(false));
-  }, [storefrontId]);
+  }, [storefrontId, initialTab]);
 
   if (!storefrontId) return null;
 
@@ -291,7 +295,7 @@ export function EditStorefrontModal({
             }`}
           >
             <Package className="h-3.5 w-3.5" />
-            Packages ({detail?.products.length ?? 0})
+            Prices &amp; Packages ({detail?.products.length ?? 0})
           </button>
         </div>
 
@@ -473,6 +477,56 @@ export function EditStorefrontModal({
                   </button>
                 </div>
 
+                {/* Quick Bulk Markup Bar */}
+                {filteredProducts.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200/70 bg-violet-50/50 px-3 py-2 dark:border-violet-800/60 dark:bg-violet-950/25">
+                    <span className="text-[11px] font-semibold text-violet-900 dark:text-violet-200">
+                      Bulk markup on top of owner&apos;s wholesale cost ({pkgFilter === "ALL" ? "all networks" : pkgFilter}):
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">+ GHS</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={bulkMarkup}
+                        onChange={(e) => setBulkMarkup(e.target.value)}
+                        placeholder="e.g. 2.00"
+                        className="h-7 w-20 rounded-lg border border-violet-200 bg-white px-2 font-mono text-xs text-slate-900 outline-none focus:border-violet-500 dark:border-violet-700 dark:bg-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const add = parseFloat(bulkMarkup);
+                          if (!Number.isFinite(add) || add < 0) {
+                            toast("Enter a valid markup amount (0 or higher).", "error");
+                            return;
+                          }
+                          setProductEdits((prev) => {
+                            const next = { ...prev };
+                            for (const p of filteredProducts) {
+                              const cost = p.ownerCostGHS ?? p.dataPackage.retailPriceGHS ?? 0;
+                              const cur = prev[p.id] ?? {
+                                priceGHS: (p.sellingPrice / 100).toFixed(2),
+                                isActive: p.isActive,
+                              };
+                              next[p.id] = {
+                                ...cur,
+                                priceGHS: (cost + add).toFixed(2),
+                              };
+                            }
+                            return next;
+                          });
+                          toast(`Applied +GHS ${add.toFixed(2)} to ${filteredProducts.length} package(s) — click Save Changes to apply.`, "info");
+                        }}
+                        className="h-7 rounded-lg bg-violet-600 px-2.5 text-[11px] font-bold text-white hover:bg-violet-500 cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {filteredProducts.length === 0 ? (
                   <p className="py-8 text-center text-xs text-slate-400">
                     No packages found. Click &quot;Sync Missing Packages&quot; to populate.
@@ -484,6 +538,12 @@ export function EditStorefrontModal({
                         priceGHS: (p.sellingPrice / 100).toFixed(2),
                         isActive: p.isActive,
                       };
+                      const costGHS = p.ownerCostGHS ?? p.dataPackage.retailPriceGHS ?? null;
+                      const sellNum = parseFloat(edit.priceGHS);
+                      const margin =
+                        costGHS !== null && Number.isFinite(sellNum)
+                          ? Math.round((sellNum - costGHS) * 100) / 100
+                          : null;
                       return (
                         <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
                           <div className="flex items-center gap-2 min-w-0">
@@ -504,27 +564,40 @@ export function EditStorefrontModal({
                               </p>
                               <p className="text-[10px] text-slate-400">
                                 {p.dataPackage.network} · {p.dataPackage.gbAmount}GB
-                                {p.dataPackage.retailPriceGHS != null
-                                  ? ` · Base: GHS ${p.dataPackage.retailPriceGHS.toFixed(2)}`
-                                  : ""}
+                                {costGHS !== null ? ` · Cost: GHS ${costGHS.toFixed(2)}` : ""}
                               </p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-slate-400">GHS</span>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              value={edit.priceGHS}
-                              onChange={(e) =>
-                                setProductEdits((prev) => ({
-                                  ...prev,
-                                  [p.id]: { ...edit, priceGHS: e.target.value },
-                                }))
-                              }
-                              className="h-8 w-24 rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                            />
+                          <div className="flex items-center gap-2">
+                            {margin !== null && (
+                              <span
+                                className={`text-[10px] font-mono font-bold ${
+                                  margin < 0
+                                    ? "text-rose-600 dark:text-rose-400"
+                                    : margin > 0
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : "text-slate-400"
+                                }`}
+                              >
+                                {margin >= 0 ? `+${margin.toFixed(2)}` : margin.toFixed(2)}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-400">GHS</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={edit.priceGHS}
+                                onChange={(e) =>
+                                  setProductEdits((prev) => ({
+                                    ...prev,
+                                    [p.id]: { ...edit, priceGHS: e.target.value },
+                                  }))
+                                }
+                                className="h-8 w-24 rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                              />
+                            </div>
                           </div>
                         </div>
                       );

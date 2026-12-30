@@ -9,12 +9,17 @@ import {
   flushTskUnverifiedFallbackQueue,
   getProviderRoutingConfig,
   isTopUpGhActive,
+  isTskUnverifiedAutoQueueEnabled,
+  setTskUnverifiedAutoQueueEnabled,
 } from "@/lib/provider-apis/router";
 
 export async function GET() {
   try {
     await requireAdmin();
-    const config = await getProviderRoutingConfig();
+    const [config, autoQueueEnabled] = await Promise.all([
+      getProviderRoutingConfig(),
+      isTskUnverifiedAutoQueueEnabled(),
+    ]);
     const topupghActive = config.enabled && isTopUpGhActive(config.topupgh);
     const tskVerificationEnabled = Boolean(config.tskconnect.numberVerificationEnabled);
 
@@ -77,6 +82,7 @@ export async function GET() {
       count: orders.length,
       threshold: TSK_UNVERIFIED_QUEUE_THRESHOLD,
       readyToFlush: orders.length >= TSK_UNVERIFIED_QUEUE_THRESHOLD,
+      autoQueueEnabled,
       topupghActive,
       tskVerificationEnabled,
       orders,
@@ -95,6 +101,18 @@ export async function POST(req: Request) {
     const admin = await requireAdmin();
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "flush");
+
+    if (action === "toggle_auto_queue") {
+      const enabled = Boolean(body?.enabled);
+      await setTskUnverifiedAutoQueueEnabled(enabled);
+      return NextResponse.json({
+        success: true,
+        autoQueueEnabled: enabled,
+        message: enabled
+          ? "Auto-queue turned ON. Unverified TSK rejections will queue and auto-send to TopUpGH at 5 orders."
+          : "Auto-queue turned OFF. Unverified TSK rejections will be held on manual PENDING for export.",
+      });
+    }
 
     if (action === "flush") {
       const force = Boolean(body?.force);

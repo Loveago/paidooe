@@ -70,6 +70,8 @@ export async function GET(request: NextRequest) {
     const registrationPayment = searchParams.get("registrationPayment");
     const affiliateLevelFilter = searchParams.get("affiliateLevel");
     const hasStorefront = searchParams.get("hasStorefront");
+    const purchaseActivity = (searchParams.get("purchaseActivity") || "").toLowerCase();
+    const purchaseDaysRaw = parseInt(searchParams.get("purchaseDays") || "", 10);
     const sortBy = searchParams.get("sortBy") || "newest";
     const q = searchParams.get("q");
 
@@ -118,6 +120,27 @@ export async function GET(request: NextRequest) {
       where.orders = { some: {} };
     } else if (hasOrders === "no") {
       where.orders = { none: {} };
+    }
+
+    if (
+      (purchaseActivity === "active" || purchaseActivity === "inactive") &&
+      Number.isFinite(purchaseDaysRaw) &&
+      purchaseDaysRaw >= 1
+    ) {
+      const clampedDays = Math.min(3650, purchaseDaysRaw);
+      const cutoff = new Date(Date.now() - clampedDays * 24 * 60 * 60 * 1000);
+      const purchaseCond = {
+        isSandbox: false,
+        status: { notIn: ["CANCELLED", "REFUNDED", "FAILED_REFUNDED"] },
+        createdAt: { gte: cutoff },
+      };
+      const existingAnd = Array.isArray(where.AND) ? (where.AND as Record<string, unknown>[]) : [];
+      existingAnd.push(
+        purchaseActivity === "active"
+          ? { orders: { some: purchaseCond } }
+          : { orders: { none: purchaseCond } }
+      );
+      where.AND = existingAnd;
     }
 
     if (hasStorefront === "yes") {

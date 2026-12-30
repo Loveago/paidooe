@@ -84,6 +84,13 @@ interface OrderDetailData {
     sp: number;
     cp: number | null;
     detail?: string;
+    reversed?: boolean;
+  }>;
+  refundDebits?: Array<{
+    label: string;
+    amount: number;
+    detail?: string;
+    createdAt?: string;
   }>;
 }
 
@@ -392,19 +399,32 @@ export function OrderDetailModal({
                     {order.profitAnalysis.map((row, idx) => (
                       <div
                         key={`${row.label}-${idx}`}
-                        className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                          row.reversed ? "bg-rose-50/70 dark:bg-rose-950/25" : ""
+                        }`}
                       >
                         <div className="min-w-0">
-                          <p className="font-mono font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                            {row.label}
-                            {" - "}
-                            <span className="text-emerald-700 dark:text-emerald-400">
+                          <p className="font-mono font-bold text-[#0F172A] dark:text-[#F8FAFC] flex flex-wrap items-center gap-x-1.5">
+                            <span>{row.label}</span>
+                            <span>-</span>
+                            <span
+                              className={
+                                row.reversed || (row.profit != null && row.profit < 0)
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-emerald-700 dark:text-emerald-400"
+                              }
+                            >
                               {row.profit != null ? row.profit.toFixed(2) : "—"}
                             </span>
-                            {" - "}
+                            <span>-</span>
                             <span>SP({row.sp.toFixed(2)})</span>
-                            {" - "}
+                            <span>-</span>
                             <span>CP({row.cp != null ? row.cp.toFixed(2) : "—"})</span>
+                            {row.reversed && (
+                              <span className="ml-1 rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-sans font-bold uppercase text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                Reversed
+                              </span>
+                            )}
                           </p>
                           {row.detail && (
                             <p className="text-[10px] text-[#475569] dark:text-[#94A3B8] mt-0.5">
@@ -415,6 +435,43 @@ export function OrderDetailModal({
                       </div>
                     ))}
                   </div>
+                  {order.refundDebits && order.refundDebits.length > 0 && (
+                    <div className="border-t border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-950/20">
+                      <div className="px-3.5 py-1.5 bg-rose-100/70 dark:bg-rose-500/15 text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-200">
+                        Refunds &amp; Commission Debits
+                      </div>
+                      <div className="divide-y divide-rose-200/60 dark:divide-rose-500/20">
+                        {order.refundDebits.map((d, idx) => (
+                          <div
+                            key={`${d.label}-${idx}`}
+                            className="px-3.5 py-2 flex items-start justify-between gap-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 dark:text-slate-100">
+                                {d.label}
+                              </p>
+                              {d.detail && (
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {d.detail}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`font-mono font-bold shrink-0 ${
+                                d.amount < 0
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-emerald-700 dark:text-emerald-400"
+                              }`}
+                            >
+                              {d.amount < 0
+                                ? `-GHS ${Math.abs(d.amount).toFixed(2)}`
+                                : `+GHS ${d.amount.toFixed(2)}`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

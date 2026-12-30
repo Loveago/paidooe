@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     const wallet = await ensureWallet(user.id);
 
     const balanceGHS = fromPesewas(wallet.balance);
-    const bounds = computeEffectiveMinWithdrawal(balanceGHS, wdSettings);
+    const bounds = computeEffectiveMinWithdrawal(balanceGHS, wdSettings, user.id);
     const dynamicMinWithdrawalP = toPesewas(bounds.effectiveMinGHS);
     const dynamicMaxWithdrawalP = toPesewas(wdSettings.maxWithdrawalGHS);
 
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
 
     // Apply tiered excess percentage fee (30%->1%, 50%->2%, 80%->3%, 100%->5%)
     // when exceeding minWithdrawalGHS; otherwise falls back to configured fixed/% fee.
-    const feeInfo = computeTieredWithdrawalFee(fromPesewas(amount), wdSettings);
+    const feeInfo = computeTieredWithdrawalFee(fromPesewas(amount), wdSettings, balanceGHS);
     const feeP = toPesewas(feeInfo.feeGHS);
 
     if (amount <= feeP) {

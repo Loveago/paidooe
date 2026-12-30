@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { notifyAdminsDuplicatePaystack } from "@/lib/admin-alerts";
 import {
   verifyWebhookSignature,
   verifyTransaction,
@@ -168,6 +169,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, note: "unknown reference" });
     }
     if (tx.status === "APPROVED") {
+      await notifyAdminsDuplicatePaystack({
+        kind: "WALLET_TOPUP",
+        reference,
+        amountGHS: Number(tx.amount),
+        userId: tx.userId,
+        target: `transaction:${tx.id}`,
+        link: "/admin/billing",
+        detail: "Transaction was already APPROVED and credited.",
+      });
       return NextResponse.json({ received: true, note: "already settled" });
     }
     if (tx.status !== "PENDING") {
@@ -229,6 +239,19 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await settlePaystackTopup(tx.id, reference, channel);
+
+    if (result.alreadySettled) {
+      await notifyAdminsDuplicatePaystack({
+        kind: "WALLET_TOPUP",
+        reference,
+        amountGHS: Number(tx.amount),
+        userId: tx.userId,
+        target: `transaction:${tx.id}`,
+        link: "/admin/billing",
+        detail: "Concurrent duplicate webhook blocked by atomic status lock.",
+      });
+      return NextResponse.json({ received: true, credited: false, note: "already settled" });
+    }
 
     await recordAudit({
       userId: tx.userId,

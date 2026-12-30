@@ -28,6 +28,8 @@ export function WithdrawalForm({
   minWithdrawalGHS = 50,
   maxWithdrawalGHS = 10000,
   minWithdrawalPercent = 0,
+  minWithdrawalBypassed = false,
+  balanceTierFeeEnabled = false,
   withdrawalsEnabled = true,
 }: {
   available: number; // pesewas
@@ -40,20 +42,25 @@ export function WithdrawalForm({
   minWithdrawalGHS?: number;
   maxWithdrawalGHS?: number;
   minWithdrawalPercent?: number;
+  minWithdrawalBypassed?: boolean;
+  balanceTierFeeEnabled?: boolean;
   withdrawalsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const availableGHS = Math.max(0, available / 100);
   const maxAllowedGHS = Math.round(Math.max(0, Math.min(availableGHS, maxWithdrawalGHS)) * 100) / 100;
-  const pct = minWithdrawalPercent > 0 ? Math.min(100, minWithdrawalPercent) : 0;
+  const pct =
+    !minWithdrawalBypassed && minWithdrawalPercent > 0
+      ? Math.min(100, minWithdrawalPercent)
+      : 0;
   const compulsoryPercentMinGHS = pct > 0 ? Math.round(availableGHS * (pct / 100) * 100) / 100 : 0;
-  const rawMinGHS = Math.max(minWithdrawalGHS, compulsoryPercentMinGHS);
+  const rawMinGHS = minWithdrawalBypassed ? 1 : Math.max(minWithdrawalGHS, compulsoryPercentMinGHS);
   const effectiveMinGHS =
     pct > 0 && maxAllowedGHS > 0 && rawMinGHS > maxAllowedGHS
       ? maxAllowedGHS
       : Math.round(rawMinGHS * 100) / 100;
-  const appliedByPercent = pct > 0 && compulsoryPercentMinGHS > minWithdrawalGHS;
+  const appliedByPercent = !minWithdrawalBypassed && pct > 0 && compulsoryPercentMinGHS > minWithdrawalGHS;
 
   const [amount, setAmount] = React.useState(() =>
     pct > 0 && effectiveMinGHS > 0 && availableGHS >= minWithdrawalGHS
@@ -120,6 +127,10 @@ export function WithdrawalForm({
 
   const isFormLocked = pending || disabled || !withdrawalsEnabled;
   const numericAmount = parseFloat(amount || "0");
+  const balancePct =
+    Number.isFinite(numericAmount) && availableGHS > 0
+      ? Math.round((numericAmount / availableGHS) * 10000) / 100
+      : 0;
   const excessPct =
     Number.isFinite(numericAmount) && minWithdrawalGHS > 0 && numericAmount > minWithdrawalGHS
       ? ((numericAmount - minWithdrawalGHS) / minWithdrawalGHS) * 100
@@ -128,14 +139,21 @@ export function WithdrawalForm({
     excessPct >= 100 ? 5 : excessPct >= 80 ? 3 : excessPct >= 50 ? 2 : excessPct >= 30 ? 1 : null;
   const feeAmount =
     Number.isFinite(numericAmount) && numericAmount > 0
-      ? tieredFeePct !== null
-        ? Math.round(numericAmount * (tieredFeePct / 100) * 100) / 100
-        : feeType === "FIXED"
-          ? Math.round(Math.max(0, feeFixedGHS) * 100) / 100
-          : Math.round(numericAmount * (feePercent / 100) * 100) / 100
+      ? balanceTierFeeEnabled
+        ? balancePct <= 30
+          ? 1
+          : Math.round(numericAmount * 0.01 * 100) / 100
+        : tieredFeePct !== null
+          ? Math.round(numericAmount * (tieredFeePct / 100) * 100) / 100
+          : feeType === "FIXED"
+            ? Math.round(Math.max(0, feeFixedGHS) * 100) / 100
+            : Math.round(numericAmount * (feePercent / 100) * 100) / 100
       : 0;
-  const feeLabel =
-    tieredFeePct !== null
+  const feeLabel = balanceTierFeeEnabled
+    ? balancePct <= 30
+      ? "GHS 1.00 flat (≤30% of balance)"
+      : "1% (>30% of balance)"
+    : tieredFeePct !== null
       ? `${tieredFeePct}% (excess tier)`
       : feeType === "FIXED"
         ? feeFixedGHS === 0
@@ -275,8 +293,20 @@ export function WithdrawalForm({
                 {appliedByPercent ? ` (${pct}% compulsory)` : ""} · Max: GHS {maxWithdrawalGHS.toFixed(2)} · Processing fee: {feeLabel}
               </p>
               {numericAmount > 0 && (
-                <p className={tieredFeePct !== null ? (tieredFeePct >= 2 ? "text-red-600 dark:text-red-400 font-bold" : "text-amber-700 dark:text-amber-300 font-bold") : "text-slate-700 dark:text-slate-300 font-semibold"}>
-                  Fee ({tieredFeePct !== null ? `${tieredFeePct}% excess` : feeType === "FIXED" ? "Flat" : `${feePercent}%`}): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
+                <p
+                  className={
+                    balanceTierFeeEnabled
+                      ? balancePct > 30
+                        ? "text-amber-700 dark:text-amber-300 font-bold"
+                        : "text-slate-700 dark:text-slate-300 font-semibold"
+                      : tieredFeePct !== null
+                        ? tieredFeePct >= 2
+                          ? "text-red-600 dark:text-red-400 font-bold"
+                          : "text-amber-700 dark:text-amber-300 font-bold"
+                        : "text-slate-700 dark:text-slate-300 font-semibold"
+                  }
+                >
+                  Fee ({feeLabel}): GHS {feeAmount.toFixed(2)} · Net payout: GHS {netPayout.toFixed(2)}
                 </p>
               )}
             </>
