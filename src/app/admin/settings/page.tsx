@@ -2728,7 +2728,7 @@ export default function AdminSettingsPage() {
                 )}
 
                 <div className="space-y-1.5">
-                  <Label>Min Withdrawal (GHS)</Label>
+                  <Label>Min Storefront / Main Withdrawal (GHS)</Label>
                   <Input
                     type="number"
                     min="1"
@@ -2738,7 +2738,22 @@ export default function AdminSettingsPage() {
                     placeholder="50"
                   />
                   <p className="text-[11px] text-slate-400">
-                    Minimum amount a user can request per MoMo withdrawal.
+                    Minimum amount a Storefront / Main agent can request per MoMo withdrawal.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Min Affiliate Withdrawal (GHS)</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={settings.affiliate_min_withdrawal ?? settings.storefront_min_withdrawal ?? "50"}
+                    onChange={(e) => setSettings((s) => ({ ...s, affiliate_min_withdrawal: e.target.value }))}
+                    placeholder={settings.storefront_min_withdrawal ?? "50"}
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    Separate minimum MoMo withdrawal amount for Affiliate commission balances (leave same or set custom).
                   </p>
                 </div>
 

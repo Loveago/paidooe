@@ -54,13 +54,19 @@ interface SpinState {
 
 const DEFAULT_SEGMENTS: Segment[] = [
   { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
-  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
   { label: "1 GB", outcome: "WIN_1GB", gb: 1, color: "#059669", text: "#ffffff" },
-  { label: "2 GB", outcome: "WIN_2GB", gb: 2, color: "#4f46e5", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "3 GB", outcome: "WIN_3GB", gb: 3, color: "#0d9488", text: "#ffffff" },
   { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
-  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
-  { label: "1 GB", outcome: "WIN_1GB", gb: 1, color: "#059669", text: "#ffffff" },
   { label: "2 GB", outcome: "WIN_2GB", gb: 2, color: "#4f46e5", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "4 GB", outcome: "WIN_4GB", gb: 4, color: "#0284c7", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
+  { label: "5 GB", outcome: "WIN_5GB", gb: 5, color: "#7c3aed", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "10 GB", outcome: "WIN_10GB", gb: 10, color: "#d97706", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
+  { label: "50 GB", outcome: "WIN_50GB", gb: 50, color: "#e11d48", text: "#ffffff" },
 ];
 
 export default function SpinAndWinPage() {
@@ -178,7 +184,7 @@ export default function SpinAndWinPage() {
           </span>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Spin &amp; Win Free Data</h1>
           <p className="text-xs sm:text-sm text-indigo-50/90 max-w-xl">
-            Spin once every day for a chance to win a <strong>1 GB</strong> or <strong>2 GB</strong> MTN Free Data code you can redeem instantly on the <strong>Buy Now</strong> page!
+            Spin once every day for a chance to win <strong>1 GB</strong> up to <strong>50 GB</strong> MTN Free Data codes you can redeem instantly on the <strong>Buy Now</strong> page!
           </p>
         </div>
         <Link
@@ -230,7 +236,7 @@ export default function SpinAndWinPage() {
                       x={pos.x}
                       y={pos.y}
                       fill={seg.text}
-                      fontSize="13"
+                      fontSize="11"
                       fontWeight="800"
                       textAnchor="middle"
                       dominantBaseline="middle"

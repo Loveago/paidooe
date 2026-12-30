@@ -41,6 +41,7 @@ import { SystemChatWidget } from "@/components/chat/system-chat-widget";
 import { cn } from "@/lib/utils";
 import { formatGHS } from "@/lib/types";
 import { MainWalletTransferButton } from "@/components/wallet/main-wallet-transfer-modal";
+import { PromoCodeBanner } from "@/components/orders/promo-code-banner";
 import type { AuthUser } from "@/lib/types";
 
 interface BundlePortalShellProps {
@@ -528,6 +529,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
                 </div>
               </div>
             )}
+            <PromoCodeBanner />
             {children}
           </div>
 

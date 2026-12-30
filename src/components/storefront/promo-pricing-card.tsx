@@ -19,6 +19,10 @@ export function PromoPricingCard({ packages }: { packages: PromoPkg[] }) {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [showCountdown, setShowCountdown] = useState(false);
+  const [promoTitle, setPromoTitle] = useState("Promo — limited time!");
+  const [promoSubtitle, setPromoSubtitle] = useState("");
+  const [promoEndsAt, setPromoEndsAt] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [network, setNetwork] = useState("MTN");
   const [saving, setSaving] = useState(false);
@@ -30,6 +34,10 @@ export function PromoPricingCard({ packages }: { packages: PromoPkg[] }) {
       .then((json) => {
         if (json) {
           setEnabled(Boolean(json.enabled));
+          setShowCountdown(Boolean(json.showCountdown));
+          if (json.promoTitle) setPromoTitle(String(json.promoTitle));
+          if (typeof json.promoSubtitle === "string") setPromoSubtitle(json.promoSubtitle);
+          if (json.promoEndsAt) setPromoEndsAt(String(json.promoEndsAt).slice(0, 16));
           const map: Record<string, string> = {};
           if (json.pricesGHS && typeof json.pricesGHS === "object") {
             for (const [k, v] of Object.entries(json.pricesGHS)) {
@@ -91,7 +99,14 @@ export function PromoPricingCard({ packages }: { packages: PromoPkg[] }) {
       const res = await fetch("/api/storefront/promo-pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, pricesGHS }),
+        body: JSON.stringify({
+          enabled,
+          pricesGHS,
+          showCountdown,
+          promoTitle: promoTitle.trim(),
+          promoSubtitle: promoSubtitle.trim(),
+          promoEndsAt: promoEndsAt ? new Date(promoEndsAt).toISOString() : null,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -221,6 +236,56 @@ export function PromoPricingCard({ packages }: { packages: PromoPkg[] }) {
             </div>
           ) : (
             <>
+              {/* Promo Countdown Timeline Controls */}
+              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/40 dark:border-rose-900/50 dark:bg-rose-950/20 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      Promo Countdown Timeline (Storefront)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Choose whether customers visiting your store see the live countdown timer.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showCountdown}
+                    onClick={() => setShowCountdown((v) => !v)}
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-[11px] font-bold cursor-pointer transition",
+                      showCountdown
+                        ? "border-rose-500 bg-rose-600 text-white"
+                        : "border-slate-300 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    )}
+                  >
+                    {showCountdown ? "Countdown: VISIBLE" : "Countdown: HIDDEN"}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={promoTitle}
+                    onChange={(e) => setPromoTitle(e.target.value)}
+                    placeholder="e.g. December Promo — limited time!"
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <input
+                    type="datetime-local"
+                    value={promoEndsAt}
+                    onChange={(e) => setPromoEndsAt(e.target.value)}
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={promoSubtitle}
+                    onChange={(e) => setPromoSubtitle(e.target.value)}
+                    placeholder="Optional subtitle message..."
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {networks.map((net) => (

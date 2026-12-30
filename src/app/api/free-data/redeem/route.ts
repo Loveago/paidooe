@@ -5,10 +5,46 @@ import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { isPhoneBlacklisted, normalizeBlacklistPhone } from "@/lib/blacklist";
 import { getNetworkFromGhanaPhone } from "@/lib/phone-utils";
 import { dispatchOrder } from "@/lib/provider-apis/router";
+import {
+  claimWindowLabel,
+  claimWindowSince,
+  getFreeDataClaimRule,
+  isFreeDataRedeemEnabled,
+} from "@/lib/free-data";
+
+export async function GET() {
+  try {
+    const user = await requireUser();
+    const [enabled, claimRule] = await Promise.all([
+      isFreeDataRedeemEnabled(),
+      getFreeDataClaimRule(),
+    ]);
+    let qualifyingOrders = 0;
+    if (claimRule.enabled) {
+      const since = claimWindowSince(claimRule.window);
+      qualifyingOrders = await prisma.order.count({
+        where: {
+          userId: user.id,
+          source: { not: "FREE_DATA" },
+          isSandbox: false,
+          status: { notIn: ["FAILED", "CANCELLED", "REFUNDED", "AWAITING_PAYMENT"] },
+          ...(since ? { createdAt: { gte: since } } : {}),
+        },
+      });
+    }
+    return NextResponse.json({ enabled, claimRule, qualifyingOrders });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
+    const redeemEnabled = await isFreeDataRedeemEnabled();
+    if (!redeemEnabled) {
+      return apiError(403, "Free Data redemption is currently turned off by the administrator.");
+    }
     const body = await request.json().catch(() => ({}));
 
     const rawCode = String(body?.code || "").trim().toUpperCase().replace(/\s+/g, "");
@@ -53,6 +89,33 @@ export async function POST(request: NextRequest) {
         }
         if (existing.expiresAt && existing.expiresAt <= new Date()) {
           throw new Error("CODE_EXPIRED");
+        }
+
+        // Enforce admin-configured minimum order condition before claiming the code
+        const claimRule = await getFreeDataClaimRule();
+        const ruleApplies =
+          claimRule.enabled &&
+          (claimRule.appliesTo === "ALL_CODES" || existing.source === "ADMIN");
+        if (ruleApplies) {
+          const since = claimWindowSince(claimRule.window);
+          const qualifyingOrders = await tx.order.count({
+            where: {
+              userId: user.id,
+              source: { not: "FREE_DATA" },
+              isSandbox: false,
+              status: { notIn: ["FAILED", "CANCELLED", "REFUNDED", "AWAITING_PAYMENT"] },
+              ...(since ? { createdAt: { gte: since } } : {}),
+            },
+          });
+          if (qualifyingOrders < claimRule.minOrders) {
+            const winText = claimWindowLabel(claimRule.window);
+            const suffix = winText ? ` ${winText}` : "";
+            const err = new Error(
+              `You need at least ${claimRule.minOrders} order${claimRule.minOrders === 1 ? "" : "s"}${suffix} to redeem this Free Data code. You currently have ${qualifyingOrders}.`
+            );
+            err.name = "CLAIM_RULE_NOT_MET";
+            throw err;
+          }
         }
 
         // Atomic single-use claim — prevents any concurrent double-redemption exploit
@@ -124,6 +187,9 @@ export async function POST(request: NextRequest) {
         }
         if (err.message === "CODE_EXPIRED") {
           return apiError(410, "This Free Data code has expired.");
+        }
+        if (err.name === "CLAIM_RULE_NOT_MET") {
+          return apiError(403, err.message);
         }
       }
       throw err;

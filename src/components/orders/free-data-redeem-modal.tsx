@@ -1,16 +1,34 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Gift, Loader2, X, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/components/toast";
 
 export function FreeDataRedeemButton() {
   const { toast } = useToast();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/free-data/redeem", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active) setEnabled(json ? Boolean(json.enabled) : true);
+      })
+      .catch(() => {
+        if (active) setEnabled(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (enabled !== true) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

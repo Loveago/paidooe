@@ -21,6 +21,10 @@ export async function GET() {
     return NextResponse.json({
       enabled: config.enabled,
       pricesGHS,
+      showCountdown: config.showCountdown,
+      promoTitle: config.promoTitle,
+      promoSubtitle: config.promoSubtitle,
+      promoEndsAt: config.promoEndsAt,
       updatedAt: config.updatedAt,
     });
   } catch (err) {
@@ -34,9 +38,28 @@ export async function POST(request: NextRequest) {
     const storefront = await requireActiveStorefront(user.id);
     const body = await request.json().catch(() => ({}));
 
-    const patch: { enabled?: boolean; prices?: Record<string, number | null> } = {};
+    const patch: {
+      enabled?: boolean;
+      prices?: Record<string, number | null>;
+      showCountdown?: boolean;
+      promoTitle?: string;
+      promoSubtitle?: string;
+      promoEndsAt?: string | null;
+    } = {};
     if (typeof body?.enabled === "boolean") {
       patch.enabled = body.enabled;
+    }
+    if (typeof body?.showCountdown === "boolean") {
+      patch.showCountdown = body.showCountdown;
+    }
+    if (typeof body?.promoTitle === "string") {
+      patch.promoTitle = body.promoTitle;
+    }
+    if (typeof body?.promoSubtitle === "string") {
+      patch.promoSubtitle = body.promoSubtitle;
+    }
+    if ("promoEndsAt" in body) {
+      patch.promoEndsAt = body.promoEndsAt ? String(body.promoEndsAt) : null;
     }
 
     if (body?.pricesGHS && typeof body.pricesGHS === "object") {
@@ -66,6 +89,10 @@ export async function POST(request: NextRequest) {
       success: true,
       enabled: saved.enabled,
       pricesGHS,
+      showCountdown: saved.showCountdown,
+      promoTitle: saved.promoTitle,
+      promoSubtitle: saved.promoSubtitle,
+      promoEndsAt: saved.promoEndsAt,
       updatedAt: saved.updatedAt,
     });
   } catch (err) {

@@ -359,7 +359,7 @@ export async function getAgentAffiliateOverview(userId: string) {
     pendingWithdrawalAmount: pendingWithdrawal?.amount ?? 0,
     withdrawalSettings: {
       enabled: wdSettings.enabled,
-      minWithdrawalGHS: wdSettings.minWithdrawalGHS,
+      minWithdrawalGHS: wdSettings.affiliateMinWithdrawalGHS,
       maxWithdrawalGHS: wdSettings.maxWithdrawalGHS,
       minWithdrawalPercent: wdSettings.minWithdrawalPercent,
       feeType: wdSettings.feeType,
@@ -465,7 +465,11 @@ export async function requestAffiliateWithdrawal(
     }
 
     if (input.payoutMethod === "MOMO") {
-      const bounds = computeEffectiveMinWithdrawal(user.affiliateBalance, wdSettings, userId);
+      const bounds = computeEffectiveMinWithdrawal(
+        user.affiliateBalance,
+        { ...wdSettings, minWithdrawalGHS: wdSettings.affiliateMinWithdrawalGHS },
+        userId
+      );
       if (amount < bounds.effectiveMinGHS) {
         throw new Error(
           bounds.appliedByPercent
@@ -594,7 +598,11 @@ export async function requestAffiliateWithdrawal(
         data: { affiliateBalance: { decrement: amount } },
       });
 
-      const feeInfo = computeTieredWithdrawalFee(amount, wdSettings, user.affiliateBalance);
+      const feeInfo = computeTieredWithdrawalFee(
+        amount,
+        { ...wdSettings, minWithdrawalGHS: wdSettings.affiliateMinWithdrawalGHS },
+        user.affiliateBalance
+      );
       if (amount <= feeInfo.feeGHS) {
         throw new Error(`Withdrawal amount must be greater than the GHS ${feeInfo.feeGHS.toFixed(2)} fee (${feeInfo.label}).`);
       }

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Loader2, ShieldCheck, Store, X } from "lucide-react";
 import { useToast } from "@/components/toast";
+import { MomoNameLookup } from "@/components/paystack/momo-name-lookup";
 
 interface TransferState {
   enabled: boolean;
@@ -234,6 +235,15 @@ export function MainWalletTransferButton() {
                       required
                       className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
+                    <div className="mt-1.5">
+                      <MomoNameLookup
+                        phone={momoNumber}
+                        network={network}
+                        onResolved={(resolved) => {
+                          if (resolved) setAccountName(resolved);
+                        }}
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">

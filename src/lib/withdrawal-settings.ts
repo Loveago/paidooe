@@ -6,6 +6,7 @@ export interface WithdrawalSettings {
   enabled: boolean;
   autoApprove: boolean;
   minWithdrawalGHS: number;
+  affiliateMinWithdrawalGHS: number; // Separate min MoMo withdrawal for Affiliate wallet
   maxWithdrawalGHS: number;
   minWithdrawalPercent: number; // 0 = disabled; e.g. 80 = must withdraw >= 80% of withdrawable balance for MoMo
   feeType: WithdrawalFeeType;
@@ -235,6 +236,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
           "storefront_withdrawal_enabled",
           "storefront_auto_approve_withdrawal",
           "storefront_min_withdrawal",
+          "affiliate_min_withdrawal",
           "storefront_max_withdrawal",
           "storefront_min_withdrawal_percent",
           "storefront_withdrawal_fee_type",
@@ -252,6 +254,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
   const map = new Map(rows.map((r) => [r.key, r.value.trim()]));
 
   const minRaw = parseFloat(map.get("storefront_min_withdrawal") || "");
+  const affMinRaw = parseFloat(map.get("affiliate_min_withdrawal") || "");
   const maxRaw = parseFloat(map.get("storefront_max_withdrawal") || "");
   const minPctRaw = parseFloat(map.get("storefront_min_withdrawal_percent") || "");
   const feePercentRaw = parseFloat(map.get("storefront_withdrawal_fee_percent") || "");
@@ -260,6 +263,8 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
 
   const minWithdrawalGHS =
     Number.isFinite(minRaw) && minRaw > 0 ? minRaw : DEFAULT_MIN_WITHDRAWAL;
+  const affiliateMinWithdrawalGHS =
+    Number.isFinite(affMinRaw) && affMinRaw > 0 ? affMinRaw : minWithdrawalGHS;
   const maxWithdrawalGHS =
     Number.isFinite(maxRaw) && maxRaw >= minWithdrawalGHS
       ? maxRaw
@@ -295,6 +300,7 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
     enabled: map.get("storefront_withdrawal_enabled") !== "false",
     autoApprove: map.get("storefront_auto_approve_withdrawal") === "true",
     minWithdrawalGHS,
+    affiliateMinWithdrawalGHS,
     maxWithdrawalGHS,
     minWithdrawalPercent,
     feeType,

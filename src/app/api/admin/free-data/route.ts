@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -6,6 +7,12 @@ import {
   generateFreeDataCode,
   isSpinEnabled,
   setSpinEnabled,
+  isFreeDataRedeemEnabled,
+  setFreeDataRedeemEnabled,
+  getPromoBannerConfig,
+  savePromoBannerConfig,
+  getFreeDataClaimRule,
+  saveFreeDataClaimRule,
 } from "@/lib/free-data";
 
 export async function GET(request: NextRequest) {
@@ -29,19 +36,32 @@ export async function GET(request: NextRequest) {
 
     const [
       enabled,
+      redeemEnabled,
+      promoBanner,
+      claimRule,
       codes,
+      recentWinners,
       totalCodes,
       activeCodes,
       redeemedCodes,
       totalSpins,
       won1Gb,
       won2Gb,
+      groupedWinners,
     ] = await Promise.all([
       isSpinEnabled(),
+      isFreeDataRedeemEnabled(),
+      getPromoBannerConfig(),
+      getFreeDataClaimRule(),
       prisma.freeDataCode.findMany({
         where,
         orderBy: { createdAt: "desc" },
         take: 300,
+      }),
+      prisma.spinAttempt.findMany({
+        where: { gbWon: { gt: 0 } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
       }),
       prisma.freeDataCode.count(),
       prisma.freeDataCode.count({ where: { status: "ACTIVE" } }),
@@ -49,10 +69,62 @@ export async function GET(request: NextRequest) {
       prisma.spinAttempt.count(),
       prisma.spinAttempt.count({ where: { outcome: "WIN_1GB" } }),
       prisma.spinAttempt.count({ where: { outcome: "WIN_2GB" } }),
+      prisma.spinAttempt.groupBy({
+        by: ["userId"],
+        where: { gbWon: { gt: 0 } },
+        _count: { id: true },
+        _sum: { gbWon: true },
+      }),
     ]);
+
+    // Collect all user IDs needed (recent winners + ranking winners + redeemedBy on codes)
+    const redeemedUserIds = codes
+      .map((c) => c.redeemedById)
+      .filter((id): id is string => Boolean(id));
+    const winnerUserIds = recentWinners
+      .map((w) => w.userId)
+      .filter((id) => !id.startsWith("email:"));
+    const rankingUserIds = groupedWinners
+      .map((g) => g.userId)
+      .filter((id) => !id.startsWith("email:"));
+
+    const allUserIds = Array.from(
+      new Set([...winnerUserIds, ...rankingUserIds, ...redeemedUserIds])
+    );
+
+    const lookupUsers = allUserIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: allUserIds } },
+          select: { id: true, name: true, email: true, phone: true, referredById: true },
+        })
+      : [];
+    const userMap = new Map(lookupUsers.map((u) => [u.id, u]));
+
+    const rankings = groupedWinners.map((g) => {
+      const isEmail = g.userId.startsWith("email:");
+      const u = isEmail ? null : userMap.get(g.userId) ?? null;
+      const roleType: "CUSTOMER" | "AGENT" | "SUB_AGENT" = isEmail
+        ? "CUSTOMER"
+        : u?.referredById
+          ? "SUB_AGENT"
+          : "AGENT";
+      const email = isEmail ? g.userId.slice("email:".length) : u?.email || "";
+      const name = isEmail ? email : u?.name || u?.email || g.userId;
+      return {
+        userId: g.userId,
+        name,
+        email,
+        roleType,
+        codesWon: g._count.id,
+        totalGbWon: g._sum.gbWon ?? 0,
+      };
+    });
 
     return NextResponse.json({
       enabled,
+      redeemEnabled,
+      promoBanner,
+      claimRule,
       stats: {
         totalCodes,
         activeCodes,
@@ -61,12 +133,33 @@ export async function GET(request: NextRequest) {
         won1Gb,
         won2Gb,
       },
-      codes: codes.map((c) => ({
-        ...c,
-        expiresAt: c.expiresAt ? c.expiresAt.toISOString() : null,
-        redeemedAt: c.redeemedAt ? c.redeemedAt.toISOString() : null,
-        createdAt: c.createdAt.toISOString(),
-      })),
+      codes: codes.map((c) => {
+        const redeemer = c.redeemedById ? userMap.get(c.redeemedById) ?? null : null;
+        return {
+          ...c,
+          redeemedByName: redeemer?.name || null,
+          redeemedByEmail: redeemer?.email || null,
+          expiresAt: c.expiresAt ? c.expiresAt.toISOString() : null,
+          redeemedAt: c.redeemedAt ? c.redeemedAt.toISOString() : null,
+          createdAt: c.createdAt.toISOString(),
+        };
+      }),
+      winners: recentWinners.map((w) => {
+        const isEmail = w.userId.startsWith("email:");
+        const u = isEmail ? null : userMap.get(w.userId) ?? null;
+        return {
+          id: w.id,
+          userLabel: isEmail
+            ? w.userId.slice("email:".length)
+            : u?.name || u?.email || w.userId,
+          userEmail: isEmail ? w.userId.slice("email:".length) : u?.email || "",
+          spinDate: w.spinDate,
+          gbWon: w.gbWon,
+          code: w.code,
+          createdAt: w.createdAt.toISOString(),
+        };
+      }),
+      rankings,
     });
   } catch (err) {
     return handleRouteError(err);
@@ -89,41 +182,130 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (action === "toggle_redeem") {
+      const redeemEnabled = Boolean(body?.enabled);
+      await setFreeDataRedeemEnabled(redeemEnabled);
+      return NextResponse.json({
+        success: true,
+        redeemEnabled,
+        message: redeemEnabled
+          ? "Free Data button & redemption turned ON."
+          : "Free Data button hidden & redemption turned OFF.",
+      });
+    }
+
+    if (action === "save_banner") {
+      const saved = await savePromoBannerConfig(body?.banner || {});
+      return NextResponse.json({
+        success: true,
+        promoBanner: saved,
+        message: "Promo drop notice banner saved!",
+      });
+    }
+
+    if (action === "save_claim_rule") {
+      const saved = await saveFreeDataClaimRule(body?.claimRule || {});
+      return NextResponse.json({
+        success: true,
+        claimRule: saved,
+        message: saved.enabled
+          ? `Order condition ON: minimum ${saved.minOrders} order(s) required.`
+          : "Order condition turned OFF — anyone with a valid code can redeem.",
+      });
+    }
+
     if (action === "generate") {
-      const gbAmount = Number(body?.gbAmount) === 2 ? 2 : 1;
-      const quantity = Math.min(500, Math.max(1, Math.floor(Number(body?.quantity) || 1)));
-      const note = String(body?.note || "").trim().slice(0, 160) || `Admin bulk (${gbAmount} GB)`;
+      type MixEntry = { gbAmount: number; quantity: number };
+      const rawMix: MixEntry[] = Array.isArray(body?.mix)
+        ? body.mix
+            .map((entry: Record<string, unknown>) => ({
+              gbAmount: Math.max(1, Math.min(100, Math.floor(Number(entry?.gbAmount) || 0))),
+              quantity: Math.max(0, Math.min(500, Math.floor(Number(entry?.quantity) || 0))),
+            }))
+            .filter((entry: MixEntry) => entry.gbAmount >= 1 && entry.quantity > 0)
+        : [
+            {
+              gbAmount: Math.max(1, Math.min(100, Math.floor(Number(body?.gbAmount) || 1))),
+              quantity: Math.min(500, Math.max(1, Math.floor(Number(body?.quantity) || 1))),
+            },
+          ];
+
+      // Merge duplicate GB sizes
+      const mergedMap = new Map<number, number>();
+      for (const item of rawMix) {
+        mergedMap.set(item.gbAmount, (mergedMap.get(item.gbAmount) ?? 0) + item.quantity);
+      }
+      const mix = Array.from(mergedMap.entries())
+        .map(([gbAmount, quantity]) => ({ gbAmount, quantity }))
+        .sort((a, b) => a.gbAmount - b.gbAmount);
+
+      const totalRequested = mix.reduce((sum, item) => sum + item.quantity, 0);
+      if (totalRequested <= 0) {
+        return apiError(400, "Enter a quantity for at least one data size.");
+      }
+      if (totalRequested > 500) {
+        return apiError(400, `Total quantity cannot exceed 500 codes per batch (got ${totalRequested}).`);
+      }
+
+      const summaryParts = mix.map((m) => `${m.quantity}×${m.gbAmount}GB`);
+      const note =
+        String(body?.note || "").trim().slice(0, 160) ||
+        `Admin bulk (${summaryParts.join(", ")})`;
       const expiryDaysRaw = Number(body?.expiryDays);
       const expiresAt =
         Number.isFinite(expiryDaysRaw) && expiryDaysRaw > 0
           ? new Date(Date.now() + Math.min(365, Math.floor(expiryDaysRaw)) * 24 * 60 * 60 * 1000)
           : null;
 
-      const generated = new Set<string>();
-      while (generated.size < quantity) {
-        generated.add(generateFreeDataCode(gbAmount));
+      const generatedCodes = new Set<string>();
+      const rows: Array<{
+        code: string;
+        gbAmount: number;
+        source: string;
+        status: string;
+        note: string;
+        createdById: string;
+        expiresAt: Date | null;
+      }> = [];
+
+      for (const item of mix) {
+        let added = 0;
+        while (added < item.quantity) {
+          const code = generateFreeDataCode(item.gbAmount);
+          if (generatedCodes.has(code)) continue;
+          generatedCodes.add(code);
+          rows.push({
+            code,
+            gbAmount: item.gbAmount,
+            source: "ADMIN",
+            status: "ACTIVE",
+            note,
+            createdById: admin.id,
+            expiresAt,
+          });
+          added++;
+        }
       }
 
-      const data = Array.from(generated).map((code) => ({
-        code,
-        gbAmount,
-        source: "ADMIN",
-        status: "ACTIVE",
-        note,
-        createdById: admin.id,
-        expiresAt,
-      }));
+      // Cryptographically random Fisher-Yates shuffle so sizes are randomly distributed
+      for (let i = rows.length - 1; i > 0; i--) {
+        const j = crypto.randomInt(0, i + 1);
+        const tmp = rows[i];
+        rows[i] = rows[j];
+        rows[j] = tmp;
+      }
 
       await prisma.freeDataCode.createMany({
-        data,
+        data: rows,
         skipDuplicates: true,
       });
 
       return NextResponse.json({
         success: true,
-        generated: data.length,
-        codes: data.map((d) => d.code),
-        message: `Generated ${data.length} Free Data code(s) (${gbAmount} GB each).`,
+        generated: rows.length,
+        breakdown: mix,
+        codes: rows.map((d) => ({ code: d.code, gbAmount: d.gbAmount })),
+        message: `Generated ${rows.length} shuffled Free Data code(s): ${summaryParts.join(", ")}.`,
       });
     }
 

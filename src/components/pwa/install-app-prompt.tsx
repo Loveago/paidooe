@@ -105,7 +105,7 @@ export function InstallAppPrompt() {
         <button
           type="button"
           onClick={expand}
-          className="fixed bottom-4 left-4 z-[90] inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xl shadow-indigo-600/30 border border-indigo-400/40 transition cursor-pointer"
+          className="fixed bottom-20 left-3 sm:bottom-4 sm:left-4 z-[90] inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xl shadow-indigo-600/30 border border-indigo-400/40 transition cursor-pointer"
         >
           <Download className="h-3.5 w-3.5" />
           <span>Install App</span>

@@ -5,6 +5,8 @@ import { StoreChrome } from "@/components/store/store-chrome";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 import { StorefrontPopupModal } from "@/components/storefront/storefront-popup-modal";
 import { getStorefrontPopupConfig } from "@/lib/storefront-popup";
+import { getStorefrontPromoConfig } from "@/lib/storefront-promo";
+import { PromoCountdownBanner } from "@/components/promo/promo-countdown-banner";
 import { NETWORK_ORDER } from "@/components/store/brands";
 import type { NetworkProvider } from "@/lib/types";
 
@@ -93,7 +95,10 @@ export default async function StoreLayout({
   if (storefront.isActive) {
     await syncStorefrontProducts(storefront.id);
   }
-  const storefrontPopup = await getStorefrontPopupConfig(storefront.id);
+  const [storefrontPopup, storefrontPromo] = await Promise.all([
+    getStorefrontPopupConfig(storefront.id),
+    getStorefrontPromoConfig(storefront.id),
+  ]);
 
   const rows = storefront.isActive
     ? await prisma.dataPackage.findMany({
@@ -126,6 +131,15 @@ export default async function StoreLayout({
       notice={storefront.notice?.trim() || undefined}
       networks={networks}
     >
+      {storefrontPromo.enabled && storefrontPromo.showCountdown && storefrontPromo.promoEndsAt && (
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <PromoCountdownBanner
+            title={storefrontPromo.promoTitle}
+            subtitle={storefrontPromo.promoSubtitle}
+            endsAt={storefrontPromo.promoEndsAt}
+          />
+        </div>
+      )}
       {children}
       {storefrontPopup?.enabled && (
         <StorefrontPopupModal storefrontSlug={storefront.slug} popup={storefrontPopup} />

@@ -29,6 +29,7 @@ import {
   ExternalLink,
   Bell,
   Gift,
+  PlaySquare,
   ChevronRight,
   PlusCircle,
   Clock,
@@ -124,6 +125,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: "SYSTEM & ENGINE",
     items: [
       { href: "/admin/settings", label: "Platform Settings", icon: Settings },
+      { href: "/admin/guide-videos", label: "Video Guides", icon: PlaySquare },
       { href: "/admin/api", label: "Developer API Keys", icon: Code2, badgeKey: "/admin/api" },
     ],
   },

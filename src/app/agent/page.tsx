@@ -26,6 +26,7 @@ import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import { UplineAnnouncementBanner } from "@/components/affiliate/upline-announcement-banner";
 import { UplinePopupModal } from "@/components/affiliate/upline-popup-modal";
+import { UplinePromoCountdownBanner } from "@/components/promo/promo-countdown-banner";
 
 interface RecentOrder {
   id: number;
@@ -157,8 +158,9 @@ export default function AgentOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Main Agent Dashboard Announcement Banner & Pop-Up (never shown on storefronts) */}
+      {/* Main Agent Dashboard Announcement Banner, Promo Countdown & Pop-Up (never shown on storefronts) */}
       <UplineAnnouncementBanner />
+      <UplinePromoCountdownBanner />
       <UplinePopupModal />
 
       {/* Emerald Partner Hero Banner */}

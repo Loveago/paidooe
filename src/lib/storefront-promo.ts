@@ -4,6 +4,10 @@ export interface StorefrontPromoConfig {
   enabled: boolean;
   /** Map of packageId -> promo price in pesewas */
   prices: Record<string, number>;
+  showCountdown: boolean;
+  promoTitle: string;
+  promoSubtitle: string;
+  promoEndsAt: string | null;
   updatedAt: string;
 }
 
@@ -15,14 +19,30 @@ export async function getStorefrontPromoConfig(
   storefrontId: string
 ): Promise<StorefrontPromoConfig> {
   if (!storefrontId) {
-    return { enabled: false, prices: {}, updatedAt: new Date().toISOString() };
+    return {
+      enabled: false,
+      prices: {},
+      showCountdown: false,
+      promoTitle: "Promo — limited time!",
+      promoSubtitle: "",
+      promoEndsAt: null,
+      updatedAt: new Date().toISOString(),
+    };
   }
   const row = await prisma.systemSetting.findUnique({
     where: { key: storefrontPromoKey(storefrontId) },
     select: { value: true },
   });
   if (!row?.value) {
-    return { enabled: false, prices: {}, updatedAt: new Date().toISOString() };
+    return {
+      enabled: false,
+      prices: {},
+      showCountdown: false,
+      promoTitle: "Promo — limited time!",
+      promoSubtitle: "",
+      promoEndsAt: null,
+      updatedAt: new Date().toISOString(),
+    };
   }
   try {
     const parsed = JSON.parse(row.value);
@@ -38,10 +58,22 @@ export async function getStorefrontPromoConfig(
     return {
       enabled: Boolean(parsed?.enabled),
       prices,
+      showCountdown: Boolean(parsed?.showCountdown),
+      promoTitle: String(parsed?.promoTitle || "Promo — limited time!").slice(0, 120),
+      promoSubtitle: String(parsed?.promoSubtitle || "").slice(0, 300),
+      promoEndsAt: parsed?.promoEndsAt ? String(parsed.promoEndsAt) : null,
       updatedAt: String(parsed?.updatedAt || new Date().toISOString()),
     };
   } catch {
-    return { enabled: false, prices: {}, updatedAt: new Date().toISOString() };
+    return {
+      enabled: false,
+      prices: {},
+      showCountdown: false,
+      promoTitle: "Promo — limited time!",
+      promoSubtitle: "",
+      promoEndsAt: null,
+      updatedAt: new Date().toISOString(),
+    };
   }
 }
 
@@ -64,6 +96,10 @@ export async function saveStorefrontPromoConfig(
   input: {
     enabled?: boolean;
     prices?: Record<string, number | null>;
+    showCountdown?: boolean;
+    promoTitle?: string;
+    promoSubtitle?: string;
+    promoEndsAt?: string | null;
   }
 ): Promise<StorefrontPromoConfig> {
   const existing = await getStorefrontPromoConfig(storefrontId);
@@ -83,6 +119,22 @@ export async function saveStorefrontPromoConfig(
   const next: StorefrontPromoConfig = {
     enabled: typeof input.enabled === "boolean" ? input.enabled : existing.enabled,
     prices: nextPrices,
+    showCountdown:
+      typeof input.showCountdown === "boolean" ? input.showCountdown : existing.showCountdown,
+    promoTitle:
+      typeof input.promoTitle === "string"
+        ? input.promoTitle.trim().slice(0, 120) || "Promo — limited time!"
+        : existing.promoTitle,
+    promoSubtitle:
+      typeof input.promoSubtitle === "string"
+        ? input.promoSubtitle.trim().slice(0, 300)
+        : existing.promoSubtitle,
+    promoEndsAt:
+      "promoEndsAt" in input
+        ? input.promoEndsAt
+          ? String(input.promoEndsAt)
+          : null
+        : existing.promoEndsAt,
     updatedAt: new Date().toISOString(),
   };
 

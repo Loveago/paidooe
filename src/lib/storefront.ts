@@ -246,6 +246,17 @@ export async function applyLedgerEntry(
   walletId: string,
   entry: LedgerEntry
 ): Promise<void> {
+  // Idempotency guard: never credit a duplicate COMMISSION for the same order reference.
+  if (entry.type === "COMMISSION" && entry.reference) {
+    const existingComm = await tx.storefrontWalletTransaction.findFirst({
+      where: { walletId, type: "COMMISSION", reference: entry.reference },
+      select: { id: true },
+    });
+    if (existingComm) {
+      return;
+    }
+  }
+
   const wallet = await tx.storefrontWallet.findUniqueOrThrow({ where: { id: walletId } });
   const balanceBefore = wallet.balance;
   const pendingBefore = wallet.pendingBalance;

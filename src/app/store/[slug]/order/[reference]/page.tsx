@@ -17,6 +17,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { fromPesewas } from "@/lib/storefront";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
+import { StorePostPurchaseSpin } from "@/components/store/store-post-purchase-spin";
 import { NETWORK_BRANDS, storeHref } from "@/components/store/brands";
 import { NetworkLogo } from "@/components/store/network-logo";
 import type { NetworkProvider } from "@/lib/types";
@@ -305,6 +306,9 @@ export default async function OrderReferencePage({
           <span>Buy Another Bundle</span>
         </Link>
       </div>
+
+      {/* Post-Purchase Spin & Win (only renders when enabled by store owner) */}
+      <StorePostPurchaseSpin slug={order.storefront.slug} email={order.customerEmail} />
 
       {/* WhatsApp Support Link */}
       {(() => {

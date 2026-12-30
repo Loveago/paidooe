@@ -2,41 +2,216 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
 export const SPIN_ENABLED_KEY = "spin_and_win_enabled";
+export const FREE_DATA_REDEEM_ENABLED_KEY = "free_data_redeem_enabled";
+export const FREE_DATA_CLAIM_RULE_KEY = "free_data_claim_rule";
+export const PROMO_BANNER_CONFIG_KEY = "free_data_promo_banner";
 
-// 8 balanced segments on the wheel:
-// No Win, No Win, 1 GB, 2 GB, No Win, No Win, 1 GB, 2 GB
+export type FreeDataClaimWindow = "ALL_TIME" | "TODAY" | "LAST_7_DAYS" | "LAST_30_DAYS";
+
+export interface FreeDataClaimRule {
+  enabled: boolean;
+  minOrders: number;
+  window: FreeDataClaimWindow;
+  appliesTo: "ADMIN_ONLY" | "ALL_CODES";
+}
+
+export const DEFAULT_FREE_DATA_CLAIM_RULE: FreeDataClaimRule = {
+  enabled: false,
+  minOrders: 1,
+  window: "ALL_TIME",
+  appliesTo: "ADMIN_ONLY",
+};
+
+function sanitizeClaimRule(input?: Partial<FreeDataClaimRule> | null): FreeDataClaimRule {
+  const win = input?.window;
+  const window: FreeDataClaimWindow =
+    win === "TODAY" || win === "LAST_7_DAYS" || win === "LAST_30_DAYS"
+      ? win
+      : "ALL_TIME";
+  const appliesTo = input?.appliesTo === "ALL_CODES" ? "ALL_CODES" : "ADMIN_ONLY";
+  return {
+    enabled: Boolean(input?.enabled),
+    minOrders: Math.max(1, Math.min(500, Math.floor(Number(input?.minOrders) || 1))),
+    window,
+    appliesTo,
+  };
+}
+
+export async function getFreeDataClaimRule(): Promise<FreeDataClaimRule> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: FREE_DATA_CLAIM_RULE_KEY },
+    select: { value: true },
+  });
+  if (!row?.value) return DEFAULT_FREE_DATA_CLAIM_RULE;
+  try {
+    return sanitizeClaimRule(JSON.parse(row.value));
+  } catch {
+    return DEFAULT_FREE_DATA_CLAIM_RULE;
+  }
+}
+
+export async function saveFreeDataClaimRule(
+  input: Partial<FreeDataClaimRule>
+): Promise<FreeDataClaimRule> {
+  const next = sanitizeClaimRule(input);
+  await prisma.systemSetting.upsert({
+    where: { key: FREE_DATA_CLAIM_RULE_KEY },
+    create: { key: FREE_DATA_CLAIM_RULE_KEY, value: JSON.stringify(next) },
+    update: { value: JSON.stringify(next) },
+  });
+  return next;
+}
+
+export function claimWindowSince(window: FreeDataClaimWindow): Date | null {
+  const now = new Date();
+  if (window === "TODAY") {
+    const start = new Date(now);
+    start.setUTCHours(0, 0, 0, 0);
+    return start;
+  }
+  if (window === "LAST_7_DAYS") {
+    return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  }
+  if (window === "LAST_30_DAYS") {
+    return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  }
+  return null;
+}
+
+export function claimWindowLabel(window: FreeDataClaimWindow): string {
+  if (window === "TODAY") return "today";
+  if (window === "LAST_7_DAYS") return "in the last 7 days";
+  if (window === "LAST_30_DAYS") return "in the last 30 days";
+  return "";
+}
+
+export interface PromoBannerConfig {
+  title: string;
+  requiredOrders: number;
+  windowStartHour: number; // 0-23 (default 12 = 12:00 PM)
+  windowEndHour: number;   // 0-23 (default 18 = 6:00 PM)
+  channelUrl: string;
+  howItWorks: string;
+}
+
+export const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
+  title: "Afternoon promo code drops soon",
+  requiredOrders: 5,
+  windowStartHour: 12,
+  windowEndHour: 18,
+  channelUrl: "",
+  howItWorks:
+    "Place the required number of orders during the promo window to qualify for free MTN data promo codes dropped in our channel. Redeem codes on Buy Now → Free Data.",
+};
+
+export async function getPromoBannerConfig(): Promise<PromoBannerConfig> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: PROMO_BANNER_CONFIG_KEY },
+    select: { value: true },
+  });
+  if (!row?.value) return DEFAULT_PROMO_BANNER;
+  try {
+    const p = JSON.parse(row.value);
+    return {
+      title: String(p?.title || DEFAULT_PROMO_BANNER.title).slice(0, 120),
+      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(p?.requiredOrders) || 5))),
+      windowStartHour: Math.max(0, Math.min(23, Math.floor(Number(p?.windowStartHour ?? 12)))),
+      windowEndHour: Math.max(1, Math.min(24, Math.floor(Number(p?.windowEndHour ?? 18)))),
+      channelUrl: String(p?.channelUrl || "").trim().slice(0, 300),
+      howItWorks: String(p?.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).slice(0, 500),
+    };
+  } catch {
+    return DEFAULT_PROMO_BANNER;
+  }
+}
+
+export async function savePromoBannerConfig(
+  input: Partial<PromoBannerConfig>
+): Promise<PromoBannerConfig> {
+  const next: PromoBannerConfig = {
+    title: String(input.title || DEFAULT_PROMO_BANNER.title).trim().slice(0, 120),
+    requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(input.requiredOrders) || 5))),
+    windowStartHour: Math.max(0, Math.min(23, Math.floor(Number(input.windowStartHour ?? 12)))),
+    windowEndHour: Math.max(1, Math.min(24, Math.floor(Number(input.windowEndHour ?? 18)))),
+    channelUrl: String(input.channelUrl || "").trim().slice(0, 300),
+    howItWorks: String(input.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).trim().slice(0, 500),
+  };
+  await prisma.systemSetting.upsert({
+    where: { key: PROMO_BANNER_CONFIG_KEY },
+    create: { key: PROMO_BANNER_CONFIG_KEY, value: JSON.stringify(next) },
+    update: { value: JSON.stringify(next) },
+  });
+  return next;
+}
+
+// 14 balanced segments on the wheel:
+// Alternating No Win wedges with 1 GB, 2 GB, 3 GB, 4 GB, 5 GB, 10 GB, and 50 GB prizes
 export const SPIN_SEGMENTS = [
   { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
-  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
   { label: "1 GB FREE", outcome: "WIN_1GB", gb: 1, color: "#059669", text: "#ffffff" },
-  { label: "2 GB FREE", outcome: "WIN_2GB", gb: 2, color: "#4f46e5", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "3 GB FREE", outcome: "WIN_3GB", gb: 3, color: "#0d9488", text: "#ffffff" },
   { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
-  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
-  { label: "1 GB FREE", outcome: "WIN_1GB", gb: 1, color: "#059669", text: "#ffffff" },
   { label: "2 GB FREE", outcome: "WIN_2GB", gb: 2, color: "#4f46e5", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "4 GB FREE", outcome: "WIN_4GB", gb: 4, color: "#0284c7", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
+  { label: "5 GB FREE", outcome: "WIN_5GB", gb: 5, color: "#7c3aed", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#1e293b", text: "#cbd5e1" },
+  { label: "10 GB FREE", outcome: "WIN_10GB", gb: 10, color: "#d97706", text: "#ffffff" },
+  { label: "No Win", outcome: "NO_WIN", gb: 0, color: "#334155", text: "#f8fafc" },
+  { label: "50 GB FREE", outcome: "WIN_50GB", gb: 50, color: "#e11d48", text: "#ffffff" },
 ] as const;
 
-export type SpinOutcome = "NO_WIN" | "WIN_1GB" | "WIN_2GB";
+export type SpinOutcome =
+  | "NO_WIN"
+  | "WIN_1GB"
+  | "WIN_2GB"
+  | "WIN_3GB"
+  | "WIN_4GB"
+  | "WIN_5GB"
+  | "WIN_10GB"
+  | "WIN_50GB";
 
 /**
- * Cryptographically fair server-side roll:
- *   - 2 GB win rate: 0.02 (2%)  -> roll < 200 / 10000
- *   - 1 GB win rate: 0.08 (8%)  -> 200 <= roll < 1000 / 10000
- *   - No Win rate:   0.90 (90%) -> roll >= 1000 / 10000
+ * Cryptographically fair server-side roll out of 10,000,000:
+ *   - 50 GB: 0.0000001  (1 / 10,000,000)
+ *   - 10 GB: 0.0001     (1,000 / 10,000,000)
+ *   - 5 GB:  0.0002     (2,000 / 10,000,000)
+ *   - 4 GB:  0.0003     (3,000 / 10,000,000)
+ *   - 3 GB:  0.0003     (3,000 / 10,000,000)
+ *   - 2 GB:  0.02       (200,000 / 10,000,000)
+ *   - 1 GB:  0.08       (800,000 / 10,000,000)
+ *   - No Win: ~0.8991   (remaining 8,990,999 / 10,000,000)
  */
 export function rollSpinOutcome(): {
   outcome: SpinOutcome;
   gbWon: number;
   segmentIndex: number;
 } {
-  const roll = crypto.randomInt(0, 10000);
+  const roll = crypto.randomInt(0, 10_000_000);
   let outcome: SpinOutcome = "NO_WIN";
   let gbWon = 0;
 
-  if (roll < 200) {
+  if (roll < 1) {
+    outcome = "WIN_50GB";
+    gbWon = 50;
+  } else if (roll < 1_001) {
+    outcome = "WIN_10GB";
+    gbWon = 10;
+  } else if (roll < 3_001) {
+    outcome = "WIN_5GB";
+    gbWon = 5;
+  } else if (roll < 6_001) {
+    outcome = "WIN_4GB";
+    gbWon = 4;
+  } else if (roll < 9_001) {
+    outcome = "WIN_3GB";
+    gbWon = 3;
+  } else if (roll < 209_001) {
     outcome = "WIN_2GB";
     gbWon = 2;
-  } else if (roll < 1000) {
+  } else if (roll < 1_009_001) {
     outcome = "WIN_1GB";
     gbWon = 1;
   }
@@ -53,14 +228,13 @@ export function rollSpinOutcome(): {
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-export function generateFreeDataCode(gbAmount: number): string {
+export function generateFreeDataCode(_gbAmount?: number): string {
   const bytes = crypto.randomBytes(8);
   let rand = "";
   for (let i = 0; i < 8; i++) {
     rand += CODE_CHARS[bytes[i] % CODE_CHARS.length];
   }
-  const tag = gbAmount === 2 ? "2G" : "1G";
-  return `FREE-${tag}-${rand}`;
+  return `FREE-${rand}`;
 }
 
 export function todaySpinDateUTC(): string {
@@ -88,4 +262,63 @@ export async function setSpinEnabled(enabled: boolean): Promise<boolean> {
     update: { value: enabled ? "true" : "false" },
   });
   return enabled;
+}
+
+export async function isFreeDataRedeemEnabled(): Promise<boolean> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: FREE_DATA_REDEEM_ENABLED_KEY },
+    select: { value: true },
+  });
+  return row?.value !== "false";
+}
+
+export async function setFreeDataRedeemEnabled(enabled: boolean): Promise<boolean> {
+  await prisma.systemSetting.upsert({
+    where: { key: FREE_DATA_REDEEM_ENABLED_KEY },
+    create: { key: FREE_DATA_REDEEM_ENABLED_KEY, value: enabled ? "true" : "false" },
+    update: { value: enabled ? "true" : "false" },
+  });
+  return enabled;
+}
+
+export interface StorefrontSpinConfig {
+  enabled: boolean;
+  distributeEnabled: boolean;
+  ruleMode: "EVERY_N_ORDERS" | "PERIOD_COUNT";
+  requiredOrders: number;
+  windowDays: number;
+}
+
+const DEFAULT_SF_SPIN_CFG: StorefrontSpinConfig = {
+  enabled: false,
+  distributeEnabled: false,
+  ruleMode: "EVERY_N_ORDERS",
+  requiredOrders: 5,
+  windowDays: 7,
+};
+
+export function storefrontSpinConfigKey(storefrontId: string): string {
+  return `storefront_spin_config:${storefrontId}`;
+}
+
+export async function getStorefrontSpinConfig(
+  storefrontId: string
+): Promise<StorefrontSpinConfig> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: storefrontSpinConfigKey(storefrontId) },
+    select: { value: true },
+  });
+  if (!row?.value) return DEFAULT_SF_SPIN_CFG;
+  try {
+    const p = JSON.parse(row.value);
+    return {
+      enabled: Boolean(p?.enabled),
+      distributeEnabled: Boolean(p?.distributeEnabled),
+      ruleMode: p?.ruleMode === "PERIOD_COUNT" ? "PERIOD_COUNT" : "EVERY_N_ORDERS",
+      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(p?.requiredOrders) || 5))),
+      windowDays: Math.max(1, Math.min(365, Math.floor(Number(p?.windowDays) || 7))),
+    };
+  } catch {
+    return DEFAULT_SF_SPIN_CFG;
+  }
 }

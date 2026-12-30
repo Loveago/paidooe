@@ -22,6 +22,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  PlaySquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -261,10 +262,34 @@ const CATEGORIES: { key: GuideCategory; label: string }[] = [
 const STORAGE_KEY = "toppify_guide_completed_v1";
 
 export default function UserGuidePage() {
+  const [mode, setMode] = useState<"interactive" | "videos">("interactive");
   const [category, setCategory] = useState<GuideCategory>("ALL");
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<string>("buy-now");
   const [completed, setCompleted] = useState<string[]>([]);
+  const [videos, setVideos] = useState<
+    Array<{
+      id: string;
+      title: string;
+      youtubeUrl: string;
+      videoId: string;
+      description: string;
+      category: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [videosLoading, setVideosLoading] = useState(false);
+
+  useEffect(() => {
+    setVideosLoading(true);
+    fetch("/api/guide/videos", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (Array.isArray(json?.videos)) setVideos(json.videos);
+      })
+      .catch(() => null)
+      .finally(() => setVideosLoading(false));
+  }, []);
 
   useEffect(() => {
     try {
@@ -305,7 +330,104 @@ export default function UserGuidePage() {
   const progressPct = Math.round((completed.length / GUIDES.length) * 100);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 p-4 sm:p-6">
+    <div className="max-w-5xl mx-auto space-y-5 p-4 sm:p-6">
+      {/* Top 2-Option Switcher: Interactive Tutorials | Short Video Guides */}
+      <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setMode("interactive")}
+          className={cn(
+            "inline-flex h-11 items-center justify-center gap-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer",
+            mode === "interactive"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          )}
+        >
+          <BookOpen className="h-4 w-4 shrink-0" />
+          <span className="truncate">Interactive Tutorials</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("videos")}
+          className={cn(
+            "inline-flex h-11 items-center justify-center gap-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer",
+            mode === "videos"
+              ? "bg-rose-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          )}
+        >
+          <PlaySquare className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            Short Video Guides{videos.length > 0 ? ` (${videos.length})` : ""}
+          </span>
+        </button>
+      </div>
+
+      {mode === "videos" ? (
+        <div className="space-y-5">
+          <div className="rounded-3xl bg-gradient-to-br from-rose-600 via-pink-600 to-indigo-700 p-6 sm:p-8 text-white shadow-xl space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider">
+              <PlaySquare className="h-3.5 w-3.5" />
+              Short Video Guides
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+              Watch Quick How-To Videos
+            </h1>
+            <p className="text-xs sm:text-sm text-rose-50/90 max-w-2xl">
+              Short step-by-step video walkthroughs covering key features on Toppify.
+            </p>
+          </div>
+
+          {videosLoading ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-14 text-center text-xs text-slate-400">
+              Loading video guides...
+            </div>
+          ) : videos.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 py-14 px-4 text-center space-y-2">
+              <PlaySquare className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                No video guides uploaded yet
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Check back soon — or switch to <strong>Interactive Tutorials</strong> for step-by-step guides.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {videos.map((v) => (
+                <div
+                  key={v.id}
+                  className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm"
+                >
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {v.title}
+                    </h2>
+                    <span className="shrink-0 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                      {v.category}
+                    </span>
+                  </div>
+                  <div className="aspect-video w-full bg-slate-950">
+                    <iframe
+                      src={`https://www.youtube.com/embed/${v.videoId}`}
+                      title={v.title}
+                      className="h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                  {v.description && (
+                    <p className="px-5 py-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {v.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* Hero */}
       <div className="rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-600 p-6 sm:p-8 text-white shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -529,6 +651,8 @@ export default function UserGuidePage() {
           })
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

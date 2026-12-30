@@ -127,6 +127,8 @@ export function AffiliateControlDeck({
   const [promoRecipients, setPromoRecipients] = useState<string[]>([]);
   const [promoEndsAt, setPromoEndsAt] = useState("");
   const [promoSearch, setPromoSearch] = useState("");
+  const [showSubCountdown, setShowSubCountdown] = useState(false);
+  const [promoCountdownSub, setPromoCountdownSub] = useState("");
 
   // Announcement state
   const [ann, setAnn] = useState<AnnouncementState>({
@@ -199,10 +201,11 @@ export function AffiliateControlDeck({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [priceRes, annRes, popupRes] = await Promise.all([
+      const [priceRes, annRes, popupRes, cdRes] = await Promise.all([
         fetch("/api/affiliate/pricing", { cache: "no-store" }),
         fetch("/api/affiliate/announcements", { cache: "no-store" }),
         fetch("/api/affiliate/popup", { cache: "no-store" }),
+        fetch("/api/affiliate/promo-countdown", { cache: "no-store" }),
       ]);
       if (priceRes.ok) {
         const json = await priceRes.json();
@@ -232,6 +235,15 @@ export function AffiliateControlDeck({
             buttonLabel: json.popup.buttonLabel || "Got it",
             buttonUrl: json.popup.buttonUrl || "",
           });
+        }
+      }
+      if (cdRes.ok) {
+        const json = await cdRes.json();
+        if (json.countdown) {
+          setShowSubCountdown(Boolean(json.countdown.enabled));
+          if (typeof json.countdown.subtitle === "string") {
+            setPromoCountdownSub(json.countdown.subtitle);
+          }
         }
       }
     } catch {
@@ -312,6 +324,18 @@ export function AffiliateControlDeck({
 
     setSavingAll(true);
     try {
+      // Save sub-agent countdown visibility alongside promo pricing
+      void fetch("/api/affiliate/promo-countdown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: promoEnabled && showSubCountdown && Boolean(promoEndsAt),
+          title: promoLabel.trim() || "Limited Time Promo!",
+          subtitle: promoCountdownSub.trim(),
+          endsAt: promoEndsAt ? new Date(promoEndsAt).toISOString() : null,
+        }),
+      }).catch(() => null);
+
       const res = await fetch("/api/affiliate/pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -704,6 +728,41 @@ export function AffiliateControlDeck({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Sub-Agent Countdown Timeline Visibility */}
+            <div className="rounded-2xl border border-rose-200/80 bg-rose-50/40 dark:border-rose-900/50 dark:bg-rose-950/20 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    Promo Countdown Timeline (Sub-Agents)
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Show or hide the live countdown timer on your sub-agents&apos; dashboard (uses Promo Name &amp; Expiry Date above).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showSubCountdown}
+                  onClick={() => setShowSubCountdown((v) => !v)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-[11px] font-bold cursor-pointer transition",
+                    showSubCountdown
+                      ? "border-rose-500 bg-rose-600 text-white"
+                      : "border-slate-300 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  )}
+                >
+                  {showSubCountdown ? "Countdown: VISIBLE" : "Countdown: HIDDEN"}
+                </button>
+              </div>
+              <input
+                type="text"
+                value={promoCountdownSub}
+                onChange={(e) => setPromoCountdownSub(e.target.value)}
+                placeholder="Optional subtitle (e.g. Promo prices run until 31 December.)"
+                className="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
             </div>
 
             {/* Inline Sub-Agent Picker when "Selected Only" */}
