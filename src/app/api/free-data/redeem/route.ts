@@ -81,6 +81,10 @@ export async function POST(request: NextRequest) {
         if (!existing) {
           throw new Error("INVALID_CODE");
         }
+        // Storefront-scoped codes can only be claimed on their own store's Free Claim tab
+        if (existing.storefrontId) {
+          throw new Error("STORE_ONLY_CODE");
+        }
         if (existing.status === "REDEEMED") {
           throw new Error("ALREADY_REDEEMED");
         }
@@ -178,6 +182,9 @@ export async function POST(request: NextRequest) {
       if (err instanceof Error) {
         if (err.message === "INVALID_CODE") {
           return apiError(404, "Free Data code not found. Check the code and try again.");
+        }
+        if (err.message === "STORE_ONLY_CODE") {
+          return apiError(403, "This code can only be redeemed on the storefront's Free Claim tab.");
         }
         if (err.message === "ALREADY_REDEEMED") {
           return apiError(409, "This Free Data code has already been redeemed.");

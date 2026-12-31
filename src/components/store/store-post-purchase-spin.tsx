@@ -1,16 +1,28 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Disc, Gift, Copy, Check, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Disc, Gift, Copy, Check, Loader2, ArrowRight } from "lucide-react";
 import { useToast } from "@/components/toast";
+import { storeHref } from "./brands";
+
+interface WheelSegment {
+  label: string;
+  gb: number;
+  outcome: string;
+  color: string;
+  text: string;
+}
 
 interface CheckState {
   enabled: boolean;
+  hasStock?: boolean;
   qualified: boolean;
   alreadySpunToday?: boolean;
   ordersCount?: number;
   requiredOrders?: number;
   remaining?: number;
+  segments?: WheelSegment[];
 }
 
 export function StorePostPurchaseSpin({
@@ -46,6 +58,10 @@ export function StorePostPurchaseSpin({
 
   if (!email || !state?.enabled) return null;
 
+  const prizeLabels = Array.from(
+    new Set((state.segments ?? []).filter((s) => s.gb > 0).map((s) => `${s.gb} GB`))
+  );
+
   const handleSpin = async () => {
     setSpinning(true);
     try {
@@ -73,9 +89,15 @@ export function StorePostPurchaseSpin({
         <span>Store Spin &amp; Win</span>
       </div>
 
+      {prizeLabels.length > 0 && !result && (
+        <p className="text-[11px] text-emerald-700/90 dark:text-emerald-300/90">
+          Available prizes: <strong>{prizeLabels.join(" · ")}</strong>
+        </p>
+      )}
+
       {result ? (
         result.gbWon > 0 && result.code ? (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <p className="text-xs font-bold text-slate-800 dark:text-white">
               Congrats! You won {result.gbWon} GB FREE MTN Data!
             </p>
@@ -96,12 +118,23 @@ export function StorePostPurchaseSpin({
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
+            <Link
+              href={storeHref(slug, "claim")}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white"
+            >
+              Redeem on Free Claim Tab
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         ) : (
           <p className="text-xs text-slate-600 dark:text-slate-300">
             No win this time — keep buying to unlock your next spin!
           </p>
         )
+      ) : !state.hasStock ? (
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Spin &amp; Win prizes are temporarily out of stock. Check back soon!
+        </p>
       ) : state.qualified ? (
         <div className="space-y-2">
           <p className="text-xs text-slate-700 dark:text-slate-200">

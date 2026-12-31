@@ -4,9 +4,13 @@ import { apiError, handleRouteError } from "@/lib/api-helpers";
 import {
   generateFreeDataCode,
   getStorefrontSpinConfig,
-  rollSpinOutcome,
   todaySpinDateUTC,
 } from "@/lib/free-data";
+import {
+  buildDynamicSpinWheel,
+  getStorefrontSpinPricingConfig,
+  rollDynamicStoreSpin,
+} from "@/lib/storefront-spin";
 
 export async function POST(
   request: NextRequest,
@@ -30,7 +34,15 @@ export async function POST(
       return apiError(404, "Storefront not found.");
     }
 
-    const config = await getStorefrontSpinConfig(storefront.id);
+    const [config, pricing, stockRows] = await Promise.all([
+      getStorefrontSpinConfig(storefront.id),
+      getStorefrontSpinPricingConfig(),
+      prisma.storefrontSpinStock.findMany({
+        where: { storefrontId: storefront.id, remaining: { gt: 0 } },
+        orderBy: { gbAmount: "asc" },
+      }),
+    ]);
+
     if (!config.enabled) {
       return NextResponse.json({
         enabled: false,
@@ -38,6 +50,9 @@ export async function POST(
         message: "Post-purchase Spin & Win is not enabled for this store.",
       });
     }
+
+    const hasStock = stockRows.some((s) => s.remaining > 0);
+    const segments = buildDynamicSpinWheel(stockRows);
 
     const since =
       config.ruleMode === "PERIOD_COUNT"
@@ -61,6 +76,7 @@ export async function POST(
     });
 
     const qualified =
+      hasStock &&
       !alreadySpunToday &&
       (config.ruleMode === "EVERY_N_ORDERS"
         ? ordersCount > 0 && ordersCount % config.requiredOrders === 0
@@ -75,6 +91,7 @@ export async function POST(
           : Math.max(0, config.requiredOrders - ordersCount);
       return NextResponse.json({
         enabled: true,
+        hasStock,
         qualified,
         alreadySpunToday: Boolean(alreadySpunToday),
         ordersCount,
@@ -82,10 +99,14 @@ export async function POST(
         ruleMode: config.ruleMode,
         windowDays: config.windowDays,
         remaining: qualified ? 0 : remaining,
+        segments,
       });
     }
 
     if (action === "spin") {
+      if (!hasStock) {
+        return apiError(409, "All Spin & Win prizes are currently out of stock. Check back soon!");
+      }
       if (alreadySpunToday) {
         return apiError(429, "You already used your Spin & Win on this store today.");
       }
@@ -96,45 +117,70 @@ export async function POST(
         );
       }
 
-      const rolled = rollSpinOutcome();
+      const rolled = rollDynamicStoreSpin(stockRows, pricing.winChancePercent);
+      let finalOutcome = rolled.outcome;
+      let finalGbWon = rolled.gbWon;
       let generatedCode: string | null = null;
-      if (rolled.gbWon > 0) {
-        for (let i = 0; i < 6 && !generatedCode; i++) {
-          const candidate = generateFreeDataCode(rolled.gbWon);
-          const exists = await prisma.freeDataCode.findUnique({
-            where: { code: candidate },
-            select: { id: true },
-          });
-          if (!exists) generatedCode = candidate;
-        }
-      }
 
       try {
         await prisma.$transaction(async (tx) => {
-          if (generatedCode) {
-            await tx.freeDataCode.create({
+          if (finalGbWon > 0) {
+            // Atomic reserve: remaining - 1, reserved + 1 (prevents overselling under concurrency!)
+            const reserved = await tx.storefrontSpinStock.updateMany({
+              where: {
+                storefrontId: storefront.id,
+                gbAmount: finalGbWon,
+                remaining: { gt: 0 },
+              },
               data: {
-                code: generatedCode,
-                gbAmount: rolled.gbWon,
-                source: "STORE_SPIN",
-                status: "ACTIVE",
-                note: `Won on ${storefront.name} by ${email}`,
-                expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                remaining: { decrement: 1 },
+                reserved: { increment: 1 },
               },
             });
+
+            if (reserved.count !== 1) {
+              // Concurrent claim took the last unit -> safely degrade to NO_WIN (zero admin loss)
+              finalOutcome = "NO_WIN";
+              finalGbWon = 0;
+            } else {
+              for (let i = 0; i < 8 && !generatedCode; i++) {
+                const candidate = generateFreeDataCode(finalGbWon);
+                const exists = await tx.freeDataCode.findUnique({
+                  where: { code: candidate },
+                  select: { id: true },
+                });
+                if (!exists) generatedCode = candidate;
+              }
+              if (!generatedCode) {
+                throw new Error("CODE_GEN_FAILED");
+              }
+
+              await tx.freeDataCode.create({
+                data: {
+                  code: generatedCode,
+                  gbAmount: finalGbWon,
+                  source: "STORE_SPIN",
+                  status: "ACTIVE",
+                  storefrontId: storefront.id,
+                  note: `Won on ${storefront.name} by ${email}`,
+                  expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                },
+              });
+            }
           }
+
           await tx.spinAttempt.create({
             data: {
               userId: spinUserKey,
               spinDate: spinKeyDate,
-              outcome: rolled.outcome,
-              gbWon: rolled.gbWon,
+              outcome: finalOutcome,
+              gbWon: finalGbWon,
               code: generatedCode,
             },
           });
         });
-      } catch (err: any) {
-        if (err?.code === "P2002") {
+      } catch (err: unknown) {
+        if ((err as { code?: string })?.code === "P2002") {
           return apiError(429, "You already spun today on this store.");
         }
         throw err;
@@ -142,9 +188,11 @@ export async function POST(
 
       return NextResponse.json({
         success: true,
-        outcome: rolled.outcome,
-        gbWon: rolled.gbWon,
+        outcome: finalOutcome,
+        gbWon: finalGbWon,
         code: generatedCode,
+        segmentIndex: finalGbWon === rolled.gbWon ? rolled.segmentIndex : 0,
+        segments: rolled.segments,
       });
     }
 

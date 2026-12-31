@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
 import { StorefrontSpinConfigCard } from "@/components/storefront/storefront-spin-config-card";
+import { StorefrontSpinPoolCard } from "@/components/storefront/storefront-spin-pool-card";
 
 interface PopupState {
   enabled: boolean;
@@ -396,6 +397,7 @@ export default function StorefrontNotificationsPage() {
 
       {/* Customer Spin & Win & Promo Codes (independent of the form above) */}
       <StorefrontSpinConfigCard />
+      <StorefrontSpinPoolCard />
 
       {/* Live Preview Modal */}
       {showPreview && (

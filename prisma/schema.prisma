@@ -1108,6 +1108,7 @@ model FreeDataCode {
   note          String?
   createdById   String?
   ownerUserId   String?
+  storefrontId  String?
   redeemedById  String?
   redeemedPhone String?
   redeemedNet   String?
@@ -1119,6 +1120,7 @@ model FreeDataCode {
   @@index([status])
   @@index([source])
   @@index([ownerUserId])
+  @@index([storefrontId])
   @@index([redeemedById])
   @@index([createdAt])
 }
@@ -1135,6 +1137,37 @@ model SpinAttempt {
   @@unique([userId, spinDate])
   @@index([userId])
   @@index([spinDate])
+  @@index([createdAt])
+}
+
+model StorefrontSpinStock {
+  id             String   @id @default(cuid())
+  storefrontId   String
+  gbAmount       Int
+  totalPurchased Int      @default(0)
+  remaining      Int      @default(0)
+  reserved       Int      @default(0)
+  claimed        Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([storefrontId, gbAmount])
+  @@index([storefrontId])
+}
+
+model StorefrontSpinPurchase {
+  id             String   @id @default(cuid())
+  storefrontId   String
+  userId         String
+  paymentMethod  String   // MAIN_WALLET | STOREFRONT_WALLET | PAYSTACK
+  itemsJson      String   // JSON Array<{ gbAmount: number; quantity: number; unitPriceGhs: number }>
+  totalAmountGhs Float
+  status         String   @default("COMPLETED") // PENDING | COMPLETED | FAILED
+  reference      String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([storefrontId])
+  @@index([userId])
+  @@index([status])
   @@index([createdAt])
 }
 

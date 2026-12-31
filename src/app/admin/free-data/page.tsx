@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 import { Spinner } from "@/components/shared";
+import { AdminSpinPoolPricingCard } from "@/components/admin/spin-pool-pricing-card";
 
 interface CodeRow {
   id: string;
@@ -504,6 +505,9 @@ export default function AdminFreeDataPage() {
           </div>
         ))}
       </div>
+
+      {/* Storefront Spin & Win Prize Pool Pricing & Win Rate */}
+      <AdminSpinPoolPricingCard />
 
       {/* Promo Drop Notice Banner Settings (shown on user dashboard when Free Data Button is ON) */}
       <form

@@ -15,6 +15,7 @@ import {
   Megaphone,
   Sun,
   Moon,
+  Gift,
 } from "lucide-react";
 import { NetworkLogo } from "./network-logo";
 import { NETWORK_BRANDS, networkHref, storeHref } from "./brands";
@@ -34,6 +35,7 @@ export interface StoreChromeProps {
   whatsappLabel?: string | null;
   notice?: string | null;
   networks: NetworkProvider[];
+  freeClaimEnabled?: boolean;
   children: React.ReactNode;
 }
 
@@ -85,6 +87,7 @@ export function StoreChrome(props: StoreChromeProps) {
     whatsappLabel,
     notice,
     networks,
+    freeClaimEnabled = false,
     children,
   } = props;
   const pathname = usePathname();
@@ -458,6 +461,22 @@ export function StoreChrome(props: StoreChromeProps) {
                   <div className="text-[10px] text-[#475569] dark:text-[#94A3B8]">Live delivery telemetry</div>
                 </div>
               </Link>
+
+              {freeClaimEnabled && (
+                <Link
+                  href={storeHref(slug, "claim")}
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-emerald-300/70 dark:border-emerald-700/60 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500 transition-colors"
+                >
+                  <div className="h-8 w-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <Gift className="h-4 w-4" />
+                  </div>
+                  <div className="flex-1">
+                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Free Claim</div>
+                    <div className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">Redeem Spin &amp; Win code</div>
+                  </div>
+                </Link>
+              )}
             </div>
 
             {/* Carrier Networks List */}
