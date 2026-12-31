@@ -39,7 +39,7 @@ export async function POST(
     }
 
     const spinCfg = await getStorefrontSpinConfig(storefront.id);
-    if (!spinCfg.enabled && !spinCfg.distributeEnabled) {
+    if (!spinCfg.enabled) {
       return apiError(403, "Free Claim is not currently enabled for this store.");
     }
 

@@ -101,7 +101,7 @@ export default async function StoreLayout({
     getStorefrontPromoConfig(storefront.id),
     getStorefrontSpinConfig(storefront.id),
   ]);
-  const freeClaimEnabled = Boolean(storefrontSpin.enabled || storefrontSpin.distributeEnabled);
+  const freeClaimEnabled = Boolean(storefrontSpin.enabled);
 
   const rows = storefront.isActive
     ? await prisma.dataPackage.findMany({

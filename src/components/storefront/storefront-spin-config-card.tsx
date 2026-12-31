@@ -39,7 +39,7 @@ export function StorefrontSpinConfigCard() {
       const res = await fetch("/api/storefront/spin-config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cfg),
+        body: JSON.stringify({ ...cfg, distributeEnabled: false }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -58,10 +58,10 @@ export function StorefrontSpinConfigCard() {
         <div>
           <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
             <Gift className="h-4 w-4 text-emerald-500" />
-            Customer Spin &amp; Win &amp; Promo Codes
+            Post-Purchase Spin &amp; Win
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Control who qualifies for Spin &amp; Win after purchase (tracked by customer email) and/or distribute promo codes for your store.
+            Turn Spin &amp; Win on or off and control which customers qualify after purchase (tracked by customer email).
           </p>
         </div>
         <button
@@ -75,68 +75,36 @@ export function StorefrontSpinConfigCard() {
         </button>
       </div>
 
-      {/* Two options */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <button
-          type="button"
-          onClick={() => setCfg((c) => ({ ...c, distributeEnabled: !c.distributeEnabled }))}
-          className={cn(
-            "rounded-2xl border p-4 text-left transition cursor-pointer space-y-1",
-            cfg.distributeEnabled
-              ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30"
-              : "border-slate-200 dark:border-slate-700"
-          )}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900 dark:text-white">
-              1. Distribute Promo Codes
-            </span>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                cfg.distributeEnabled
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-              )}
-            >
-              {cfg.distributeEnabled ? "ON" : "OFF"}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Buy/share promo codes with customers so they can claim rewards on your store.
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled }))}
-          className={cn(
-            "rounded-2xl border p-4 text-left transition cursor-pointer space-y-1",
-            cfg.enabled
-              ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
-              : "border-slate-200 dark:border-slate-700"
-          )}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900 dark:text-white">
-              2. Post-Purchase Spin &amp; Win
-            </span>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                cfg.enabled
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-              )}
-            >
-              {cfg.enabled ? "ON" : "OFF"}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Only qualifying customers (verified by purchase email) unlock a spin after buying.
-          </p>
-        </button>
-      </div>
+      {/* Post-Purchase Spin & Win toggle */}
+      <button
+        type="button"
+        onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled, distributeEnabled: false }))}
+        className={cn(
+          "w-full rounded-2xl border p-4 text-left transition cursor-pointer space-y-1",
+          cfg.enabled
+            ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+            : "border-slate-200 dark:border-slate-700"
+        )}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-900 dark:text-white">
+            Post-Purchase Spin &amp; Win
+          </span>
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+              cfg.enabled
+                ? "bg-emerald-600 text-white"
+                : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+            )}
+          >
+            {cfg.enabled ? "ON" : "OFF"}
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          Only qualifying customers (verified by purchase email) unlock a spin after buying. Won codes are claimed on your store&apos;s Free Claim tab.
+        </p>
+      </button>
 
       {/* Eligibility Rule */}
       {cfg.enabled && (

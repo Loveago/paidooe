@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
 
     const next: StorefrontSpinConfig = {
       enabled: Boolean(body?.enabled),
-      distributeEnabled: Boolean(body?.distributeEnabled),
+      distributeEnabled: false,
       ruleMode: body?.ruleMode === "PERIOD_COUNT" ? "PERIOD_COUNT" : "EVERY_N_ORDERS",
       requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(body?.requiredOrders) || 5))),
       windowDays: Math.max(1, Math.min(365, Math.floor(Number(body?.windowDays) || 7))),
