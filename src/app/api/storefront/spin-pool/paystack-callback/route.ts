@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const reference = (url.searchParams.get("reference") || url.searchParams.get("trxref") || "").trim();
   const purchaseId = (url.searchParams.get("purchaseId") || "").trim();
-  const redirectBase = `${url.origin}/dashboard/storefront/notifications`;
+  const redirectBase = `${url.origin}/dashboard/storefront/spin`;
 
   try {
     if (!reference && !purchaseId) {
