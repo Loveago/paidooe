@@ -85,8 +85,8 @@ export function computeEffectiveMinWithdrawal(
   const compulsoryPercentMinGHS = pct > 0 ? Math.round(safeBalance * (pct / 100) * 100) / 100 : 0;
   const rawMin = Math.max(settings.minWithdrawalGHS, compulsoryPercentMinGHS);
   const effectiveMinGHS =
-    pct > 0 && maxAllowedGHS > 0 && rawMin > maxAllowedGHS
-      ? maxAllowedGHS
+    pct > 0 && settings.maxWithdrawalGHS > 0 && rawMin > settings.maxWithdrawalGHS
+      ? Math.round(settings.maxWithdrawalGHS * 100) / 100
       : Math.round(rawMin * 100) / 100;
   const appliedByPercent = pct > 0 && compulsoryPercentMinGHS > settings.minWithdrawalGHS;
 
