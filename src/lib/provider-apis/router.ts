@@ -2319,7 +2319,7 @@ function mapGenericProviderStatus(raw: string): "SUCCESS" | "FAILED" | "CANCELLE
   if (["refund"].some((k) => s.includes(k))) return "REFUNDED";
   if (["cancel"].some((k) => s.includes(k))) return "CANCELLED";
   if (["fail", "reject", "error", "reversed", "invalid"].some((k) => s.includes(k))) return "FAILED";
-  if (["process", "submit", "queue", "progress"].some((k) => s.includes(k))) return "PROCESSING";
+  if (["process", "submit", "queue", "progress", "placed", "accepted"].some((k) => s.includes(k))) return "PROCESSING";
   return "PENDING";
 }
 
@@ -2342,6 +2342,9 @@ export async function syncBigwindataOrder(
     const mapped = mapGenericProviderStatus(statusRes.status);
 
     if (mapped === "FAILED") {
+      if (isProviderFailedHeld(order.failureReason)) {
+        return { changed: false, status: "PENDING" };
+      }
       await flagProviderFailedPending(
         order.id,
         `Synced from BigWin Data (${statusRes.reference}): ${statusRes.status}`,
@@ -2349,7 +2352,25 @@ export async function syncBigwindataOrder(
       );
       return { changed: true, status: "PENDING" };
     }
+    if (mapped === "PROCESSING" && (order.status === "PENDING" || isProviderFailedHeld(order.failureReason))) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { failureReason: null },
+      });
+      await changeOrderStatus(
+        order.id,
+        "PROCESSING",
+        `Synced from BigWin Data (${statusRes.reference}): ${statusRes.status}`,
+        { id: "system", label: actorLabel },
+        { force: true }
+      );
+      return { changed: true, status: "PROCESSING" };
+    }
     if (mapped !== order.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { failureReason: null },
+      });
       await changeOrderStatus(
         order.id,
         mapped,
@@ -2526,13 +2547,31 @@ export async function syncProcessingBigwindataOrders(limit = 100): Promise<{ che
 
     const mapped = mapGenericProviderStatus(rawStatus);
     if (mapped === "FAILED") {
+      if (isProviderFailedHeld(o.failureReason)) continue;
       await flagProviderFailedPending(
         o.id,
         `Synced from BigWin Data (${cleanRef}): ${rawStatus}`,
         "BigWin Data Background Poller"
       );
       updated++;
+    } else if (mapped === "PROCESSING" && (o.status === "PENDING" || isProviderFailedHeld(o.failureReason))) {
+      await prisma.order.update({
+        where: { id: o.id },
+        data: { failureReason: null },
+      });
+      await changeOrderStatus(
+        o.id,
+        "PROCESSING",
+        `Synced from BigWin Data (${cleanRef}): ${rawStatus}`,
+        { id: "system", label: "BigWin Data Background Poller" },
+        { force: true }
+      );
+      updated++;
     } else if (mapped !== o.status && ["SUCCESS", "CANCELLED", "REFUNDED"].includes(mapped)) {
+      await prisma.order.update({
+        where: { id: o.id },
+        data: { failureReason: null },
+      });
       await changeOrderStatus(
         o.id,
         mapped,

@@ -30,6 +30,14 @@ export async function POST(request: NextRequest) {
     const storefront = await requireActiveStorefront(user.id);
     const body = await request.json().catch(() => ({}));
 
+    const adminSpinEnabled = await isSpinEnabled();
+    if (!adminSpinEnabled && body?.enabled) {
+      return NextResponse.json(
+        { error: "Spin & Win is currently turned off by administration." },
+        { status: 403 }
+      );
+    }
+
     const next: StorefrontSpinConfig = {
       enabled: Boolean(body?.enabled),
       distributeEnabled: false,

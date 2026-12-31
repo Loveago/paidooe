@@ -20,10 +20,26 @@ const SUBNAV_ITEMS = [
 export function StorefrontSubnav() {
   const pathname = usePathname();
   const [pendingHref, setPendingHref] = React.useState<string | null>(null);
+  const [adminSpinEnabled, setAdminSpinEnabled] = React.useState<boolean>(false);
 
   React.useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/storefront/spin-config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active && json) {
+          setAdminSpinEnabled(Boolean(json.adminSpinEnabled));
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!pendingHref) return;
@@ -31,9 +47,13 @@ export function StorefrontSubnav() {
     return () => clearTimeout(timer);
   }, [pendingHref]);
 
+  const visibleItems = SUBNAV_ITEMS.filter(
+    (item) => item.href !== "/dashboard/storefront/spin" || adminSpinEnabled
+  );
+
   return (
     <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none rounded-2xl border border-slate-200 dark:border-[#162740] bg-white dark:bg-[#0b1322] p-1.5 text-xs font-bold shadow-xl backdrop-blur-xl">
-      {SUBNAV_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const active = item.exact
           ? pathname === item.href
           : pathname === item.href || pathname.startsWith(`${item.href}/`);
