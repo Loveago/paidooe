@@ -335,16 +335,22 @@ export async function dispatchOrder(
   }
 
   if (order.providerReference && !options.force) {
-    const existingProvider = order.providerReference.startsWith("TOPUPGH:")
+    const existingProvider = order.providerReference.startsWith("TOPUPGH")
       ? "TOPUPGH"
-      : order.providerReference.startsWith("TSKCONNECT:")
+      : order.providerReference.startsWith("TSKCONNECT")
         ? "TSKCONNECT"
-        : "MANUAL";
+        : order.providerReference.startsWith("GHCONNECT")
+          ? "GHCONNECT"
+          : order.providerReference.startsWith("BIGWIN_TELECEL")
+            ? "BIGWIN_TELECEL"
+            : order.providerReference.startsWith("BIGWINDATA")
+              ? "BIGWINDATA"
+              : "MANUAL";
     return {
       success: true,
       provider: existingProvider,
       status: order.status,
-      error: `Order already dispatched to provider (${order.providerReference})`,
+      error: `Order already claimed or dispatched (${order.providerReference})`,
     };
   }
 
@@ -463,7 +469,9 @@ export async function dispatchOrder(
       order.gbAmount,
       order.dataPackage?.providerProductId
     );
-    const reference = order.externalReference || generateTskconnectReference(order.id);
+    // Always use a unique, deterministic per-order reference & idempotency key so
+    // multi-item cart orders (which share order.externalReference) never collide.
+    const reference = generateTskconnectReference(order.id);
     const idempotencyKey = reference;
 
     let cleanRecipient = order.phoneNumber.trim();
@@ -829,7 +837,32 @@ export async function dispatchOrder(
 
     const startTime = Date.now();
     const client = new BigwindataClient(config.bigwindata);
-    const idempotencyKey = `BWD-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    // Deterministic per-order idempotency key so retries never create duplicate provider orders
+    const idempotencyKey = `BWD-ORD-${order.id}`;
+    const bwdLockRef = `BIGWINDATA_LOCK:${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+
+    if (!options.force) {
+      const claim = await prisma.order.updateMany({
+        where: {
+          id: order.id,
+          status: "PENDING",
+          isSandbox: false,
+          providerReference: null,
+        },
+        data: {
+          provider: "BIGWINDATA",
+          providerReference: bwdLockRef,
+        },
+      });
+      if (claim.count === 0) {
+        return {
+          success: true,
+          provider: "BIGWINDATA",
+          status: "PROCESSING",
+          error: "Order already claimed or dispatched by another request.",
+        };
+      }
+    }
 
     try {
       const bundleId = await client.resolveBundleId(
@@ -850,6 +883,7 @@ export async function dispatchOrder(
         where: { id: order.id },
         data: {
           status: "PROCESSING",
+          provider: "BIGWINDATA",
           providerReference: provRef,
           failureReason: null,
         },
@@ -874,12 +908,25 @@ export async function dispatchOrder(
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "BigWin Data dispatch failed";
       const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
-      const heldReason = isInsuff ? `[Provider Failed] BigWin Data: ${errMsg}` : errMsg;
+      const isAmbiguousTimeout = /timeout|timed\s*out|econnreset|socket\s*hang\s*up|abort/i.test(errMsg);
+      const heldReason = isInsuff
+        ? `[Provider Failed] BigWin Data: ${errMsg}`
+        : isAmbiguousTimeout
+          ? `[Provider Check Required] BigWin Data timeout (${idempotencyKey}): ${errMsg}`
+          : errMsg;
       if (!(await isOrderAdminLocked(order.id))) {
         await prisma.$transaction([
-          prisma.order.update({
-            where: { id: order.id },
-            data: { status: "PENDING", failureReason: heldReason },
+          prisma.order.updateMany({
+            where: {
+              id: order.id,
+              ...(options.force ? {} : { providerReference: bwdLockRef }),
+            },
+            data: {
+              status: "PENDING",
+              // Only release the lock on definite errors; on ambiguous timeouts keep a marker to prevent double-send!
+              providerReference: isAmbiguousTimeout ? `BIGWINDATA_CHECK:${idempotencyKey}` : null,
+              failureReason: heldReason,
+            },
           }),
           prisma.orderStatusHistory.create({
             data: {
@@ -923,7 +970,32 @@ export async function dispatchOrder(
 
     const startTime = Date.now();
     const client = new BigwinTelecelClient(config.bigwinTelecel);
-    const reference = `BWT-${order.id}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    // Deterministic per-order reference so retries never create duplicate provider orders
+    const reference = `BWT-ORD-${order.id}`;
+    const bwtLockRef = `BIGWIN_TELECEL_LOCK:${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+
+    if (!options.force) {
+      const claim = await prisma.order.updateMany({
+        where: {
+          id: order.id,
+          status: "PENDING",
+          isSandbox: false,
+          providerReference: null,
+        },
+        data: {
+          provider: "BIGWIN_TELECEL",
+          providerReference: bwtLockRef,
+        },
+      });
+      if (claim.count === 0) {
+        return {
+          success: true,
+          provider: "BIGWIN_TELECEL",
+          status: "PROCESSING",
+          error: "Order already claimed or dispatched by another request.",
+        };
+      }
+    }
 
     try {
       const res = await client.sendDataBundle({
@@ -939,6 +1011,7 @@ export async function dispatchOrder(
         where: { id: order.id },
         data: {
           status: "PROCESSING",
+          provider: "BIGWIN_TELECEL",
           providerReference: provRef,
           failureReason: null,
         },
@@ -963,12 +1036,24 @@ export async function dispatchOrder(
       const durationMs = Date.now() - startTime;
       const errMsg = err?.message || "BigWin Portal dispatch failed";
       const isInsuff = /insufficient\s+(?:balance|funds|wallet|credit)|not\s+enough\s+(?:balance|funds)/i.test(errMsg);
-      const heldReason = isInsuff ? `[Provider Failed] BigWin Portal: ${errMsg}` : errMsg;
+      const isAmbiguousTimeout = /timeout|timed\s*out|econnreset|socket\s*hang\s*up|abort/i.test(errMsg);
+      const heldReason = isInsuff
+        ? `[Provider Failed] BigWin Portal: ${errMsg}`
+        : isAmbiguousTimeout
+          ? `[Provider Check Required] BigWin Portal timeout (${reference}): ${errMsg}`
+          : errMsg;
       if (!(await isOrderAdminLocked(order.id))) {
         await prisma.$transaction([
-          prisma.order.update({
-            where: { id: order.id },
-            data: { status: "PENDING", failureReason: heldReason },
+          prisma.order.updateMany({
+            where: {
+              id: order.id,
+              ...(options.force ? {} : { providerReference: bwtLockRef }),
+            },
+            data: {
+              status: "PENDING",
+              providerReference: isAmbiguousTimeout ? `BIGWIN_TELECEL_CHECK:${reference}` : null,
+              failureReason: heldReason,
+            },
           }),
           prisma.orderStatusHistory.create({
             data: {
