@@ -166,11 +166,9 @@ export function StorePostPurchaseSpin({
       ) : (
         <p className="text-xs text-slate-600 dark:text-slate-300">
           {state.alreadySpunToday
-            ? state.ruleMode === "MIN_GB"
-              ? "You already used the Spin & Win for this order."
-              : "You already used your Spin & Win on this store today."
+            ? "You already used your free Spin & Win today on this store. Come back tomorrow!"
             : state.ruleMode === "MIN_GB"
-              ? `Buy ${state.minGbAmount} GB or more in a single order to unlock a free Spin & Win!`
+              ? `Buy ${state.minGbAmount} GB or more in a single order to unlock a free Spin & Win (1 per day)!`
               : `You have ${state.ordersCount ?? 0} order(s). ${state.remaining ?? 0} more to unlock Spin & Win!`}
         </p>
       )}

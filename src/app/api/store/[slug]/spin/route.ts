@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { apiError, handleRouteError } from "@/lib/api-helpers";
+import { normalizeBlacklistPhone } from "@/lib/blacklist";
 import {
   generateFreeDataCode,
   getStorefrontSpinConfig,
@@ -68,8 +69,11 @@ export async function POST(
     let qualified = false;
     let alreadySpunToday = false;
     let ordersCount = 0;
-    let spinKeyDate = `sf:${storefront.id}:${todaySpinDateUTC()}`;
+    const todayUtc = todaySpinDateUTC();
+    let spinKeyDate = `sf:${storefront.id}:${todayUtc}`;
     const spinUserKey = `email:${email}`;
+    let phoneUserKey: string | null = null;
+    let orderLockDate: string | null = null;
     let orderGbAmount = 0;
 
     if (config.ruleMode === "MIN_GB") {
@@ -92,6 +96,7 @@ export async function POST(
         },
         select: {
           id: true,
+          customerPhone: true,
           product: { select: { dataPackage: { select: { gbAmount: true } } } },
           underlyingOrder: { select: { gbAmount: true } },
         },
@@ -99,9 +104,24 @@ export async function POST(
 
       orderGbAmount = ord?.product?.dataPackage?.gbAmount ?? ord?.underlyingOrder?.gbAmount ?? 0;
       if (ord) {
-        spinKeyDate = `sf-ord:${ord.id}`;
-        const existingSpin = await prisma.spinAttempt.findUnique({
-          where: { userId_spinDate: { userId: spinUserKey, spinDate: spinKeyDate } },
+        orderLockDate = `sf-ord:${ord.id}`;
+        const normPhone = normalizeBlacklistPhone(ord.customerPhone || "");
+        if (normPhone) {
+          phoneUserKey = `phone:${normPhone}`;
+        }
+
+        // Strict Option 1: 1 spin per day per storefront per customer (locked by BOTH email AND phone)
+        const lockChecks: Array<{ userId: string; spinDate: string }> = [
+          { userId: spinUserKey, spinDate: spinKeyDate },
+          { userId: spinUserKey, spinDate: orderLockDate },
+        ];
+        if (phoneUserKey) {
+          lockChecks.push({ userId: phoneUserKey, spinDate: spinKeyDate });
+        }
+
+        const existingSpin = await prisma.spinAttempt.findFirst({
+          where: { OR: lockChecks },
+          select: { id: true },
         });
         alreadySpunToday = Boolean(existingSpin);
         qualified = hasStock && !alreadySpunToday && orderGbAmount >= config.minGbAmount;
@@ -243,6 +263,32 @@ export async function POST(
               code: generatedCode,
             },
           });
+
+          // Enforce daily phone lock so switching emails cannot grant another spin today
+          if (phoneUserKey) {
+            await tx.spinAttempt.create({
+              data: {
+                userId: phoneUserKey,
+                spinDate: spinKeyDate,
+                outcome: "DAILY_PHONE_LOCK",
+                gbWon: 0,
+                code: null,
+              },
+            });
+          }
+
+          // Also lock this specific order reference
+          if (orderLockDate) {
+            await tx.spinAttempt.create({
+              data: {
+                userId: spinUserKey,
+                spinDate: orderLockDate,
+                outcome: "ORDER_LOCK",
+                gbWon: 0,
+                code: null,
+              },
+            });
+          }
         });
       } catch (err: unknown) {
         if ((err as { code?: string })?.code === "P2002") {
