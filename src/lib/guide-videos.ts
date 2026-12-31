@@ -9,6 +9,7 @@ export interface GuideVideo {
   videoId: string;
   description: string;
   category: string;
+  sortOrder: number;
   createdAt: string;
 }
 
@@ -56,15 +57,20 @@ export async function getGuideVideos(): Promise<GuideVideo[]> {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((v) => v && typeof v.id === "string" && typeof v.videoId === "string")
-      .map((v) => ({
+      .map((v, idx) => ({
         id: String(v.id),
         title: String(v.title || "Video Guide").slice(0, 140),
         youtubeUrl: String(v.youtubeUrl || ""),
         videoId: String(v.videoId),
         description: String(v.description || "").slice(0, 400),
         category: String(v.category || "General").slice(0, 40),
+        sortOrder:
+          Number.isFinite(Number(v.sortOrder)) && Number(v.sortOrder) >= 0
+            ? Math.floor(Number(v.sortOrder))
+            : idx + 1,
         createdAt: String(v.createdAt || new Date().toISOString()),
-      }));
+      }))
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
   } catch {
     return [];
   }

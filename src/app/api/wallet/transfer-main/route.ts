@@ -87,8 +87,11 @@ export async function POST(request: NextRequest) {
 
         // Atomic guard against double-spend / concurrent requests
         const debited = await tx.user.updateMany({
-          where: { id: user.id, balance: { gte: fullAmount } },
-          data: { balance: { decrement: fullAmount } },
+          where: {
+            id: user.id,
+            balance: { gte: fullAmount - 0.005, lte: fullAmount + 0.005 },
+          },
+          data: { balance: 0 },
         });
         if (debited.count !== 1) {
           throw new Error("RACE_CONDITION");
@@ -195,8 +198,11 @@ export async function POST(request: NextRequest) {
         }
 
         const debited = await tx.user.updateMany({
-          where: { id: user.id, balance: { gte: fullAmount } },
-          data: { balance: { decrement: fullAmount } },
+          where: {
+            id: user.id,
+            balance: { gte: fullAmount - 0.005, lte: fullAmount + 0.005 },
+          },
+          data: { balance: 0 },
         });
         if (debited.count !== 1) {
           throw new Error("RACE_CONDITION");

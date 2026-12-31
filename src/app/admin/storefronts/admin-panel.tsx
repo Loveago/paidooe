@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cleanDomain, buildStorefrontUrl } from "@/lib/storefront-utils";
 import { useToast } from "@/components/toast";
-import { Store, Wallet, Banknote, Search, ExternalLink, Pencil, Trash2 } from "lucide-react";
+import { Store, Wallet, Banknote, Search, ExternalLink, Pencil, Trash2, Play, Lock, Unlock } from "lucide-react";
 import { EditStorefrontModal } from "@/components/admin/edit-storefront-modal";
 
 interface StorefrontRow {
@@ -14,6 +14,7 @@ interface StorefrontRow {
   name: string;
   status: string;
   isActive?: boolean;
+  pauseLocked?: boolean;
   owner: string;
   availableBalance?: number;
   pendingBalance?: number;
@@ -177,7 +178,39 @@ export function AdminStorefrontPanel({
     }
   };
 
-  const runBulkStoreAction = async (action: "SUSPEND" | "REACTIVATE" | "REMOVE") => {
+  const runSinglePauseAction = async (
+    storeId: string,
+    action: "UNPAUSE_LOCK" | "ALLOW_PAUSE"
+  ) => {
+    setBulkStoreBusy(true);
+    try {
+      const res = await fetch("/api/admin/storefronts/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [storeId], action }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(d?.error || "Failed to update storefront pause state", "error");
+        return;
+      }
+      toast(
+        action === "UNPAUSE_LOCK"
+          ? "Storefront unpaused! Owner can no longer pause it on their own."
+          : "Owner granted access to pause their storefront again.",
+        "success"
+      );
+      router.refresh();
+    } catch {
+      toast("Network error updating storefront", "error");
+    } finally {
+      setBulkStoreBusy(false);
+    }
+  };
+
+  const runBulkStoreAction = async (
+    action: "SUSPEND" | "REACTIVATE" | "REMOVE" | "UNPAUSE_LOCK" | "ALLOW_PAUSE"
+  ) => {
     const ids = Array.from(selectedStoreIds);
     if (ids.length === 0) return;
     if (action === "REMOVE") {
@@ -203,6 +236,10 @@ export function AdminStorefrontPanel({
           ? "suspended"
           : action === "REACTIVATE"
           ? "re-enabled"
+          : action === "UNPAUSE_LOCK"
+          ? "unpaused & pause-locked"
+          : action === "ALLOW_PAUSE"
+          ? "granted pause access"
           : "removed";
       toast(`${d.count ?? ids.length} storefront(s) ${label}.`, "success");
       setSelectedStoreIds(new Set());
@@ -1288,6 +1325,24 @@ export function AdminStorefrontPanel({
               <button
                 type="button"
                 disabled={bulkStoreBusy}
+                onClick={() => runBulkStoreAction("UNPAUSE_LOCK")}
+                className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50 cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                Bulk Unpause &amp; Lock
+              </button>
+              <button
+                type="button"
+                disabled={bulkStoreBusy}
+                onClick={() => runBulkStoreAction("ALLOW_PAUSE")}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50 cursor-pointer"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                Bulk Allow Pause
+              </button>
+              <button
+                type="button"
+                disabled={bulkStoreBusy}
                 onClick={() => runBulkStoreAction("SUSPEND")}
                 className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
               >
@@ -1400,9 +1455,39 @@ export function AdminStorefrontPanel({
                       {s.status}
                     </span>
                     {s.status === "ENABLED" && s.isActive === false && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                        Paused by user
-                      </span>
+                      <div className="inline-flex items-center gap-1">
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                          Paused by user
+                        </span>
+                        <button
+                          type="button"
+                          disabled={bulkStoreBusy}
+                          onClick={() => runSinglePauseAction(s.id, "UNPAUSE_LOCK")}
+                          title="Unpause storefront and lock owner from pausing again"
+                          aria-label={`Unpause ${s.name}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50 shadow-sm cursor-pointer"
+                        >
+                          <Play className="h-3 w-3 fill-current ml-0.5" />
+                        </button>
+                      </div>
+                    )}
+                    {s.status === "ENABLED" && s.isActive !== false && s.pauseLocked && (
+                      <div className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          <Lock className="h-2.5 w-2.5" />
+                          Pause locked
+                        </span>
+                        <button
+                          type="button"
+                          disabled={bulkStoreBusy}
+                          onClick={() => runSinglePauseAction(s.id, "ALLOW_PAUSE")}
+                          title="Grant user access to pause their storefront again"
+                          className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-700/60 dark:bg-sky-500/15 dark:text-sky-300 cursor-pointer"
+                        >
+                          <Unlock className="h-2.5 w-2.5" />
+                          Allow Pause
+                        </button>
+                      </div>
                     )}
                   </div>
                 </td>

@@ -13,7 +13,9 @@ export function InstallAppPrompt() {
   const [installed, setInstalled] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
+  const [isStore, setIsStore] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -36,9 +38,23 @@ export function InstallAppPrompt() {
     setIsIos(/iphone|ipad|ipod/.test(ua));
     setIsAndroid(/android/.test(ua));
 
-    // Remember minimized state only for current session so the banner stays persistent on return
+    // Show "Topiphy" on storefronts & custom domains instead of wholesale brand "Toppify"
+    const host = window.location.hostname.toLowerCase();
+    const path = window.location.pathname.toLowerCase();
+    const onStore =
+      path.startsWith("/store") ||
+      host.includes("topiphy") ||
+      (!host.includes("toppify") &&
+        !host.includes("topit9") &&
+        host !== "localhost" &&
+        host !== "127.0.0.1");
+    setIsStore(onStore);
+
+    // Remember minimized/hidden state only for current session so the banner stays persistent on return
     try {
-      if (sessionStorage.getItem("pwa_install_minimized") === "1") {
+      if (sessionStorage.getItem("pwa_install_hidden") === "1") {
+        setHidden(true);
+      } else if (sessionStorage.getItem("pwa_install_minimized") === "1") {
         setMinimized(true);
       }
     } catch {}
@@ -64,7 +80,9 @@ export function InstallAppPrompt() {
     };
   }, []);
 
-  if (!ready || installed) return null;
+  if (!ready || installed || hidden) return null;
+
+  const appName = isStore ? "Topiphy" : "Toppify";
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
@@ -98,30 +116,48 @@ export function InstallAppPrompt() {
     } catch {}
   };
 
+  const dismissPill = () => {
+    setHidden(true);
+    try {
+      sessionStorage.setItem("pwa_install_hidden", "1");
+    } catch {}
+  };
+
   return (
     <>
       {/* Persistent bottom banner (or compact floating Install App pill when minimized) */}
       {minimized ? (
-        <button
-          type="button"
-          onClick={expand}
-          className="fixed bottom-20 left-3 sm:bottom-4 sm:left-4 z-[90] inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xl shadow-indigo-600/30 border border-indigo-400/40 transition cursor-pointer"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Install App</span>
-        </button>
+        <div className="fixed bottom-20 left-3 sm:bottom-4 sm:left-4 z-[90] inline-flex items-center rounded-full bg-indigo-600 shadow-xl shadow-indigo-600/30 border border-indigo-400/40 overflow-hidden">
+          <button
+            type="button"
+            onClick={expand}
+            className="inline-flex items-center gap-1.5 hover:bg-indigo-700 pl-3.5 pr-2 py-2 text-xs font-bold text-white transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Install App</span>
+          </button>
+          <button
+            type="button"
+            onClick={dismissPill}
+            aria-label="Close Install App button"
+            title="Hide for this session"
+            className="inline-flex items-center justify-center border-l border-indigo-400/40 hover:bg-indigo-700 px-2 py-2 text-indigo-100 hover:text-white transition cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       ) : (
         <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 z-[90] sm:max-w-sm">
           <div className="flex items-center gap-3 rounded-2xl border border-indigo-500/30 bg-slate-900/95 p-3 text-white shadow-2xl backdrop-blur-md">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icon-192.png"
-              alt="Toppify App"
+              alt={`${appName} App`}
               className="h-11 w-11 shrink-0 rounded-xl border border-white/15 bg-white object-cover"
             />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-black tracking-tight truncate">
-                Install Toppify App
+                Install {appName} App
               </p>
               <p className="text-[11px] text-slate-300 leading-tight">
                 {isIos
@@ -168,12 +204,12 @@ export function InstallAppPrompt() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/icon-192.png"
-                  alt="Toppify"
+                  alt={appName}
                   className="h-11 w-11 rounded-xl border border-slate-200 dark:border-slate-700"
                 />
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    Install Toppify on Your Device
+                    Install {appName} on Your Device
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {isIos ? "iPhone / iPad (Safari)" : isAndroid ? "Android Chrome" : "Browser App Setup"}
@@ -214,7 +250,7 @@ export function InstallAppPrompt() {
                     3
                   </span>
                   <span>
-                    Tap <strong>Add</strong> in the top-right corner — Toppify appears on your Home Screen!
+                    Tap <strong>Add</strong> in the top-right corner — {appName} appears on your Home Screen!
                   </span>
                 </li>
               </ol>
@@ -242,7 +278,7 @@ export function InstallAppPrompt() {
                     3
                   </span>
                   <span>
-                    Confirm <strong>Install</strong> — launch Toppify straight from your home screen!{" "}
+                    Confirm <strong>Install</strong> — launch {appName} straight from your home screen!{" "}
                     <CheckCircle2 className="inline h-3.5 w-3.5 text-emerald-500 -mt-0.5" />
                   </span>
                 </li>

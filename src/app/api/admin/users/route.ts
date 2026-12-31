@@ -255,7 +255,7 @@ export async function GET(request: NextRequest) {
       return {
         id: u.id,
         name: u.name,
-        username: u.username,
+        username: u.username ? u.username.slice(0, 15) : null,
         email: u.email,
         role: u.role,
         status: u.status,

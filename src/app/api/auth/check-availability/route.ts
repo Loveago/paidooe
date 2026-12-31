@@ -5,6 +5,7 @@ import { getClientIp } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
+import { truncateUsername } from "@/lib/validation";
 
 const checkSchema = z.object({
   field: z.enum(["username", "email", "phone"]),
@@ -38,9 +39,10 @@ export async function POST(request: NextRequest) {
     const input = checkSchema.parse(await request.json());
 
     if (input.field === "username") {
+      const normalizedUsername = truncateUsername(input.value.trim().toLowerCase());
       const existing = await prisma.user.findFirst({
         where: {
-          username: { equals: input.value, mode: "insensitive" },
+          username: { equals: normalizedUsername, mode: "insensitive" },
           status: { not: "PENDING_PAYMENT" },
         },
         select: { id: true },

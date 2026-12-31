@@ -399,13 +399,13 @@ export default function UserGuidePage() {
                   key={v.id}
                   className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm"
                 >
-                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {v.title}
-                    </h2>
-                    <span className="shrink-0 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <span className="inline-block rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
                       {v.category}
                     </span>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-snug break-words">
+                      {v.title}
+                    </h2>
                   </div>
                   <div className="aspect-video w-full bg-slate-950">
                     <iframe

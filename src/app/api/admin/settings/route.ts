@@ -23,7 +23,12 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const input = settingsSchema.parse(body);
 
-    const entries = Object.entries(input).filter(([, value]) => value !== undefined);
+    // Network availability maps are managed exclusively by PATCH /api/admin/settings/networks
+    // so saving general settings never overwrites a recent network toggle with stale state.
+    const PROTECTED_KEYS = new Set(["enabled_networks_map", "disabled_networks_reasons_map"]);
+    const entries = Object.entries(input).filter(
+      ([key, value]) => value !== undefined && !PROTECTED_KEYS.has(key)
+    );
     if (entries.length > 0) {
       await prisma.$transaction(
         entries.map(([key, value]) => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireStaff } from "@/lib/auth";
-import { updateUserSchema } from "@/lib/validation";
+import { MAX_USERNAME_LENGTH, truncateUsername, updateUserSchema } from "@/lib/validation";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 
@@ -55,7 +55,10 @@ export async function PATCH(
 
     const firstName = typeof body?.firstName === "string" ? body.firstName.trim() : undefined;
     const lastName = typeof body?.lastName === "string" ? body.lastName.trim() : undefined;
-    const rawUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase() : undefined;
+    const rawUsername =
+      typeof body?.username === "string"
+        ? truncateUsername(body.username.trim().toLowerCase())
+        : undefined;
     const phone = typeof body?.phone === "string" ? body.phone.trim() : undefined;
     const whatsappNumber =
       typeof body?.whatsappNumber === "string" ? body.whatsappNumber.trim() : undefined;
@@ -67,8 +70,8 @@ export async function PATCH(
     }
 
     if (rawUsername !== undefined && rawUsername.length > 0) {
-      if (rawUsername.length < 3 || rawUsername.length > 40 || !/^[a-z0-9._-]+$/.test(rawUsername)) {
-        return apiError(400, "Username must be 3–40 characters (letters, numbers, ., _, - only)");
+      if (rawUsername.length < 3 || rawUsername.length > MAX_USERNAME_LENGTH || !/^[a-z0-9._-]+$/.test(rawUsername)) {
+        return apiError(400, `Username must be 3–${MAX_USERNAME_LENGTH} characters (letters, numbers, ., _, - only)`);
       }
       const dupUsername = await prisma.user.findFirst({
         where: { username: rawUsername, NOT: { id } },

@@ -1,6 +1,39 @@
 import { z } from "zod";
 import { ORDER_STATUSES, NETWORKS, ROLES } from "./types";
 
+export const MAX_USERNAME_LENGTH = 15;
+
+/** Truncates any username to the first 15 characters. */
+export function truncateUsername(raw: string): string {
+  return raw.slice(0, MAX_USERNAME_LENGTH);
+}
+
+/**
+ * Checks if a username matches the user's full first/last name or any
+ * individual word (3+ chars) inside a multi-word name like "Emmanuel Aidoo".
+ */
+export function getUsernameNameConflict(
+  username: string,
+  firstName?: string | null,
+  lastName?: string | null
+): "firstName" | "lastName" | null {
+  const un = username.trim().toLowerCase();
+  if (!un) return null;
+
+  const matchesName = (raw?: string | null): boolean => {
+    if (!raw) return false;
+    const cleaned = raw.trim().toLowerCase();
+    if (!cleaned) return false;
+    if (un === cleaned) return true;
+    const words = cleaned.split(/\s+/).filter((w) => w.length >= 3);
+    return words.includes(un);
+  };
+
+  if (matchesName(firstName)) return "firstName";
+  if (matchesName(lastName)) return "lastName";
+  return null;
+}
+
 /** Normalizes pasted Ghana numbers like "+233 57 509 78 72" -> "0575097872". */
 export function normalizeSignupPhone(raw: string): string {
   const cleaned = raw.replace(/[\s\-()]/g, "");
@@ -34,12 +67,12 @@ export const registerSchema = z
       .max(40, "Last name is too long"),
     username: z
       .string()
-      .transform((v) => v.toLowerCase())
+      .transform((v) => truncateUsername(v.toLowerCase()))
       .refine((v) => !/\s/.test(v), {
         message: "Username cannot contain spaces",
       })
-      .refine((v) => v.length >= 4 && v.length <= 15, {
-        message: "Username must be between 4 and 15 characters",
+      .refine((v) => v.length >= 4 && v.length <= MAX_USERNAME_LENGTH, {
+        message: `Username must be between 4 and ${MAX_USERNAME_LENGTH} characters`,
       })
       .refine((v) => /^[a-z0-9_]+$/.test(v), {
         message: "Username must be lowercase letters, numbers, or underscore only",
@@ -70,11 +103,8 @@ export const registerSchema = z
     isAgentRegistration: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
-    const fn = data.firstName.trim().toLowerCase();
-    const ln = data.lastName.trim().toLowerCase();
-    const un = data.username.trim().toLowerCase();
-
-    if (un && fn && un === fn) {
+    const conflict = getUsernameNameConflict(data.username, data.firstName, data.lastName);
+    if (conflict === "firstName") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["firstName"],
@@ -83,10 +113,9 @@ export const registerSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["username"],
-        message: "Username cannot be your first name",
+        message: "You cannot use your first name as your username",
       });
-    }
-    if (un && ln && un === ln) {
+    } else if (conflict === "lastName") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["lastName"],
@@ -95,7 +124,7 @@ export const registerSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["username"],
-        message: "Username cannot be your last name",
+        message: "You cannot use your last name as your username",
       });
     }
     if (data.password !== data.confirmPassword) {

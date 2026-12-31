@@ -48,6 +48,7 @@ export async function GET() {
       select: {
         name: true,
         phone: true,
+        whatsappNumber: true,
         storefront: {
           select: {
             whatsappGroupLink: true,
@@ -58,13 +59,14 @@ export async function GET() {
       },
     });
 
-    const rawContact =
-      upline?.storefront?.whatsappGroupLink?.trim() ||
+    // Always prefer the agent's direct WhatsApp number over a WhatsApp channel/group link
+    const rawDirectNumber =
       upline?.storefront?.whatsapp?.trim() ||
+      upline?.whatsappNumber?.trim() ||
       upline?.storefront?.phone?.trim() ||
       upline?.phone?.trim() ||
       "";
-    const uplineContactUrl = toWhatsappHref(rawContact);
+    const uplineContactUrl = toWhatsappHref(rawDirectNumber);
 
     return NextResponse.json({
       isSubAgent: true,

@@ -87,7 +87,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   return {
     id: user.id,
     name: user.name,
-    username: user.username,
+    username: user.username ? user.username.slice(0, 15) : null,
     email: user.email,
     role: user.role as UserRole,
     status: user.status,

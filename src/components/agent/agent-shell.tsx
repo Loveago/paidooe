@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatGHS, type AuthUser } from "@/lib/types";
 import { useToast } from "@/components/toast";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 
 interface NavItem {
   label: string;
@@ -175,6 +176,8 @@ export function AgentShell({
                 </div>
               )}
 
+              {user && <NotificationCenter user={user} admin={false} />}
+
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -280,14 +283,18 @@ export function AgentShell({
                     Sub-Agent
                   </span>
                 </div>
-                <div className="mt-2.5 flex items-center justify-between border-t border-emerald-200/60 pt-2 dark:border-emerald-800/50">
+                <Link
+                  href="/dashboard/billing"
+                  onClick={() => setDrawerOpen(false)}
+                  className="mt-2.5 flex items-center justify-between border-t border-emerald-200/60 pt-2 transition hover:opacity-80 dark:border-emerald-800/50 cursor-pointer"
+                >
                   <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
                     Wallet Balance
                   </span>
                   <span className="font-mono text-xs font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
                     {formatGHS(user.balance)}
                   </span>
-                </div>
+                </Link>
               </div>
             )}
 

@@ -331,6 +331,25 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (action === "delete") {
+      const ids: string[] = Array.isArray(body?.ids)
+        ? body.ids.filter((x: unknown): x is string => typeof x === "string" && x.length > 0)
+        : body?.id
+          ? [String(body.id)]
+          : [];
+      if (ids.length === 0) return apiError(400, "No code ID(s) provided.");
+
+      const deleted = await prisma.freeDataCode.deleteMany({
+        where: { id: { in: ids } },
+      });
+
+      return NextResponse.json({
+        success: true,
+        deleted: deleted.count,
+        message: `Deleted ${deleted.count} Free Data code(s).`,
+      });
+    }
+
     return apiError(400, "Unknown action.");
   } catch (err) {
     return handleRouteError(err);

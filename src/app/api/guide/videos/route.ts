@@ -35,6 +35,12 @@ export async function POST(request: NextRequest) {
     }
 
     const existing = await getGuideVideos();
+    const rawOrder = body?.sortOrder;
+    const sortOrder =
+      rawOrder !== undefined && rawOrder !== "" && Number.isFinite(Number(rawOrder))
+        ? Math.max(0, Math.floor(Number(rawOrder)))
+        : existing.length + 1;
+
     const nextVideo: GuideVideo = {
       id: crypto.randomUUID(),
       title,
@@ -42,11 +48,55 @@ export async function POST(request: NextRequest) {
       videoId,
       description,
       category,
+      sortOrder,
       createdAt: new Date().toISOString(),
     };
 
-    await saveGuideVideos([nextVideo, ...existing]);
+    const nextList = [...existing, nextVideo].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)
+    );
+    await saveGuideVideos(nextList);
     return NextResponse.json({ success: true, video: nextVideo });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    await requireAdmin();
+    const body = await request.json().catch(() => ({}));
+    const id = String(body?.id || "").trim();
+    if (!id) return apiError(400, "Video ID is required.");
+
+    const existing = await getGuideVideos();
+    const found = existing.find((v) => v.id === id);
+    if (!found) return apiError(404, "Video guide not found.");
+
+    const nextOrder =
+      body?.sortOrder !== undefined && body?.sortOrder !== "" && Number.isFinite(Number(body.sortOrder))
+        ? Math.max(0, Math.floor(Number(body.sortOrder)))
+        : found.sortOrder;
+
+    const updated = existing
+      .map((v) =>
+        v.id === id
+          ? {
+              ...v,
+              sortOrder: nextOrder,
+              ...(typeof body?.title === "string" && body.title.trim()
+                ? { title: body.title.trim().slice(0, 140) }
+                : {}),
+              ...(typeof body?.category === "string" && body.category.trim()
+                ? { category: body.category.trim().slice(0, 40) }
+                : {}),
+            }
+          : v
+      )
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+
+    await saveGuideVideos(updated);
+    return NextResponse.json({ success: true, videos: updated });
   } catch (err) {
     return handleRouteError(err);
   }

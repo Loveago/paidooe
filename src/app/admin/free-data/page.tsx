@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Download,
   Shuffle,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
@@ -118,6 +119,7 @@ export default function AdminFreeDataPage() {
     window: "ALL_TIME",
     appliesTo: "ADMIN_ONLY",
   });
+  const [minOrdersInput, setMinOrdersInput] = useState("1");
   const [banner, setBanner] = useState<PromoBannerState>({
     title: "Afternoon promo code drops soon",
     requiredOrders: 5,
@@ -130,6 +132,10 @@ export default function AdminFreeDataPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [rankGroup, setRankGroup] = useState<"ALL" | "AGENT" | "SUB_AGENT" | "CUSTOMER">("ALL");
   const [rankSort, setRankSort] = useState<"codes" | "gb">("codes");
+  const [showRankings, setShowRankings] = useState(false);
+  const [showRecentWinners, setShowRecentWinners] = useState(false);
+  const [selectedCodeIds, setSelectedCodeIds] = useState<Set<string>>(new Set());
+  const [deletingCodes, setDeletingCodes] = useState(false);
 
   const load = useCallback(
     async (st = statusFilter, q = search) => {
@@ -145,7 +151,10 @@ export default function AdminFreeDataPage() {
         const json: AdminFreeDataResponse = await res.json();
         setData(json);
         if (json.promoBanner) setBanner(json.promoBanner);
-        if (json.claimRule) setClaimRule(json.claimRule);
+        if (json.claimRule) {
+          setClaimRule(json.claimRule);
+          setMinOrdersInput(String(json.claimRule.minOrders ?? 1));
+        }
       } catch {
         toast("Failed to load Free Data codes.", "error");
       } finally {
@@ -160,7 +169,10 @@ export default function AdminFreeDataPage() {
   }, [statusFilter, search, load]);
 
   const handleSaveClaimRule = async (nextRule?: ClaimRuleState) => {
-    const payload = nextRule ?? claimRule;
+    const parsedMin = Math.max(1, Math.min(500, Math.floor(Number(minOrdersInput) || 1)));
+    const payload: ClaimRuleState = nextRule
+      ? { ...nextRule, minOrders: parsedMin }
+      : { ...claimRule, minOrders: parsedMin };
     setSavingRule(true);
     try {
       const res = await fetch("/api/admin/free-data", {
@@ -173,7 +185,10 @@ export default function AdminFreeDataPage() {
         toast(json.error || "Failed to save claim condition.", "error");
         return;
       }
-      if (json.claimRule) setClaimRule(json.claimRule);
+      if (json.claimRule) {
+        setClaimRule(json.claimRule);
+        setMinOrdersInput(String(json.claimRule.minOrders ?? 1));
+      }
       toast(json.message || "Claim condition saved!", "success");
     } finally {
       setSavingRule(false);
@@ -284,6 +299,63 @@ export default function AdminFreeDataPage() {
     } finally {
       setGenerating(false);
     }
+  };
+
+  const handleDeleteCodes = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const confirmed = window.confirm(
+      ids.length === 1
+        ? "Delete this Free Data code permanently?"
+        : `Delete ${ids.length} selected Free Data code(s) permanently?`
+    );
+    if (!confirmed) return;
+    setDeletingCodes(true);
+    try {
+      const res = await fetch("/api/admin/free-data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", ids }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(json.error || "Failed to delete code(s).", "error");
+        return;
+      }
+      toast(json.message || `Deleted ${ids.length} code(s).`, "success");
+      setSelectedCodeIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      void load(statusFilter, search);
+    } finally {
+      setDeletingCodes(false);
+    }
+  };
+
+  const visibleCodes = data?.codes || [];
+  const allCodesSelected =
+    visibleCodes.length > 0 && visibleCodes.every((c) => selectedCodeIds.has(c.id));
+
+  const toggleSelectAllCodes = () => {
+    setSelectedCodeIds((prev) => {
+      const next = new Set(prev);
+      if (allCodesSelected) {
+        for (const c of visibleCodes) next.delete(c.id);
+      } else {
+        for (const c of visibleCodes) next.add(c.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectCode = (id: string) => {
+    setSelectedCodeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const handleSetCodeStatus = async (id: string, action: "disable" | "enable") => {
@@ -581,16 +653,20 @@ export default function AdminFreeDataPage() {
               Minimum Orders Required
             </label>
             <input
-              type="number"
-              min={1}
-              max={500}
-              value={claimRule.minOrders}
-              onChange={(e) =>
-                setClaimRule((r) => ({
-                  ...r,
-                  minOrders: Math.max(1, Math.min(500, Math.floor(Number(e.target.value) || 1))),
-                }))
-              }
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={minOrdersInput}
+              onChange={(e) => {
+                const digitsOnly = e.target.value.replace(/\D/g, "");
+                setMinOrdersInput(digitsOnly);
+              }}
+              onBlur={() => {
+                const clamped = Math.max(1, Math.min(500, Math.floor(Number(minOrdersInput) || 1)));
+                setMinOrdersInput(String(clamped));
+                setClaimRule((r) => ({ ...r, minOrders: clamped }));
+              }}
+              placeholder="1"
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-mono font-bold dark:border-slate-700 dark:bg-slate-950"
             />
           </div>
@@ -861,6 +937,17 @@ export default function AdminFreeDataPage() {
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {selectedCodeIds.size > 0 && (
+            <button
+              type="button"
+              disabled={deletingCodes}
+              onClick={() => void handleDeleteCodes(Array.from(selectedCodeIds))}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 px-3 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Bulk Delete ({selectedCodeIds.size})
+            </button>
+          )}
           <button
             type="button"
             onClick={randomizeTable}
@@ -901,57 +988,68 @@ export default function AdminFreeDataPage() {
 
         return (
           <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Win Rankings &amp; Leaderboard
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Top winners by most codes won and highest total data volume (GB) across agents, sub-agents, and store customers.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
-                  {(
-                    [
-                      ["ALL", "All"],
-                      ["AGENT", "Agents"],
-                      ["SUB_AGENT", "Sub-Agents"],
-                      ["CUSTOMER", "Customers"],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setRankGroup(val)}
-                      className={cn(
-                        "rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
-                        rankGroup === val
-                          ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
-                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5">
+              <div className="flex items-start justify-between gap-3 w-full sm:w-auto">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Win Rankings &amp; Leaderboard ({filteredRanks.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Top winners by most codes won and highest total data volume (GB).
+                  </p>
                 </div>
-                <select
-                  value={rankSort}
-                  onChange={(e) => setRankSort(e.target.value === "gb" ? "gb" : "codes")}
-                  className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950"
+                <button
+                  type="button"
+                  onClick={() => setShowRankings((v) => !v)}
+                  className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="codes">Sort: Most Codes Won</option>
-                  <option value="gb">Sort: Most Data Volume (GB)</option>
-                </select>
+                  {showRankings ? "Hide" : "Show"}
+                </button>
               </div>
+              {showRankings && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                    {(
+                      [
+                        ["ALL", "All"],
+                        ["AGENT", "Agents"],
+                        ["SUB_AGENT", "Sub-Agents"],
+                        ["CUSTOMER", "Customers"],
+                      ] as const
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setRankGroup(val)}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
+                          rankGroup === val
+                            ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
+                            : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    value={rankSort}
+                    onChange={(e) => setRankSort(e.target.value === "gb" ? "gb" : "codes")}
+                    className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    <option value="codes">Sort: Most Codes Won</option>
+                    <option value="gb">Sort: Most Data Volume (GB)</option>
+                  </select>
+                </div>
+              )}
             </div>
 
-            {filteredRanks.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">
+            {showRankings && (filteredRanks.length === 0 ? (
+              <p className="border-t border-slate-100 dark:border-slate-800 py-8 text-center text-xs text-slate-400">
                 No winners recorded for this group yet.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="border-t border-slate-100 dark:border-slate-800 overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                     <tr>
@@ -1003,24 +1101,31 @@ export default function AdminFreeDataPage() {
                   </tbody>
                 </table>
               </div>
-            )}
+            ))}
           </div>
         );
       })()}
 
       {/* Recent Spin & Win Winners */}
       <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
+        <div className="flex items-center justify-between px-5 py-3.5">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
             Recent Spin &amp; Win Winners ({data?.winners?.length ?? 0})
           </h2>
+          <button
+            type="button"
+            onClick={() => setShowRecentWinners((v) => !v)}
+            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+          >
+            {showRecentWinners ? "Hide" : "Show"}
+          </button>
         </div>
-        {!data?.winners?.length ? (
-          <p className="py-8 text-center text-xs text-slate-400">
+        {showRecentWinners && (!data?.winners?.length ? (
+          <p className="border-t border-slate-100 dark:border-slate-800 py-8 text-center text-xs text-slate-400">
             No winners recorded yet.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="border-t border-slate-100 dark:border-slate-800 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                 <tr>
@@ -1060,7 +1165,7 @@ export default function AdminFreeDataPage() {
               </tbody>
             </table>
           </div>
-        )}
+        ))}
       </div>
 
       {/* Table */}
@@ -1076,6 +1181,15 @@ export default function AdminFreeDataPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                 <tr>
+                  <th className="px-3 py-3 w-9">
+                    <input
+                      type="checkbox"
+                      checked={allCodesSelected}
+                      onChange={toggleSelectAllCodes}
+                      aria-label="Select all codes"
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 cursor-pointer"
+                    />
+                  </th>
                   <th className="px-4 py-3">Code</th>
                   <th className="px-4 py-3">Size</th>
                   <th className="px-4 py-3">Source</th>
@@ -1089,6 +1203,15 @@ export default function AdminFreeDataPage() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {data.codes.map((c) => (
                   <tr key={c.id}>
+                    <td className="px-3 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedCodeIds.has(c.id)}
+                        onChange={() => toggleSelectCode(c.id)}
+                        aria-label={`Select code ${c.code}`}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 cursor-pointer"
+                      />
+                    </td>
                     <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
                       {c.code}
                     </td>
@@ -1166,6 +1289,15 @@ export default function AdminFreeDataPage() {
                             <CheckCircle2 className="h-3 w-3" /> Enable
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={deletingCodes}
+                          onClick={() => void handleDeleteCodes([c.id])}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-700/60 dark:bg-rose-500/15 dark:text-rose-300 cursor-pointer"
+                          title="Delete code"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
                       </div>
                     </td>
                   </tr>

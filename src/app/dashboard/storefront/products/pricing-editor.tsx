@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent, Eye, EyeOff } from "lucide-react";
+import { Loader2, Sliders, CheckCircle2, AlertCircle, RefreshCw, Calculator, Percent, Eye, EyeOff, Save, CheckSquare, Square } from "lucide-react";
 import { useToast } from "@/components/toast";
 
 interface Pkg {
@@ -270,6 +270,97 @@ export function PricingEditor({
     }
   }
 
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((p) => selected.has(p.id));
+
+  const toggleSelectAllVisible = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const p of visible) next.delete(p.id);
+      } else {
+        for (const p of visible) next.add(p.id);
+      }
+      return next;
+    });
+  };
+
+  async function saveSelectedBulk() {
+    if (selected.size === 0) return;
+    setBulkBusy(true);
+    setMsg(null);
+    let savedCount = 0;
+    let failedCount = 0;
+    let firstError = "";
+    const ids = [...selected];
+    const updatedMap = new Map<string, Prod>();
+    const updatedPrices: Record<string, string> = {};
+
+    try {
+      for (const packageId of ids) {
+        const val = parseFloat(prices[packageId] || "0");
+        if (isNaN(val) || val <= 0) {
+          failedCount += 1;
+          if (!firstError) firstError = "One or more selected packages have an invalid price.";
+          continue;
+        }
+        try {
+          const currentProd = byId.get(packageId);
+          const res = await fetch("/api/storefront/products", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              packageId,
+              sellingPrice: val,
+              isActive: currentProd?.isActive ?? true,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            failedCount += 1;
+            if (!firstError) firstError = data.error ?? "Failed to save retail price.";
+            continue;
+          }
+          savedCount += 1;
+          const savedPrice = data.product.sellingPrice / 100;
+          updatedMap.set(packageId, {
+            packageId,
+            sellingPrice: savedPrice,
+            isActive: data.product.isActive,
+          });
+          updatedPrices[packageId] = savedPrice.toFixed(2);
+        } catch (e) {
+          failedCount += 1;
+          if (!firstError) firstError = e instanceof Error ? e.message : "Network error.";
+        }
+      }
+
+      if (updatedMap.size > 0) {
+        setProductList((prev) => {
+          const kept = prev.filter((p) => !updatedMap.has(p.packageId));
+          return [...kept, ...Array.from(updatedMap.values())];
+        });
+        setPrices((prev) => ({ ...prev, ...updatedPrices }));
+      }
+
+      if (failedCount === 0) {
+        setMsg({
+          kind: "ok",
+          text: `Saved ${savedCount} selected package price${savedCount === 1 ? "" : "s"}!`,
+        });
+        setSelected(new Set());
+      } else {
+        setMsg({
+          kind: savedCount > 0 ? "ok" : "err",
+          text: `Saved ${savedCount}, failed ${failedCount}. ${firstError}`,
+        });
+      }
+      router.refresh();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function applyBulkVisibility(isActive: boolean) {
     if (selected.size === 0) return;
     setBulkBusy(true);
@@ -384,6 +475,30 @@ export function PricingEditor({
             >
               {bulkBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Apply to ({selected.size}) Selected</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleSelectAllVisible}
+              disabled={visible.length === 0 || disabled}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-40 transition cursor-pointer"
+              title="Select or deselect all visible packages"
+            >
+              {allVisibleSelected ? (
+                <CheckSquare className="h-3.5 w-3.5" />
+              ) : (
+                <Square className="h-3.5 w-3.5" />
+              )}
+              <span>{allVisibleSelected ? "Clear All" : `Select All (${visible.length})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={saveSelectedBulk}
+              disabled={bulkBusy || selected.size === 0 || disabled}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:opacity-40 transition cursor-pointer"
+              title="Save the current input prices for all selected packages"
+            >
+              {bulkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              <span>Bulk Save ({selected.size})</span>
             </button>
             <button
               type="button"

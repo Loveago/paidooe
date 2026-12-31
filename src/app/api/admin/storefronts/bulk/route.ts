@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { recordAudit } from "@/lib/audit";
+import { lockStorefrontPause, unlockStorefrontPause } from "@/lib/storefront-pause-lock";
 
 const bulkSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(500),
-  action: z.enum(["SUSPEND", "REACTIVATE", "REMOVE"]),
+  action: z.enum(["SUSPEND", "REACTIVATE", "REMOVE", "UNPAUSE_LOCK", "ALLOW_PAUSE"]),
 });
 
 export async function POST(request: NextRequest) {
@@ -34,6 +35,16 @@ export async function POST(request: NextRequest) {
         data: { status: "ENABLED", rejectionNote: null },
       });
       count = res.count;
+    } else if (action === "UNPAUSE_LOCK") {
+      const res = await prisma.storefront.updateMany({
+        where: { id: { in: uniqueIds } },
+        data: { isActive: true },
+      });
+      await lockStorefrontPause(uniqueIds);
+      count = res.count;
+    } else if (action === "ALLOW_PAUSE") {
+      await unlockStorefrontPause(uniqueIds);
+      count = uniqueIds.length;
     } else {
       const res = await prisma.storefront.deleteMany({
         where: { id: { in: uniqueIds } },

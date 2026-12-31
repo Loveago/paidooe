@@ -211,10 +211,15 @@ export default function AdminSettingsPage() {
     setJustSaved(false);
     try {
       toast("Saving settings…", "info");
+      const {
+        enabled_networks_map: _ignoredNetworks,
+        disabled_networks_reasons_map: _ignoredReasons,
+        ...payload
+      } = settings;
       const res = await fetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok) return toast(json.error ?? "Save failed", "error");

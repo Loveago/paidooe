@@ -2,12 +2,13 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { fromPesewas } from "@/lib/storefront";
+import { getPauseLockedStorefrontIds } from "@/lib/storefront-pause-lock";
 import { AdminStorefrontPanel } from "./admin-panel";
 import { Store, Banknote, AlertCircle } from "lucide-react";
 
 export default async function AdminStorefrontsPage() {
   await requireAdmin();
-  const [storefronts, users, withdrawals, recentWithdrawals, applications, wallets, orderCounts, storefrontEnabledSetting, autoApproveSetting] = await Promise.all([
+  const [storefronts, users, withdrawals, recentWithdrawals, applications, wallets, orderCounts, storefrontEnabledSetting, autoApproveSetting, pauseLockedIds] = await Promise.all([
     prisma.storefront.findMany({
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
@@ -42,6 +43,7 @@ export default async function AdminStorefrontsPage() {
     }),
     prisma.systemSetting.findUnique({ where: { key: "storefront_feature_enabled" } }),
     prisma.systemSetting.findUnique({ where: { key: "storefront_auto_approve" } }),
+    getPauseLockedStorefrontIds(),
   ]);
 
   const walletByUserId = new Map(wallets.map((w) => [w.userId, w]));
@@ -131,6 +133,7 @@ export default async function AdminStorefrontsPage() {
             name: s.name,
             status: s.status,
             isActive: s.isActive,
+            pauseLocked: pauseLockedIds.has(s.id),
             owner: `${s.user.name} (${s.user.email})`,
             availableBalance: fromPesewas(w?.balance ?? 0),
             pendingBalance: fromPesewas(w?.pendingBalance ?? 0),

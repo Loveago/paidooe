@@ -13,6 +13,7 @@ interface VideoItem {
   videoId: string;
   description: string;
   category: string;
+  sortOrder: number;
   createdAt: string;
 }
 
@@ -25,6 +26,9 @@ export default function AdminGuideVideosPage() {
   const [title, setTitle] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [category, setCategory] = useState("Getting Started");
+  const [sortOrder, setSortOrder] = useState("");
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, string>>({});
+  const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
   const [description, setDescription] = useState("");
 
   const load = useCallback(async () => {
@@ -33,7 +37,11 @@ export default function AdminGuideVideosPage() {
       const res = await fetch("/api/guide/videos", { cache: "no-store" });
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
-      setVideos(Array.isArray(json.videos) ? json.videos : []);
+      const list: VideoItem[] = Array.isArray(json.videos) ? json.videos : [];
+      setVideos(list);
+      const drafts: Record<string, string> = {};
+      for (const item of list) drafts[item.id] = String(item.sortOrder ?? 1);
+      setOrderDrafts(drafts);
     } catch {
       toast("Failed to load video guides.", "error");
     } finally {
@@ -56,7 +64,13 @@ export default function AdminGuideVideosPage() {
       const res = await fetch("/api/guide/videos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, youtubeUrl, category, description }),
+        body: JSON.stringify({
+          title,
+          youtubeUrl,
+          category,
+          description,
+          sortOrder: sortOrder.trim() !== "" ? Number(sortOrder) : undefined,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -67,9 +81,32 @@ export default function AdminGuideVideosPage() {
       setTitle("");
       setYoutubeUrl("");
       setDescription("");
+      setSortOrder("");
       void load();
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveOrder = async (id: string) => {
+    const raw = orderDrafts[id];
+    const num = Math.max(0, Math.floor(Number(raw) || 0));
+    setSavingOrderId(id);
+    try {
+      const res = await fetch("/api/guide/videos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, sortOrder: num }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast(json.error || "Could not update order.", "error");
+        return;
+      }
+      toast(`Sort order updated to #${num}`, "success");
+      void load();
+    } finally {
+      setSavingOrderId(null);
     }
   };
 
@@ -160,9 +197,24 @@ export default function AdminGuideVideosPage() {
               <option value="Wallet & Billing">Wallet &amp; Billing</option>
               <option value="MTN Verification">MTN Verification</option>
               <option value="Spin & Win">Spin &amp; Win</option>
+              <option value="Tutorial Guide">Tutorial Guide</option>
             </select>
           </div>
-          <div className="sm:col-span-2">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Sort Order (1 = First, 2 = Second...)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value.replace(/\D/g, ""))}
+              placeholder={`e.g. ${videos.length + 1}`}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-mono font-bold dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+          <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
               YouTube Link (watch, youtu.be, or shorts URL)
             </label>
@@ -225,13 +277,42 @@ export default function AdminGuideVideosPage() {
               </div>
               <div className="p-4 flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 mb-1">
-                    {v.category}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span className="inline-block rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                      #{v.sortOrder}
+                    </span>
+                    <span className="inline-block rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                      {v.category}
+                    </span>
+                  </div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">{v.title}</h3>
                   {v.description && (
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{v.description}</p>
                   )}
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <label className="text-[10px] font-semibold text-slate-500">Order:</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={orderDrafts[v.id] ?? String(v.sortOrder)}
+                      onChange={(e) =>
+                        setOrderDrafts((prev) => ({
+                          ...prev,
+                          [v.id]: e.target.value.replace(/\D/g, ""),
+                        }))
+                      }
+                      className="h-7 w-14 rounded-lg border border-slate-200 bg-slate-50 px-2 text-center font-mono text-[11px] font-bold dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingOrderId === v.id}
+                      onClick={() => void handleSaveOrder(v.id)}
+                      className="h-7 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-2.5 text-[10px] font-bold text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingOrderId === v.id ? "..." : "Save"}
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"

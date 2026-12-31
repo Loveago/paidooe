@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { updateProfileSchema } from "@/lib/validation";
+import {
+  getUsernameNameConflict,
+  MAX_USERNAME_LENGTH,
+  truncateUsername,
+  updateProfileSchema,
+} from "@/lib/validation";
 import { requireUser, getClientIp } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
@@ -15,7 +20,10 @@ export async function PATCH(request: NextRequest) {
 
     const firstName = typeof body?.firstName === "string" ? body.firstName.trim() : undefined;
     const lastName = typeof body?.lastName === "string" ? body.lastName.trim() : undefined;
-    const rawUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase() : undefined;
+    const rawUsername =
+      typeof body?.username === "string"
+        ? truncateUsername(body.username.trim().toLowerCase())
+        : undefined;
     const whatsappNumber =
       typeof body?.whatsappNumber === "string" ? body.whatsappNumber.trim() : undefined;
 
@@ -26,9 +34,29 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (rawUsername !== undefined && rawUsername.length > 0) {
-      if (rawUsername.length < 3 || rawUsername.length > 40 || !/^[a-z0-9._-]+$/.test(rawUsername)) {
-        return apiError(400, "Username must be 3–40 characters (letters, numbers, ., _, - only)");
+      if (rawUsername.length < 3 || rawUsername.length > MAX_USERNAME_LENGTH || !/^[a-z0-9._-]+$/.test(rawUsername)) {
+        return apiError(400, `Username must be 3–${MAX_USERNAME_LENGTH} characters (letters, numbers, ., _, - only)`);
       }
+
+      // Check that username does not match the user's first or last name (or any word inside them)
+      let effectiveFirst = firstName;
+      let effectiveLast = lastName;
+      if (effectiveFirst === undefined || effectiveLast === undefined) {
+        const currentNames = await prisma.user.findUnique({
+          where: { id: current.id },
+          select: { firstName: true, lastName: true },
+        });
+        if (effectiveFirst === undefined) effectiveFirst = currentNames?.firstName ?? undefined;
+        if (effectiveLast === undefined) effectiveLast = currentNames?.lastName ?? undefined;
+      }
+      const nameConflict = getUsernameNameConflict(rawUsername, effectiveFirst, effectiveLast);
+      if (nameConflict === "firstName") {
+        return apiError(400, "You cannot use your first name as your username.");
+      }
+      if (nameConflict === "lastName") {
+        return apiError(400, "You cannot use your last name as your username.");
+      }
+
       const existingUsername = await prisma.user.findFirst({
         where: { username: rawUsername, NOT: { id: current.id } },
         select: { id: true },
