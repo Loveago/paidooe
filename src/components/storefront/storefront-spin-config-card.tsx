@@ -1,26 +1,31 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Gift, Save } from "lucide-react";
+import { Gift, Save, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast";
 
 interface SpinCfg {
   enabled: boolean;
   distributeEnabled: boolean;
-  ruleMode: "EVERY_N_ORDERS" | "PERIOD_COUNT";
+  ruleMode: "MIN_GB";
+  minGbAmount: number;
   requiredOrders: number;
   windowDays: number;
 }
 
+const GB_PRESETS = [1, 2, 3, 5, 10] as const;
+
 export function StorefrontSpinConfigCard() {
   const { toast } = useToast();
+  const [adminSpinEnabled, setAdminSpinEnabled] = useState(true);
   const [cfg, setCfg] = useState<SpinCfg>({
     enabled: false,
     distributeEnabled: false,
-    ruleMode: "EVERY_N_ORDERS",
-    requiredOrders: 5,
-    windowDays: 7,
+    ruleMode: "MIN_GB",
+    minGbAmount: 2,
+    requiredOrders: 1,
+    windowDays: 1,
   });
   const [saving, setSaving] = useState(false);
 
@@ -28,7 +33,10 @@ export function StorefrontSpinConfigCard() {
     fetch("/api/storefront/spin-config", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (json?.config) setCfg(json.config);
+        if (json?.config) setCfg({ ...json.config, ruleMode: "MIN_GB", distributeEnabled: false });
+        if (typeof json?.adminSpinEnabled === "boolean") {
+          setAdminSpinEnabled(json.adminSpinEnabled);
+        }
       })
       .catch(() => null);
   }, []);
@@ -39,14 +47,14 @@ export function StorefrontSpinConfigCard() {
       const res = await fetch("/api/storefront/spin-config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...cfg, distributeEnabled: false }),
+        body: JSON.stringify({ ...cfg, ruleMode: "MIN_GB", distributeEnabled: false }),
       });
       const json = await res.json();
       if (!res.ok) {
-        toast(json.error || "Failed to save customer rewards settings.", "error");
+        toast(json.error || "Failed to save Spin & Win settings.", "error");
         return;
       }
-      toast("Customer Spin & Win & Promo Code settings saved!", "success");
+      toast("Post-Purchase Spin & Win settings saved!", "success");
     } finally {
       setSaving(false);
     }
@@ -61,7 +69,7 @@ export function StorefrontSpinConfigCard() {
             Post-Purchase Spin &amp; Win
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Turn Spin &amp; Win on or off and control which customers qualify after purchase (tracked by customer email).
+            When enabled, buyers who purchase a qualifying bundle size immediately unlock a free Spin &amp; Win right on their order receipt page.
           </p>
         </div>
         <button
@@ -75,10 +83,19 @@ export function StorefrontSpinConfigCard() {
         </button>
       </div>
 
-      {/* Post-Purchase Spin & Win toggle */}
+      {!adminSpinEnabled && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>
+            Global Spin &amp; Win is currently paused by the administrator. Your settings will automatically go live once the admin turns it back ON.
+          </span>
+        </div>
+      )}
+
+      {/* ON / OFF toggle */}
       <button
         type="button"
-        onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled, distributeEnabled: false }))}
+        onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled, ruleMode: "MIN_GB", distributeEnabled: false }))}
         className={cn(
           "w-full rounded-2xl border p-4 text-left transition cursor-pointer space-y-1",
           cfg.enabled
@@ -88,7 +105,7 @@ export function StorefrontSpinConfigCard() {
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-slate-900 dark:text-white">
-            Post-Purchase Spin &amp; Win
+            Enable Storefront Spin &amp; Win
           </span>
           <span
             className={cn(
@@ -102,63 +119,36 @@ export function StorefrontSpinConfigCard() {
           </span>
         </div>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          Only qualifying customers (verified by purchase email) unlock a spin after buying. Won codes are claimed on your store&apos;s Free Claim tab.
+          Shows a notice banner on your storefront and unlocks a free spin on qualifying order receipts (1 spin per order).
         </p>
       </button>
 
-      {/* Eligibility Rule */}
+      {/* Gigabyte Condition (MIN_GB) */}
       {cfg.enabled && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/40 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Qualification Rule
-            </label>
-            <select
-              value={cfg.ruleMode}
-              onChange={(e) =>
-                setCfg((c) => ({
-                  ...c,
-                  ruleMode: e.target.value === "PERIOD_COUNT" ? "PERIOD_COUNT" : "EVERY_N_ORDERS",
-                }))
-              }
-              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
-            >
-              <option value="EVERY_N_ORDERS">Every N purchases (e.g. 3/5/6)</option>
-              <option value="PERIOD_COUNT">N purchases within X days</option>
-            </select>
+        <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+            Minimum Bundle Size to Unlock Spin &amp; Win
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {GB_PRESETS.map((gb) => (
+              <button
+                key={gb}
+                type="button"
+                onClick={() => setCfg((c) => ({ ...c, minGbAmount: gb }))}
+                className={cn(
+                  "rounded-xl border px-3.5 py-2 text-xs font-bold cursor-pointer transition",
+                  cfg.minGbAmount === gb
+                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                )}
+              >
+                {gb} GB+
+              </button>
+            ))}
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Orders Required (e.g. 3, 5, 6)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={cfg.requiredOrders}
-              onChange={(e) =>
-                setCfg((c) => ({ ...c, requiredOrders: Math.max(1, Number(e.target.value) || 1) }))
-              }
-              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono dark:border-slate-700 dark:bg-slate-900"
-            />
-          </div>
-          {cfg.ruleMode === "PERIOD_COUNT" && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Time Window (Days)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={cfg.windowDays}
-                onChange={(e) =>
-                  setCfg((c) => ({ ...c, windowDays: Math.max(1, Number(e.target.value) || 1) }))
-                }
-                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-          )}
+          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+            Any customer who buys <strong>{cfg.minGbAmount} GB or more</strong> in a single order immediately unlocks <strong>1 free Spin &amp; Win</strong> on their receipt page.
+          </p>
         </div>
       )}
     </div>

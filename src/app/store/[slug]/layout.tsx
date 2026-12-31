@@ -4,9 +4,12 @@ import { syncStorefrontProducts } from "@/lib/storefront";
 import { StoreChrome } from "@/components/store/store-chrome";
 import { BroadcastPopup } from "@/components/broadcast/broadcast-popup";
 import { StorefrontPopupModal } from "@/components/storefront/storefront-popup-modal";
+import Link from "next/link";
+import { Gift } from "lucide-react";
 import { getStorefrontPopupConfig } from "@/lib/storefront-popup";
 import { getStorefrontPromoConfig } from "@/lib/storefront-promo";
-import { getStorefrontSpinConfig } from "@/lib/free-data";
+import { getStorefrontSpinConfig, isSpinEnabled } from "@/lib/free-data";
+import { storeHref } from "@/components/store/brands";
 import { PromoCountdownBanner } from "@/components/promo/promo-countdown-banner";
 import { NETWORK_ORDER } from "@/components/store/brands";
 import type { NetworkProvider } from "@/lib/types";
@@ -96,12 +99,18 @@ export default async function StoreLayout({
   if (storefront.isActive) {
     await syncStorefrontProducts(storefront.id);
   }
-  const [storefrontPopup, storefrontPromo, storefrontSpin] = await Promise.all([
-    getStorefrontPopupConfig(storefront.id),
-    getStorefrontPromoConfig(storefront.id),
-    getStorefrontSpinConfig(storefront.id),
-  ]);
-  const freeClaimEnabled = Boolean(storefrontSpin.enabled);
+  const [storefrontPopup, storefrontPromo, storefrontSpin, adminSpinEnabled, spinStockCount] =
+    await Promise.all([
+      getStorefrontPopupConfig(storefront.id),
+      getStorefrontPromoConfig(storefront.id),
+      getStorefrontSpinConfig(storefront.id),
+      isSpinEnabled(),
+      prisma.storefrontSpinStock.count({
+        where: { storefrontId: storefront.id, remaining: { gt: 0 } },
+      }),
+    ]);
+  const freeClaimEnabled = Boolean(adminSpinEnabled && storefrontSpin.enabled);
+  const showSpinNotice = Boolean(freeClaimEnabled && spinStockCount > 0);
 
   const rows = storefront.isActive
     ? await prisma.dataPackage.findMany({
@@ -142,6 +151,25 @@ export default async function StoreLayout({
             subtitle={storefrontPromo.promoSubtitle}
             endsAt={storefrontPromo.promoEndsAt}
           />
+        </div>
+      )}
+      {showSpinNotice && (
+        <div className="mx-auto max-w-6xl px-4 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-white shadow-sm">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Gift className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>Spin &amp; Win Active!</strong> Buy{" "}
+                <strong>{storefrontSpin.minGbAmount} GB or more</strong> to unlock a free MTN data spin right on your receipt.
+              </span>
+            </div>
+            <Link
+              href={storeHref(storefront.slug, "claim")}
+              className="inline-flex h-7 items-center rounded-lg bg-white px-3 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 shrink-0"
+            >
+              Free Claim →
+            </Link>
+          </div>
         </div>
       )}
       {children}

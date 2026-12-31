@@ -19,6 +19,9 @@ interface CheckState {
   hasStock?: boolean;
   qualified: boolean;
   alreadySpunToday?: boolean;
+  ruleMode?: "MIN_GB" | "EVERY_N_ORDERS" | "PERIOD_COUNT";
+  minGbAmount?: number;
+  orderGbAmount?: number;
   ordersCount?: number;
   requiredOrders?: number;
   remaining?: number;
@@ -28,9 +31,11 @@ interface CheckState {
 export function StorePostPurchaseSpin({
   slug,
   email,
+  orderRef,
 }: {
   slug: string;
   email: string | null;
+  orderRef?: string | null;
 }) {
   const { toast } = useToast();
   const [state, setState] = useState<CheckState | null>(null);
@@ -44,7 +49,7 @@ export function StorePostPurchaseSpin({
     fetch(`/api/store/${encodeURIComponent(slug)}/spin`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, action: "check" }),
+      body: JSON.stringify({ email, orderRef, action: "check" }),
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
@@ -54,7 +59,7 @@ export function StorePostPurchaseSpin({
     return () => {
       active = false;
     };
-  }, [slug, email]);
+  }, [slug, email, orderRef]);
 
   if (!email || !state?.enabled) return null;
 
@@ -68,7 +73,7 @@ export function StorePostPurchaseSpin({
       const res = await fetch(`/api/store/${encodeURIComponent(slug)}/spin`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, action: "spin" }),
+        body: JSON.stringify({ email, orderRef, action: "spin" }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -138,7 +143,15 @@ export function StorePostPurchaseSpin({
       ) : state.qualified ? (
         <div className="space-y-2">
           <p className="text-xs text-slate-700 dark:text-slate-200">
-            You qualified after <strong>{state.ordersCount}</strong> orders!
+            {state.ruleMode === "MIN_GB" ? (
+              <>
+                Your <strong>{state.orderGbAmount} GB</strong> purchase unlocked a free Spin &amp; Win!
+              </>
+            ) : (
+              <>
+                You qualified after <strong>{state.ordersCount}</strong> orders!
+              </>
+            )}
           </p>
           <button
             type="button"
@@ -153,8 +166,12 @@ export function StorePostPurchaseSpin({
       ) : (
         <p className="text-xs text-slate-600 dark:text-slate-300">
           {state.alreadySpunToday
-            ? "You already used your Spin & Win on this store today."
-            : `You have ${state.ordersCount ?? 0} order(s). ${state.remaining ?? 0} more to unlock Spin & Win!`}
+            ? state.ruleMode === "MIN_GB"
+              ? "You already used the Spin & Win for this order."
+              : "You already used your Spin & Win on this store today."
+            : state.ruleMode === "MIN_GB"
+              ? `Buy ${state.minGbAmount} GB or more in a single order to unlock a free Spin & Win!`
+              : `You have ${state.ordersCount ?? 0} order(s). ${state.remaining ?? 0} more to unlock Spin & Win!`}
         </p>
       )}
     </div>

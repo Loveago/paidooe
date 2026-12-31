@@ -284,7 +284,8 @@ export async function setFreeDataRedeemEnabled(enabled: boolean): Promise<boolea
 export interface StorefrontSpinConfig {
   enabled: boolean;
   distributeEnabled: boolean;
-  ruleMode: "EVERY_N_ORDERS" | "PERIOD_COUNT";
+  ruleMode: "MIN_GB" | "EVERY_N_ORDERS" | "PERIOD_COUNT";
+  minGbAmount: number;
   requiredOrders: number;
   windowDays: number;
 }
@@ -292,9 +293,10 @@ export interface StorefrontSpinConfig {
 const DEFAULT_SF_SPIN_CFG: StorefrontSpinConfig = {
   enabled: false,
   distributeEnabled: false,
-  ruleMode: "EVERY_N_ORDERS",
-  requiredOrders: 5,
-  windowDays: 7,
+  ruleMode: "MIN_GB",
+  minGbAmount: 2,
+  requiredOrders: 1,
+  windowDays: 1,
 };
 
 export function storefrontSpinConfigKey(storefrontId: string): string {
@@ -313,10 +315,11 @@ export async function getStorefrontSpinConfig(
     const p = JSON.parse(row.value);
     return {
       enabled: Boolean(p?.enabled),
-      distributeEnabled: Boolean(p?.distributeEnabled),
-      ruleMode: p?.ruleMode === "PERIOD_COUNT" ? "PERIOD_COUNT" : "EVERY_N_ORDERS",
-      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(p?.requiredOrders) || 5))),
-      windowDays: Math.max(1, Math.min(365, Math.floor(Number(p?.windowDays) || 7))),
+      distributeEnabled: false,
+      ruleMode: "MIN_GB",
+      minGbAmount: Math.max(1, Math.min(500, Math.floor(Number(p?.minGbAmount) || 2))),
+      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(p?.requiredOrders) || 1))),
+      windowDays: Math.max(1, Math.min(365, Math.floor(Number(p?.windowDays) || 1))),
     };
   } catch {
     return DEFAULT_SF_SPIN_CFG;

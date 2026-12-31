@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { handleRouteError } from "@/lib/api-helpers";
 import {
   getStorefrontSpinConfig,
+  isSpinEnabled,
   storefrontSpinConfigKey,
   type StorefrontSpinConfig,
 } from "@/lib/free-data";
@@ -13,8 +14,11 @@ export async function GET() {
   try {
     const user = await requireUser();
     const storefront = await requireActiveStorefront(user.id);
-    const config = await getStorefrontSpinConfig(storefront.id);
-    return NextResponse.json({ config });
+    const [config, adminSpinEnabled] = await Promise.all([
+      getStorefrontSpinConfig(storefront.id),
+      isSpinEnabled(),
+    ]);
+    return NextResponse.json({ config, adminSpinEnabled });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -29,9 +33,10 @@ export async function POST(request: NextRequest) {
     const next: StorefrontSpinConfig = {
       enabled: Boolean(body?.enabled),
       distributeEnabled: false,
-      ruleMode: body?.ruleMode === "PERIOD_COUNT" ? "PERIOD_COUNT" : "EVERY_N_ORDERS",
-      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(body?.requiredOrders) || 5))),
-      windowDays: Math.max(1, Math.min(365, Math.floor(Number(body?.windowDays) || 7))),
+      ruleMode: "MIN_GB",
+      minGbAmount: Math.max(1, Math.min(500, Math.floor(Number(body?.minGbAmount) || 2))),
+      requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(body?.requiredOrders) || 1))),
+      windowDays: Math.max(1, Math.min(365, Math.floor(Number(body?.windowDays) || 1))),
     };
 
     const key = storefrontSpinConfigKey(storefront.id);

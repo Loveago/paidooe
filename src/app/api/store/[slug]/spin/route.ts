@@ -4,6 +4,7 @@ import { apiError, handleRouteError } from "@/lib/api-helpers";
 import {
   generateFreeDataCode,
   getStorefrontSpinConfig,
+  isSpinEnabled,
   todaySpinDateUTC,
 } from "@/lib/free-data";
 import {
@@ -20,10 +21,20 @@ export async function POST(
     const { slug } = await context.params;
     const body = await request.json().catch(() => ({}));
     const email = String(body?.email || "").trim().toLowerCase();
+    const orderRef = String(body?.orderRef || "").trim();
     const action = String(body?.action || "check");
 
     if (!email || !email.includes("@")) {
       return apiError(400, "Enter the email address you used to purchase.");
+    }
+
+    const adminSpinEnabled = await isSpinEnabled();
+    if (!adminSpinEnabled) {
+      return NextResponse.json({
+        enabled: false,
+        qualified: false,
+        message: "Spin & Win is currently paused by administration.",
+      });
     }
 
     const storefront = await prisma.storefront.findUnique({
@@ -54,53 +65,107 @@ export async function POST(
     const hasStock = stockRows.some((s) => s.remaining > 0);
     const segments = buildDynamicSpinWheel(stockRows);
 
-    const since =
-      config.ruleMode === "PERIOD_COUNT"
-        ? new Date(Date.now() - config.windowDays * 24 * 60 * 60 * 1000)
-        : undefined;
-
-    const ordersCount = await prisma.storefrontOrder.count({
-      where: {
-        storefrontId: storefront.id,
-        customerEmail: { equals: email, mode: "insensitive" },
-        paidAt: { not: null },
-        ...(since ? { paidAt: { gte: since } } : {}),
-      },
-    });
-
-    const spinKeyDate = `sf:${storefront.id}:${todaySpinDateUTC()}`;
+    let qualified = false;
+    let alreadySpunToday = false;
+    let ordersCount = 0;
+    let spinKeyDate = `sf:${storefront.id}:${todaySpinDateUTC()}`;
     const spinUserKey = `email:${email}`;
+    let orderGbAmount = 0;
 
-    const alreadySpunToday = await prisma.spinAttempt.findUnique({
-      where: { userId_spinDate: { userId: spinUserKey, spinDate: spinKeyDate } },
-    });
+    if (config.ruleMode === "MIN_GB") {
+      if (!orderRef) {
+        return NextResponse.json({
+          enabled: true,
+          hasStock,
+          qualified: false,
+          ruleMode: "MIN_GB",
+          minGbAmount: config.minGbAmount,
+          segments,
+        });
+      }
 
-    const qualified =
-      hasStock &&
-      !alreadySpunToday &&
-      (config.ruleMode === "EVERY_N_ORDERS"
-        ? ordersCount > 0 && ordersCount % config.requiredOrders === 0
-        : ordersCount >= config.requiredOrders);
-
-    if (action === "check") {
-      const remaining =
-        config.ruleMode === "EVERY_N_ORDERS"
-          ? ordersCount === 0
-            ? config.requiredOrders
-            : config.requiredOrders - (ordersCount % config.requiredOrders)
-          : Math.max(0, config.requiredOrders - ordersCount);
-      return NextResponse.json({
-        enabled: true,
-        hasStock,
-        qualified,
-        alreadySpunToday: Boolean(alreadySpunToday),
-        ordersCount,
-        requiredOrders: config.requiredOrders,
-        ruleMode: config.ruleMode,
-        windowDays: config.windowDays,
-        remaining: qualified ? 0 : remaining,
-        segments,
+      const ord = await prisma.storefrontOrder.findFirst({
+        where: {
+          storefrontId: storefront.id,
+          paymentReference: orderRef,
+          paidAt: { not: null },
+        },
+        select: {
+          id: true,
+          product: { select: { dataPackage: { select: { gbAmount: true } } } },
+          underlyingOrder: { select: { gbAmount: true } },
+        },
       });
+
+      orderGbAmount = ord?.product?.dataPackage?.gbAmount ?? ord?.underlyingOrder?.gbAmount ?? 0;
+      if (ord) {
+        spinKeyDate = `sf-ord:${ord.id}`;
+        const existingSpin = await prisma.spinAttempt.findUnique({
+          where: { userId_spinDate: { userId: spinUserKey, spinDate: spinKeyDate } },
+        });
+        alreadySpunToday = Boolean(existingSpin);
+        qualified = hasStock && !alreadySpunToday && orderGbAmount >= config.minGbAmount;
+      }
+
+      if (action === "check") {
+        return NextResponse.json({
+          enabled: true,
+          hasStock,
+          qualified,
+          alreadySpunToday,
+          ruleMode: "MIN_GB",
+          minGbAmount: config.minGbAmount,
+          orderGbAmount,
+          segments,
+        });
+      }
+    } else {
+      const since =
+        config.ruleMode === "PERIOD_COUNT"
+          ? new Date(Date.now() - config.windowDays * 24 * 60 * 60 * 1000)
+          : undefined;
+
+      ordersCount = await prisma.storefrontOrder.count({
+        where: {
+          storefrontId: storefront.id,
+          customerEmail: { equals: email, mode: "insensitive" },
+          paidAt: { not: null },
+          ...(since ? { paidAt: { gte: since } } : {}),
+        },
+      });
+
+      const existingSpin = await prisma.spinAttempt.findUnique({
+        where: { userId_spinDate: { userId: spinUserKey, spinDate: spinKeyDate } },
+      });
+      alreadySpunToday = Boolean(existingSpin);
+
+      qualified =
+        hasStock &&
+        !alreadySpunToday &&
+        (config.ruleMode === "EVERY_N_ORDERS"
+          ? ordersCount > 0 && ordersCount % config.requiredOrders === 0
+          : ordersCount >= config.requiredOrders);
+
+      if (action === "check") {
+        const remaining =
+          config.ruleMode === "EVERY_N_ORDERS"
+            ? ordersCount === 0
+              ? config.requiredOrders
+              : config.requiredOrders - (ordersCount % config.requiredOrders)
+            : Math.max(0, config.requiredOrders - ordersCount);
+        return NextResponse.json({
+          enabled: true,
+          hasStock,
+          qualified,
+          alreadySpunToday,
+          ordersCount,
+          requiredOrders: config.requiredOrders,
+          ruleMode: config.ruleMode,
+          windowDays: config.windowDays,
+          remaining: qualified ? 0 : remaining,
+          segments,
+        });
+      }
     }
 
     if (action === "spin") {

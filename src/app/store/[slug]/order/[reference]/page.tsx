@@ -307,8 +307,12 @@ export default async function OrderReferencePage({
         </Link>
       </div>
 
-      {/* Post-Purchase Spin & Win (only renders when enabled by store owner) */}
-      <StorePostPurchaseSpin slug={order.storefront.slug} email={order.customerEmail} />
+      {/* Post-Purchase Spin & Win (only renders when enabled by store owner & admin) */}
+      <StorePostPurchaseSpin
+        slug={order.storefront.slug}
+        email={order.customerEmail}
+        orderRef={order.paymentReference}
+      />
 
       {/* WhatsApp Support Link */}
       {(() => {
