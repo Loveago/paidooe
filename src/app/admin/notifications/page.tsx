@@ -278,6 +278,21 @@ export default function AdminNotificationsPage() {
     }
   };
 
+  const handleResetViews = async (ad: BroadcastAd) => {
+    try {
+      const res = await fetch("/api/admin/broadcasts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ad.id, resetViews: true }),
+      });
+      if (!res.ok) return toast("Failed to reset views", "error");
+      toast("Views reset — customers will see this popup again", "success");
+      loadAds();
+    } catch {
+      toast("Network error", "error");
+    }
+  };
+
   const handleDeleteAd = async (id: string) => {
     try {
       const res = await fetch(`/api/admin/broadcasts?id=${encodeURIComponent(id)}`, {
@@ -471,6 +486,15 @@ export default function AdminNotificationsPage() {
                         </td>
                         <td className="px-4 py-3 align-top text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleResetViews(ad)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-cyan-600 px-2.5 text-[11px] font-semibold text-white hover:bg-cyan-700 cursor-pointer"
+                              title="Reset views so customers see this popup again"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Reset Views
+                            </button>
                             <button
                               type="button"
                               onClick={() => openEdit(ad)}
