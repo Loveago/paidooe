@@ -1122,8 +1122,11 @@ export async function syncTskconnectOrder(
   }
 
   // Only sync orders that actually belong to Tskconnect — never send
-  // TopUpGH / BigWinData / GHConnect / storefront references to Tskconnect.
+  // TopUpGH / BigWinData / GHConnect / storefront references or temporary *_LOCK:/*_CHECK: markers to Tskconnect.
   const provRef = (order.providerReference || "").trim();
+  if (provRef.includes("_LOCK:") || provRef.includes("_CHECK:")) {
+    return { changed: false };
+  }
   const isTskOrder =
     provRef.startsWith("TSKCONNECT:") ||
     ("provider" in order && (order as { provider?: string | null }).provider === "TSKCONNECT");
