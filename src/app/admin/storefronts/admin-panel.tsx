@@ -302,6 +302,7 @@ export function AdminStorefrontPanel({
   const [selectedAppIds, setSelectedAppIds] = React.useState<Set<string>>(new Set());
 
   const [appFilter, setAppFilter] = React.useState<"ALL" | "PENDING" | "REJECTED">("ALL");
+  const [appSort, setAppSort] = React.useState<"default" | "oldest" | "newest">("default");
 
   const pendingApps = React.useMemo(
     () => applications.filter((a) => a.status === "PENDING"),
@@ -957,11 +958,16 @@ export function AdminStorefrontPanel({
       <section>
         {(() => {
           const rejectedApps = applications.filter((a) => a.status === "REJECTED");
+          const appRank: Record<string, number> = { PENDING: 0, APPROVED: 1, REJECTED: 2 };
           const sortedApps = [...applications].sort((a, b) => {
-            if (a.status === b.status) return 0;
-            if (a.status === "PENDING") return -1;
-            if (b.status === "PENDING") return 1;
-            return 0;
+            const rankA = appRank[a.status] ?? 99;
+            const rankB = appRank[b.status] ?? 99;
+            if (rankA !== rankB) return rankA - rankB;
+            const tA = new Date(a.requestedAt).getTime();
+            const tB = new Date(b.requestedAt).getTime();
+            if (appSort === "oldest") return tA - tB;
+            if (appSort === "newest") return tB - tA;
+            return a.status === "PENDING" ? tA - tB : tB - tA;
           });
           const visibleApps =
             appFilter === "ALL"
@@ -1001,6 +1007,16 @@ export function AdminStorefrontPanel({
                           {f.label} ({f.count})
                         </button>
                       ))}
+                      <select
+                        value={appSort}
+                        onChange={(e) => setAppSort(e.target.value as "default" | "oldest" | "newest")}
+                        className="h-7 rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
+                        title="Sort store applications"
+                      >
+                        <option value="default">Sort: Default (Pending oldest)</option>
+                        <option value="oldest">Oldest → Newest</option>
+                        <option value="newest">Newest → Oldest</option>
+                      </select>
                     </div>
                   )}
                   {pendingApps.length > 0 && appFilter !== "REJECTED" && (

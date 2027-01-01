@@ -174,44 +174,44 @@ export type SpinOutcome =
   | "WIN_50GB";
 
 /**
- * Cryptographically fair server-side roll out of 10,000,000:
- *   - 50 GB: 0.0000001  (1 / 10,000,000)
- *   - 10 GB: 0.0001     (1,000 / 10,000,000)
- *   - 5 GB:  0.0002     (2,000 / 10,000,000)
- *   - 4 GB:  0.0003     (3,000 / 10,000,000)
- *   - 3 GB:  0.0003     (3,000 / 10,000,000)
- *   - 2 GB:  0.02       (200,000 / 10,000,000)
- *   - 1 GB:  0.08       (800,000 / 10,000,000)
- *   - No Win: ~0.8991   (remaining 8,990,999 / 10,000,000)
+ * Cryptographically fair server-side roll out of 100,000,000 (ultra-rare wins):
+ *   - 50 GB: 1 / 100,000,000         -> 0.000001%  (1 in 100M)
+ *   - 10 GB: 10 / 100,000,000        -> 0.00001%   (1 in 10M)
+ *   - 5 GB:  50 / 100,000,000        -> 0.00005%   (1 in 2M)
+ *   - 4 GB:  100 / 100,000,000       -> 0.0001%    (1 in 1M)
+ *   - 3 GB:  500 / 100,000,000       -> 0.0005%    (1 in 200k)
+ *   - 2 GB:  5,000 / 100,000,000     -> 0.005%     (1 in 20k)
+ *   - 1 GB:  100,000 / 100,000,000   -> 0.1%       (1 in 1k)
+ *   - No Win: 99,894,339 / 100,000,000 -> ~99.894%
  */
 export function rollSpinOutcome(): {
   outcome: SpinOutcome;
   gbWon: number;
   segmentIndex: number;
 } {
-  const roll = crypto.randomInt(0, 10_000_000);
+  const roll = crypto.randomInt(0, 100_000_000);
   let outcome: SpinOutcome = "NO_WIN";
   let gbWon = 0;
 
   if (roll < 1) {
     outcome = "WIN_50GB";
     gbWon = 50;
-  } else if (roll < 1_001) {
+  } else if (roll < 11) {
     outcome = "WIN_10GB";
     gbWon = 10;
-  } else if (roll < 3_001) {
+  } else if (roll < 61) {
     outcome = "WIN_5GB";
     gbWon = 5;
-  } else if (roll < 6_001) {
+  } else if (roll < 161) {
     outcome = "WIN_4GB";
     gbWon = 4;
-  } else if (roll < 9_001) {
+  } else if (roll < 661) {
     outcome = "WIN_3GB";
     gbWon = 3;
-  } else if (roll < 209_001) {
+  } else if (roll < 5_661) {
     outcome = "WIN_2GB";
     gbWon = 2;
-  } else if (roll < 1_009_001) {
+  } else if (roll < 105_661) {
     outcome = "WIN_1GB";
     gbWon = 1;
   }

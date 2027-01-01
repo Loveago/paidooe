@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status") || "ALL";
     const network = searchParams.get("network") || "ALL";
     const search = searchParams.get("search")?.trim() || "";
+    const sortParam = (searchParams.get("sort") || "default").toLowerCase(); // default | oldest | newest
 
     const where: Prisma.StorefrontWithdrawalWhereInput = {};
 
@@ -42,15 +43,19 @@ export async function GET(request: NextRequest) {
       ];
     }
 
+    const STATUS_RANK: Record<string, number> = {
+      PENDING: 0,
+      APPROVED: 1,
+      REJECTED: 2,
+    };
+
     const [
-      total,
-      withdrawals,
+      allMatching,
       pendingAgg,
       approvedAgg,
       rejectedCount,
       totalFeeAgg,
     ] = await Promise.all([
-      prisma.storefrontWithdrawal.count({ where }),
       prisma.storefrontWithdrawal.findMany({
         where,
         include: {
@@ -69,9 +74,7 @@ export async function GET(request: NextRequest) {
             },
           },
         },
-        orderBy: [{ status: "asc" }, { requestedAt: "desc" }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        orderBy: [{ requestedAt: "desc" }],
       }),
       // Stats
       prisma.storefrontWithdrawal.aggregate({
@@ -92,6 +95,22 @@ export async function GET(request: NextRequest) {
         _sum: { fee: true },
       }),
     ]);
+
+    const sortedMatching = [...allMatching].sort((a, b) => {
+      const rankA = STATUS_RANK[a.status] ?? 99;
+      const rankB = STATUS_RANK[b.status] ?? 99;
+      if (rankA !== rankB) return rankA - rankB;
+
+      const tA = new Date(a.requestedAt).getTime();
+      const tB = new Date(b.requestedAt).getTime();
+      if (sortParam === "oldest") return tA - tB;
+      if (sortParam === "newest") return tB - tA;
+      // Default: PENDING = oldest -> newest; APPROVED & REJECTED = newest -> oldest
+      return a.status === "PENDING" ? tA - tB : tB - tA;
+    });
+
+    const total = sortedMatching.length;
+    const withdrawals = sortedMatching.slice((page - 1) * pageSize, page * pageSize);
 
     const formattedWithdrawals = withdrawals.map((w) => {
       const fee = w.fee ?? 100;

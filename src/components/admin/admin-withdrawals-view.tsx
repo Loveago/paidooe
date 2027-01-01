@@ -81,6 +81,7 @@ export function AdminWithdrawalsView({
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
   const [networkFilter, setNetworkFilter] = React.useState<string>("ALL");
+  const [sortOrder, setSortOrder] = React.useState<"default" | "oldest" | "newest">("default");
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(1);
   const [totalCount, setTotalCount] = React.useState(initialWithdrawals.length);
@@ -110,6 +111,7 @@ export function AdminWithdrawalsView({
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (networkFilter !== "ALL") params.set("network", networkFilter);
       if (search) params.set("search", search);
+      params.set("sort", sortOrder);
       params.set("page", String(page));
       params.set("pageSize", "20");
 
@@ -128,12 +130,12 @@ export function AdminWithdrawalsView({
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, networkFilter, search, page]);
+  }, [statusFilter, networkFilter, search, sortOrder, page]);
 
-  // Reset page to 1 when filters or search change
+  // Reset page to 1 when filters, sort, or search change
   React.useEffect(() => {
     setPage(1);
-  }, [statusFilter, networkFilter, search]);
+  }, [statusFilter, networkFilter, search, sortOrder]);
 
   React.useEffect(() => {
     fetchWithdrawals();
@@ -309,8 +311,19 @@ export function AdminWithdrawalsView({
           ))}
         </div>
 
-        {/* Search and Network Filter */}
+        {/* Search, Sort, and Network Filter */}
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as "default" | "oldest" | "newest")}
+            className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+            title="Sort payout requests"
+          >
+            <option value="default">Sort: Default (Pending oldest)</option>
+            <option value="oldest">Oldest → Newest</option>
+            <option value="newest">Newest → Oldest</option>
+          </select>
+
           <select
             value={networkFilter}
             onChange={(e) => setNetworkFilter(e.target.value)}
