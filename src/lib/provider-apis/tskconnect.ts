@@ -512,6 +512,8 @@ export class TskconnectClient {
       message?: string | null;
       number?: string | null;
       orderEntryId?: number | string | null;
+      callbackUrl?: string | null;
+      callbackSigningSecret?: string | null;
     }
   ): Promise<{
     success: boolean;
@@ -549,6 +551,12 @@ export class TskconnectClient {
     }
     if (params.orderEntryId !== undefined && params.orderEntryId !== null) {
       body.orderEntryId = params.orderEntryId;
+    }
+    if (params.callbackUrl && params.callbackUrl.trim()) {
+      body.callbackUrl = params.callbackUrl.trim();
+    }
+    if (params.callbackSigningSecret && params.callbackSigningSecret.trim()) {
+      body.callbackSigningSecret = params.callbackSigningSecret.trim();
     }
 
     return this.request(

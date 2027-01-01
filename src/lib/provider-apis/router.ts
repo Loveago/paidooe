@@ -1157,10 +1157,23 @@ export async function forwardNotReceivedToTskconnect(
   const client = new TskconnectClient(config.tskconnect);
   const endpoint = `${config.tskconnect.baseUrl || DEFAULT_TSKCONNECT_BASE_URL}/orders/${encodeURIComponent(rawTskOrderId)}/not-received`;
   const startTime = Date.now();
+  const appBaseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.APP_URL ||
+    "https://topit9.com"
+  ).replace(/\/+$/, "");
+  const callbackUrl = `${appBaseUrl}/api/webhooks/providers/tskconnect`;
+  const callbackSigningSecret = (
+    config.tskconnect.webhookSecret ||
+    process.env.TSKCONNECT_WEBHOOK_SECRET ||
+    ""
+  ).trim() || undefined;
   const payload = {
     reason: params.reason,
     message: params.message ?? null,
     number: order.phoneNumber,
+    callbackUrl,
+    callbackSigningSecret,
   };
 
   try {
@@ -1174,7 +1187,12 @@ export async function forwardNotReceivedToTskconnect(
       action: "NOT_RECEIVED_REPORT",
       endpoint,
       method: "POST",
-      requestPayload: payload,
+      requestPayload: {
+        reason: payload.reason,
+        message: payload.message,
+        number: payload.number,
+        callbackUrl: payload.callbackUrl,
+      },
       responsePayload: res,
       statusCode: 201,
       success: true,
@@ -1221,7 +1239,12 @@ export async function forwardNotReceivedToTskconnect(
       action: "NOT_RECEIVED_REPORT",
       endpoint,
       method: "POST",
-      requestPayload: payload,
+      requestPayload: {
+        reason: payload.reason,
+        message: payload.message,
+        number: payload.number,
+        callbackUrl: payload.callbackUrl,
+      },
       responsePayload: err?.rawResponse || { error: errMsg, code: err?.code },
       statusCode,
       success: alreadyExists,
