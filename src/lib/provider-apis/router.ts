@@ -524,7 +524,9 @@ export async function dispatchOrder(
         data: {
           provider: "TSKCONNECT",
           providerReference: providerRef,
-          externalReference: submitRes.data?.reference || reference,
+          // NEVER overwrite an existing Paystack/portal externalReference (e.g. BUY-*),
+          // because settleBuyNowCheckout() relies on it for idempotency!
+          ...(order.externalReference ? {} : { externalReference: submitRes.data?.reference || reference }),
           failureReason: null,
         },
       });
@@ -1601,12 +1603,17 @@ async function dispatchTopUpGhOrdersGroup(
           continue;
         }
 
+        // Preserve existing Paystack/portal externalReference (e.g. BUY-*) for settlement idempotency.
+        const existingExt = await prisma.order.findUnique({
+          where: { id: o.id },
+          select: { externalReference: true },
+        });
         await prisma.order.update({
           where: { id: o.id },
           data: {
             provider: "TOPUPGH",
             providerReference: providerRef,
-            externalReference: providerOrderId,
+            ...(existingExt?.externalReference ? {} : { externalReference: providerOrderId }),
             failureReason: null,
           },
         });
