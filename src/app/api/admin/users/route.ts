@@ -74,6 +74,35 @@ export async function GET(request: NextRequest) {
     const purchaseDaysRaw = parseInt(searchParams.get("purchaseDays") || "", 10);
     const sortBy = searchParams.get("sortBy") || "newest";
     const q = searchParams.get("q");
+    const idsParam = searchParams.get("ids");
+
+    if (idsParam) {
+      const ids = Array.from(
+        new Set(
+          idsParam
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        )
+      ).slice(0, 200);
+
+      if (ids.length === 0) {
+        return NextResponse.json({ data: [], total: 0, page: 1, pageSize: 0, pages: 1 });
+      }
+
+      const users = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true, email: true, phone: true, username: true },
+      });
+
+      return NextResponse.json({
+        data: users,
+        total: users.length,
+        page: 1,
+        pageSize: users.length,
+        pages: 1,
+      });
+    }
 
     const allRelations = await prisma.user.findMany({
       select: { id: true, referredById: true },

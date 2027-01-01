@@ -53,7 +53,12 @@ export async function POST(request: NextRequest) {
       const phone = reportPayload?.number || reportPayload?.phoneNumber || data?.number || data?.phoneNumber;
       const remoteReportCode = reportPayload?.reportCode || reportPayload?.reportId || null;
       const remoteStatus = String(reportPayload?.status || data?.status || event.replace("report.not_received.", "")).toLowerCase();
-      const adminNotes = (reportPayload?.adminNotes || data?.adminNotes || "").toString().trim() || null;
+      const rawAdminNotes = (reportPayload?.adminNotes || data?.adminNotes || "").toString();
+      const adminNotes = rawAdminNotes
+        .replace(/\[CALLBACK_URL:[^\]]+\]/g, "")
+        .replace(/\[CALLBACK_SECRET:[^\]]+\]/g, "")
+        .replace(/\[PROVIDER_REPORT_ID:[^\]]+\]/g, "")
+        .trim() || null;
       const evidenceUrl = (reportPayload?.evidenceUrl || reportPayload?.proofImageUrl || data?.evidenceUrl || "").toString().trim() || null;
 
       const lookupKeys = [internalOrderId, orderEntryId, extRef, rawOrderId].filter(Boolean).map(String);

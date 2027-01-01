@@ -124,6 +124,40 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const orderIds = data.map((o) => o.id);
+    const freeCodes =
+      orderIds.length > 0
+        ? await prisma.freeDataCode.findMany({
+            where: { orderId: { in: orderIds } },
+            select: {
+              orderId: true,
+              code: true,
+              source: true,
+              storefrontId: true,
+            },
+          })
+        : [];
+    const freeCodeByOrderId = new Map<
+      number,
+      {
+        code: string;
+        source: string;
+        origin: "ADMIN" | "CUSTOMER";
+        label: string;
+      }
+    >();
+    for (const fc of freeCodes) {
+      if (!fc.orderId) continue;
+      const isSpin = fc.source === "SPIN";
+      const isCustomer = Boolean(fc.storefrontId);
+      freeCodeByOrderId.set(fc.orderId, {
+        code: fc.code,
+        source: fc.source,
+        origin: isCustomer ? "CUSTOMER" : "ADMIN",
+        label: `${isSpin ? "Spin & Win" : "Free Code"} · ${isCustomer ? "Customer" : "Admin"}`,
+      });
+    }
+
     const formatted = data.map((o) => {
       const adminAmount =
         o.affiliateCommissions && o.affiliateCommissions.length > 0
@@ -136,6 +170,7 @@ export async function GET(request: NextRequest) {
         amount: adminAmount,
         rawAmount: o.amount,
         adminAmount,
+        freeDataMeta: freeCodeByOrderId.get(o.id) ?? null,
       };
     });
 

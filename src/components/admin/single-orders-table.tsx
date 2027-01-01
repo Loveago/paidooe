@@ -30,6 +30,37 @@ export interface AdminOrderRow {
     paymentReference: string;
     storefront: { name: string; slug: string };
   } | null;
+  freeDataMeta?: {
+    code: string;
+    source: string;
+    origin: "ADMIN" | "CUSTOMER";
+    label: string;
+  } | null;
+}
+
+function FreeDataBadge({
+  meta,
+}: {
+  meta: NonNullable<AdminOrderRow["freeDataMeta"]>;
+}) {
+  const isSpin = meta.source === "SPIN";
+  const isCustomer = meta.origin === "CUSTOMER";
+  const cls = isSpin
+    ? isCustomer
+      ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+      : "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300"
+    : isCustomer
+      ? "border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300"
+      : "border-teal-300 bg-teal-50 text-teal-700 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300";
+
+  return (
+    <span
+      title={`Code: ${meta.code}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${cls}`}
+    >
+      {meta.label}
+    </span>
+  );
 }
 
 export function SingleOrdersTable({
@@ -146,9 +177,12 @@ export function SingleOrdersTable({
                     <span className="font-semibold text-slate-700 dark:text-slate-300">
                       {o.gbAmount} GB
                     </span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">
-                      {formatGHS(o.adminAmount ?? o.amount)}
-                    </span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        {formatGHS(o.adminAmount ?? o.amount)}
+                      </span>
+                      {o.freeDataMeta && <FreeDataBadge meta={o.freeDataMeta} />}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -262,7 +296,12 @@ export function SingleOrdersTable({
                     </span>
                   </td>
                   <td className="px-4 py-3 font-semibold">{o.gbAmount} GB</td>
-                  <td className="px-4 py-3 font-semibold">{formatGHS(o.adminAmount ?? o.amount)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="font-semibold">{formatGHS(o.adminAmount ?? o.amount)}</span>
+                      {o.freeDataMeta && <FreeDataBadge meta={o.freeDataMeta} />}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge status={o.status} />

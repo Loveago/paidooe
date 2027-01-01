@@ -54,24 +54,23 @@ export function WithdrawalBypassCard({
     }
   }, [bypassUserIdsJson]);
 
-  // Preload user labels for already-saved bypass IDs
+  // Preload user labels for already-saved bypass IDs (exact lookup, never limited to first 200)
   useEffect(() => {
-    if (selectedIds.length === 0) return;
-    fetch("/api/admin/users?pageSize=200", { cache: "no-store" })
+    const missing = selectedIds.filter((id) => !knownUsers[id]);
+    if (missing.length === 0) return;
+    fetch(`/api/admin/users?ids=${encodeURIComponent(missing.join(","))}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!Array.isArray(json?.data)) return;
         const map: Record<string, MiniUser> = {};
         for (const u of json.data) {
-          if (selectedIds.includes(u.id)) {
-            map[u.id] = { id: u.id, name: u.name || u.email, email: u.email, phone: u.phone };
-          }
+          map[u.id] = { id: u.id, name: u.name || u.email, email: u.email, phone: u.phone };
         }
         setKnownUsers((prev) => ({ ...prev, ...map }));
       })
       .catch(() => null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds.length]);
+  }, [selectedIds.join(",")]);
 
   useEffect(() => {
     const q = search.trim();
