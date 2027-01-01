@@ -271,6 +271,18 @@ export async function POST(request: NextRequest) {
       newValue: JSON.stringify({ orderId: order.id, seq, reason: input.reason }),
     });
 
+    // Automatically forward Not Received report to TSK05 if this order was dispatched via TSKCONNECT
+    try {
+      const { forwardNotReceivedToTskconnect } = await import("@/lib/provider-apis/router");
+      await forwardNotReceivedToTskconnect(order.id, report.id, {
+        reason: input.reason,
+        message: input.message || null,
+        actorLabel: user.email,
+      });
+    } catch (fwdErr) {
+      console.error("[NotReceived] TSK05 auto-forward failed:", fwdErr);
+    }
+
     return NextResponse.json(
       { report: { ...report, code: deliveryReportCode(report.seq) } },
       { status: 201 }

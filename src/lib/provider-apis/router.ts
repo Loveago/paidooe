@@ -1107,6 +1107,149 @@ export function normalizePhoneLast9(phone: string | null | undefined): string {
 /**
  * Synchronizes an order dispatched to Tskconnect by polling its status endpoint.
  */
+export async function forwardNotReceivedToTskconnect(
+  orderId: number,
+  reportId: string,
+  params: {
+    reason: string;
+    message?: string | null;
+    actorLabel?: string;
+  }
+): Promise<{
+  forwarded: boolean;
+  skipped?: boolean;
+  remoteReportId?: string;
+  error?: string;
+}> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      provider: true,
+      providerReference: true,
+      phoneNumber: true,
+    },
+  });
+
+  if (!order) {
+    return { forwarded: false, skipped: true, error: "Order not found" };
+  }
+
+  const provRef = (order.providerReference || "").trim();
+  if (!provRef.startsWith("TSKCONNECT:")) {
+    return { forwarded: false, skipped: true };
+  }
+
+  const rawTskOrderId = provRef.replace(/^TSKCONNECT:/, "").trim();
+  if (
+    !rawTskOrderId ||
+    rawTskOrderId.includes("_LOCK:") ||
+    rawTskOrderId.includes("_CHECK:")
+  ) {
+    return { forwarded: false, skipped: true, error: "Order does not have a finalized TSKCONNECT ID yet." };
+  }
+
+  const config = await getProviderRoutingConfig();
+  if (!config.tskconnect.enabled || !config.tskconnect.apiKey) {
+    return { forwarded: false, skipped: true, error: "Tskconnect integration is not enabled." };
+  }
+
+  const client = new TskconnectClient(config.tskconnect);
+  const endpoint = `${config.tskconnect.baseUrl || DEFAULT_TSKCONNECT_BASE_URL}/orders/${encodeURIComponent(rawTskOrderId)}/not-received`;
+  const startTime = Date.now();
+  const payload = {
+    reason: params.reason,
+    message: params.message ?? null,
+    number: order.phoneNumber,
+  };
+
+  try {
+    const res = await client.submitNotReceivedReport(rawTskOrderId, payload);
+    const durationMs = Date.now() - startTime;
+    const remoteReportId = res.data?.report?.reportId || undefined;
+
+    await recordOrderApiLog({
+      orderId: order.id,
+      provider: "TSKCONNECT",
+      action: "NOT_RECEIVED_REPORT",
+      endpoint,
+      method: "POST",
+      requestPayload: payload,
+      responsePayload: res,
+      statusCode: 201,
+      success: true,
+      providerReference: provRef,
+      durationMs,
+    });
+
+    const existingReport = await prisma.deliveryReport.findUnique({
+      where: { id: reportId },
+      select: { adminNote: true },
+    });
+    const noteTag = `[TSK05 NR Submitted${remoteReportId ? `: ${remoteReportId}` : ""}]`;
+    const nextAdminNote = existingReport?.adminNote
+      ? `${existingReport.adminNote}\n${noteTag}`
+      : noteTag;
+
+    await prisma.deliveryReport.update({
+      where: { id: reportId },
+      data: {
+        adminNote: nextAdminNote,
+        events: {
+          create: {
+            type: "INVESTIGATION_STARTED",
+            message: "Escalated for delivery investigation.",
+            actorLabel: "System",
+          },
+        },
+      },
+    });
+
+    return { forwarded: true, remoteReportId };
+  } catch (err: any) {
+    const durationMs = Date.now() - startTime;
+    const statusCode = err?.status || 500;
+    const errMsg = err?.message || "Failed to forward Not Received report to Tskconnect";
+    const alreadyExists =
+      statusCode === 409 &&
+      (err?.code === "NOT_RECEIVED_ALREADY_EXISTS" ||
+        String(errMsg).toLowerCase().includes("already exists"));
+
+    await recordOrderApiLog({
+      orderId: order.id,
+      provider: "TSKCONNECT",
+      action: "NOT_RECEIVED_REPORT",
+      endpoint,
+      method: "POST",
+      requestPayload: payload,
+      responsePayload: err?.rawResponse || { error: errMsg, code: err?.code },
+      statusCode,
+      success: alreadyExists,
+      errorMessage: alreadyExists ? `Already reported on TSK05: ${errMsg}` : errMsg,
+      providerReference: provRef,
+      durationMs,
+    });
+
+    const existingReport = await prisma.deliveryReport.findUnique({
+      where: { id: reportId },
+      select: { adminNote: true },
+    });
+    const noteTag = alreadyExists
+      ? `[TSK05 NR Already Exists: ${errMsg}]`
+      : `[TSK05 NR Forward Failed (${statusCode}): ${errMsg}]`;
+    const nextAdminNote = existingReport?.adminNote
+      ? `${existingReport.adminNote}\n${noteTag}`
+      : noteTag;
+
+    await prisma.deliveryReport.update({
+      where: { id: reportId },
+      data: { adminNote: nextAdminNote },
+    }).catch(() => {});
+
+    return { forwarded: alreadyExists, error: errMsg };
+  }
+}
+
 export async function syncTskconnectOrder(
   orderIdOrRecord: number | {
     id: number;

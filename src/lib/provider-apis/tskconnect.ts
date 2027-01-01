@@ -502,6 +502,86 @@ export class TskconnectClient {
   }
 
   /**
+   * Submits a Not Received dispute report for an order or batch entry
+   * (POST /v1/orders/:id/not-received)
+   */
+  async submitNotReceivedReport(
+    orderId: string,
+    params: {
+      reason: string;
+      message?: string | null;
+      number?: string | null;
+      orderEntryId?: number | string | null;
+    }
+  ): Promise<{
+    success: boolean;
+    data: {
+      report: {
+        reportId: string;
+        orderId: string;
+        orderEntryId?: number;
+        number?: string;
+        allocationGb?: number;
+        status: string;
+        reportDate?: string;
+        adminNotes?: string | null;
+        evidenceUrl?: string | null;
+      };
+      message?: string;
+    };
+    requestId: string;
+  }> {
+    let cleanNumber: string | undefined;
+    if (params.number && params.number.trim()) {
+      cleanNumber = params.number.trim();
+      if (cleanNumber.startsWith("+233")) cleanNumber = "0" + cleanNumber.slice(4);
+      else if (cleanNumber.startsWith("233")) cleanNumber = "0" + cleanNumber.slice(3);
+    }
+
+    const body: Record<string, unknown> = {
+      reason: params.reason.trim().slice(0, 300),
+    };
+    if (params.message && params.message.trim()) {
+      body.message = params.message.trim().slice(0, 1000);
+    }
+    if (cleanNumber) {
+      body.number = cleanNumber;
+    }
+    if (params.orderEntryId !== undefined && params.orderEntryId !== null) {
+      body.orderEntryId = params.orderEntryId;
+    }
+
+    return this.request(
+      `/orders/${encodeURIComponent(orderId)}/not-received`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    );
+  }
+
+  /**
+   * Queries Not Received report status for an order (GET /v1/orders/:id/not-received)
+   */
+  async getNotReceivedReports(orderId: string): Promise<{
+    success: boolean;
+    data: {
+      orderId: string;
+      count: number;
+      reports: Array<{
+        reportId: string;
+        status: string;
+        reportDate?: string;
+        adminNotes?: string | null;
+        evidenceUrl?: string | null;
+      }>;
+    };
+    requestId: string;
+  }> {
+    return this.request(`/orders/${encodeURIComponent(orderId)}/not-received`);
+  }
+
+  /**
    * Verifies incoming webhook HMAC-SHA256 signature
    * Formula: HMAC_SHA256(`${timestamp}.${rawBody}`, secret)
    */

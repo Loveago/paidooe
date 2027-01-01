@@ -121,6 +121,18 @@ export async function POST(
       }),
     });
 
+    // Automatically forward Not Received report to TSK05 if this order was dispatched via TSKCONNECT
+    try {
+      const { forwardNotReceivedToTskconnect } = await import("@/lib/provider-apis/router");
+      await forwardNotReceivedToTskconnect(order.id, report.id, {
+        reason,
+        message,
+        actorLabel: `Storefront Buyer (${storefrontOrder.customerPhone})`,
+      });
+    } catch (fwdErr) {
+      console.error("[StorefrontNotReceived] TSK05 auto-forward failed:", fwdErr);
+    }
+
     return NextResponse.json({
       success: true,
       report: {
