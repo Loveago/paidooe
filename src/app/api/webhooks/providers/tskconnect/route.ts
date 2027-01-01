@@ -204,12 +204,28 @@ export async function POST(request: NextRequest) {
         ? `${report.adminNote}\n${noteParts.join(" — ")}`
         : noteParts.join(" — ");
 
+      const inferredMime = (() => {
+        if (!evidenceUrl) return null;
+        const lower = evidenceUrl.split("?")[0].toLowerCase();
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        return "image/png";
+      })();
+
       await prisma.deliveryReport.update({
         where: { id: report.id },
         data: {
           status: nextStatus,
           adminNote: nextAdminNote,
           ...(adminNotes ? { adminResponse: adminNotes } : {}),
+          ...(evidenceUrl
+            ? {
+                proofImage: evidenceUrl,
+                proofImageMime: inferredMime || "image/png",
+                proofImageUploadedAt: new Date(),
+                proofImageUploadedBy: "TSK05 Webhook",
+              }
+            : {}),
           respondedAt: new Date(),
           respondedBy: "TSK05 Webhook",
           ...(isResolved ? { resolvedAt: new Date(), resolvedBy: "TSK05 Webhook" } : {}),
