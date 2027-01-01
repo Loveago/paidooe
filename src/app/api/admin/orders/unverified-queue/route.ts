@@ -60,23 +60,121 @@ export async function GET() {
       });
     }
 
-    const recentLogs = await prisma.orderApiLog.findMany({
-      where: {
-        provider: "TOPUPGH",
-        action: "SUBMIT_ORDER",
-      },
-      orderBy: { createdAt: "desc" },
-      take: 15,
-      select: {
-        id: true,
-        orderId: true,
-        providerReference: true,
-        statusCode: true,
-        success: true,
-        errorMessage: true,
-        createdAt: true,
-      },
-    });
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+
+    const [
+      recentLogs,
+      sentTotal,
+      failedTotal,
+      unverifiedFailedTotal,
+      sentToday,
+      failedToday,
+      unverifiedFailedToday,
+    ] = await Promise.all([
+      prisma.orderApiLog.findMany({
+        where: {
+          provider: "TOPUPGH",
+          action: "SUBMIT_ORDER",
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          id: true,
+          orderId: true,
+          providerReference: true,
+          statusCode: true,
+          success: true,
+          errorMessage: true,
+          createdAt: true,
+          order: {
+            select: {
+              phoneNumber: true,
+              network: true,
+              gbAmount: true,
+              status: true,
+            },
+          },
+        },
+      }),
+      prisma.orderApiLog.count({
+        where: { provider: "TOPUPGH", action: "SUBMIT_ORDER", success: true },
+      }),
+      prisma.orderApiLog.count({
+        where: { provider: "TOPUPGH", action: "SUBMIT_ORDER", success: false },
+      }),
+      prisma.orderApiLog.count({
+        where: {
+          provider: "TOPUPGH",
+          action: "SUBMIT_ORDER",
+          success: false,
+          OR: [
+            { errorMessage: { contains: "unverified", mode: "insensitive" } },
+            { errorMessage: { contains: "not allowed", mode: "insensitive" } },
+            { errorMessage: { contains: "not verified", mode: "insensitive" } },
+          ],
+        },
+      }),
+      prisma.orderApiLog.count({
+        where: {
+          provider: "TOPUPGH",
+          action: "SUBMIT_ORDER",
+          success: true,
+          createdAt: { gte: startOfToday },
+        },
+      }),
+      prisma.orderApiLog.count({
+        where: {
+          provider: "TOPUPGH",
+          action: "SUBMIT_ORDER",
+          success: false,
+          createdAt: { gte: startOfToday },
+        },
+      }),
+      prisma.orderApiLog.count({
+        where: {
+          provider: "TOPUPGH",
+          action: "SUBMIT_ORDER",
+          success: false,
+          createdAt: { gte: startOfToday },
+          OR: [
+            { errorMessage: { contains: "unverified", mode: "insensitive" } },
+            { errorMessage: { contains: "not allowed", mode: "insensitive" } },
+            { errorMessage: { contains: "not verified", mode: "insensitive" } },
+          ],
+        },
+      }),
+    ]);
+
+    // Summarize the latest dispatch batch (within 10s of the most recent TopUpGH submit log)
+    let lastBatch: {
+      at: string;
+      reference: string | null;
+      total: number;
+      sent: number;
+      failed: number;
+      unverifiedFailed: number;
+    } | null = null;
+
+    if (recentLogs.length > 0) {
+      const latestMs = recentLogs[0].createdAt.getTime();
+      const batchLogs = recentLogs.filter((l) => latestMs - l.createdAt.getTime() <= 15_000);
+      const refLog = batchLogs.find((l) => l.providerReference);
+      const sent = batchLogs.filter((l) => l.success).length;
+      const failedLogs = batchLogs.filter((l) => !l.success);
+      const unverifiedFailed = failedLogs.filter((l) => {
+        const msg = (l.errorMessage || "").toLowerCase();
+        return msg.includes("unverified") || msg.includes("not allowed") || msg.includes("not verified");
+      }).length;
+      lastBatch = {
+        at: recentLogs[0].createdAt.toISOString(),
+        reference: refLog?.providerReference ?? null,
+        total: batchLogs.length,
+        sent,
+        failed: failedLogs.length,
+        unverifiedFailed,
+      };
+    }
 
     return NextResponse.json({
       count: orders.length,
@@ -86,9 +184,27 @@ export async function GET() {
       topupghActive,
       tskVerificationEnabled,
       orders,
+      stats: {
+        sentToday,
+        failedToday,
+        unverifiedFailedToday,
+        sentTotal,
+        failedTotal,
+        unverifiedFailedTotal,
+        lastBatch,
+      },
       recentDispatches: recentLogs.map((l) => ({
-        ...l,
+        id: l.id,
+        orderId: l.orderId,
+        providerReference: l.providerReference,
+        statusCode: l.statusCode,
+        success: l.success,
+        errorMessage: l.errorMessage,
         createdAt: l.createdAt.toISOString(),
+        phoneNumber: l.order?.phoneNumber ?? null,
+        network: l.order?.network ?? null,
+        gbAmount: l.order?.gbAmount ?? null,
+        orderStatus: l.order?.status ?? null,
       })),
     });
   } catch (err) {
