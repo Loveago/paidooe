@@ -581,9 +581,16 @@ export async function dispatchOrder(
     } catch (err: any) {
       const durationMs = Date.now() - tskStartTime;
       const rawErrMsg = err?.message || "Failed to dispatch order to Tskconnect";
+      const lowerErrMsg = typeof rawErrMsg === "string" ? rawErrMsg.toLowerCase() : "";
       const isUnverified =
         err?.code === "UNVERIFIED_NUMBER" ||
-        (typeof rawErrMsg === "string" && rawErrMsg.toLowerCase().includes("unverified"));
+        lowerErrMsg.includes("unverified") ||
+        lowerErrMsg.includes("not been verified") ||
+        lowerErrMsg.includes("not verified") ||
+        lowerErrMsg.includes("submit the number for verification") ||
+        lowerErrMsg.includes("needs verification") ||
+        lowerErrMsg.includes("requires verification") ||
+        lowerErrMsg.includes("must be verified");
       const errMsg = isUnverified
         ? `Unverified number: ${rawErrMsg}`
         : sanitizeCustomerFacingText(rawErrMsg) || "Delivery processing failed";
