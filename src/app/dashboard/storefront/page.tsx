@@ -27,6 +27,7 @@ import { CopyShareButtons } from "@/components/storefront/copy-share-buttons";
 import { StoreStatusToggle } from "@/components/storefront/store-status-toggle";
 import { RecentOrdersView } from "@/components/storefront/recent-orders-view";
 import { cleanDomain, buildStorefrontUrl } from "@/lib/storefront-utils";
+import { WithdrawalExcessAlertModal } from "@/components/wallet/withdrawal-excess-alert-modal";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -345,6 +346,7 @@ export default async function StorefrontOverviewPage({
           storeUrl={storeUrl}
         />
       </section>
+      <WithdrawalExcessAlertModal source="storefront" />
     </div>
   );
 }

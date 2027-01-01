@@ -8,7 +8,38 @@ export async function GET(req: Request) {
   try {
     const user = await requireUser();
     const url = new URL(req.url);
-    const source = url.searchParams.get("source") === "affiliate" ? "Affiliate" : "Storefront";
+    const sourceParam = url.searchParams.get("source");
+
+    if (sourceParam === "any") {
+      const [dbUser, wallet] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: user.id },
+          select: { affiliateBalance: true },
+        }),
+        prisma.storefrontWallet.findUnique({
+          where: { userId: user.id },
+          select: { balance: true },
+        }),
+      ]);
+      const sfBalanceGHS = Number(wallet?.balance ?? 0) / 100;
+      const affBalanceGHS = Number(dbUser?.affiliateBalance ?? 0);
+
+      const [sfAlert, affAlert] = await Promise.all([
+        checkAndRecordExcessWithdrawalAlerts(user.id, sfBalanceGHS, "Storefront"),
+        checkAndRecordExcessWithdrawalAlerts(user.id, affBalanceGHS, "Affiliate"),
+      ]);
+
+      const alert =
+        sfAlert?.severity === "severe"
+          ? sfAlert
+          : affAlert?.severity === "severe"
+            ? affAlert
+            : sfAlert || affAlert || null;
+
+      return NextResponse.json({ alert });
+    }
+
+    const source = sourceParam === "affiliate" ? "Affiliate" : "Storefront";
 
     let balanceGHS = 0;
     if (source === "Affiliate") {

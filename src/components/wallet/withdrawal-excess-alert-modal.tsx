@@ -5,9 +5,10 @@ import { AlertTriangle, ShieldAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ExcessAlert {
-  tier: 30 | 50;
-  feePercent: 1 | 2;
+  tier: 30 | 50 | 80 | 100;
+  feePercent: 1 | 2 | 3 | 5;
   severity: "caution" | "severe";
+  persistent?: boolean;
   title: string;
   message: string;
   balanceGHS: number;
@@ -18,7 +19,7 @@ interface ExcessAlert {
 export function WithdrawalExcessAlertModal({
   source,
 }: {
-  source: "storefront" | "affiliate";
+  source: "storefront" | "affiliate" | "any";
 }) {
   const [alert, setAlert] = useState<ExcessAlert | null>(null);
 
@@ -79,7 +80,7 @@ export function WithdrawalExcessAlertModal({
                     : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                 )}
               >
-                {isSevere ? "Severe Caution · 50%+ Excess" : "Caution · 30%+ Excess"}
+                {isSevere ? `Severe Caution · ${alert.tier}%+ Excess` : "Caution · 30%+ Excess"}
               </span>
               <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white leading-snug">
                 {alert.title}

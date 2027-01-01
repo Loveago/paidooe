@@ -2,9 +2,10 @@ import { prisma } from "@/lib/prisma";
 import { getWithdrawalSettings } from "@/lib/withdrawal-settings";
 
 export interface ExcessAlertPayload {
-  tier: 30 | 50;
-  feePercent: 1 | 2;
+  tier: 30 | 50 | 80 | 100;
+  feePercent: 1 | 2 | 3 | 5;
   severity: "caution" | "severe";
+  persistent?: boolean;
   title: string;
   message: string;
   balanceGHS: number;
@@ -14,15 +15,24 @@ export interface ExcessAlertPayload {
 
 const ALERT_KEY_PREFIX = "withdrawal_excess_alert:";
 
+function resolveExcessTier(excessPercent: number): { tier: 30 | 50 | 80 | 100; feePercent: 1 | 2 | 3 | 5 } {
+  if (excessPercent >= 100) return { tier: 100, feePercent: 5 };
+  if (excessPercent >= 80) return { tier: 80, feePercent: 3 };
+  if (excessPercent >= 50) return { tier: 50, feePercent: 2 };
+  return { tier: 30, feePercent: 1 };
+}
+
 /**
  * Checks if a user's withdrawable balance (Storefront or Affiliate) has exceeded
  * the minimum MoMo withdrawal by >= 30% or >= 50%.
  *
- * Strictly sends AT MOST TWO in-app alerts ever per user:
+ * Strictly creates AT MOST TWO in-app Notification records ever per user:
  *   1. 30% excess -> amber caution (1% fee) + Notification (WARNING)
- *   2. 50% excess -> red severe caution (2% fee) + Notification (DANGER)
+ *   2. 50% excess -> red severe caution (2%/3%/5% fee) + Notification (DANGER)
  *
- * Never sends emails or SMS. Never notifies again after those two alerts.
+ * If the user's balance is still >= 50% above the minimum withdrawal, the red
+ * severe caution pop-up remains persistent on every visit (without creating
+ * any duplicate notifications, emails, or SMS).
  */
 export async function checkAndRecordExcessWithdrawalAlerts(
   userId: string,
@@ -30,7 +40,9 @@ export async function checkAndRecordExcessWithdrawalAlerts(
   source: "Storefront" | "Affiliate"
 ): Promise<ExcessAlertPayload | null> {
   const wdSettings = await getWithdrawalSettings();
-  const minGHS = Math.max(0.01, wdSettings.minWithdrawalGHS);
+  const rawMin =
+    source === "Affiliate" ? wdSettings.affiliateMinWithdrawalGHS : wdSettings.minWithdrawalGHS;
+  const minGHS = Math.max(0.01, rawMin);
   if (!Number.isFinite(balanceGHS) || balanceGHS <= minGHS) {
     return null;
   }
@@ -59,38 +71,38 @@ export async function checkAndRecordExcessWithdrawalAlerts(
     }
   }
 
-  // Already notified for both thresholds -> never notify again
-  if (state.alerted30 && state.alerted50) {
-    return null;
-  }
-
   const link = source === "Affiliate" ? "/dashboard/affiliate" : "/dashboard/storefront/wallet";
+  const { tier, feePercent } = resolveExcessTier(excessPercent);
 
-  if (excessPercent >= 50 && !state.alerted50) {
-    const title = "Severe Caution: Withdrawal Exceeds Minimum by 50%";
-    const message = `Your ${source.toLowerCase()} withdrawable balance (GHS ${balanceGHS.toFixed(2)}) exceeds the minimum withdrawal (GHS ${minGHS.toFixed(2)}) by ${Math.floor(excessPercent)}%. Withdrawals at 50%+ above the minimum attract a 2% withdrawal fee instead of the fixed fee (80%+ attracts 3%, 100%+ attracts 5%).`;
+  if (excessPercent >= 50) {
+    const title = `Severe Caution: Withdrawal Exceeds Minimum by ${tier}%`;
+    const message = `Your ${source.toLowerCase()} withdrawable balance (GHS ${balanceGHS.toFixed(2)}) exceeds the minimum withdrawal (GHS ${minGHS.toFixed(2)}) by ${Math.floor(excessPercent)}%. Withdrawals at ${tier}%+ above the minimum attract a ${feePercent}% withdrawal fee instead of the fixed fee.`;
 
-    await prisma.systemSetting.upsert({
-      where: { key },
-      create: { key, value: JSON.stringify({ alerted30: true, alerted50: true }) },
-      update: { value: JSON.stringify({ alerted30: true, alerted50: true }) },
-    });
+    if (!state.alerted50) {
+      await prisma.systemSetting.upsert({
+        where: { key },
+        create: { key, value: JSON.stringify({ alerted30: true, alerted50: true }) },
+        update: { value: JSON.stringify({ alerted30: true, alerted50: true }) },
+      });
 
-    await prisma.notification.create({
-      data: {
-        userId,
-        type: "DANGER",
-        title,
-        message,
-        link,
-        read: false,
-      },
-    });
+      await prisma.notification.create({
+        data: {
+          userId,
+          type: "DANGER",
+          title,
+          message,
+          link,
+          read: false,
+        },
+      });
+    }
 
+    // Persistent red severe caution popup whenever balance meets the 50%+ criteria
     return {
-      tier: 50,
-      feePercent: 2,
+      tier,
+      feePercent,
       severity: "severe",
+      persistent: true,
       title,
       message,
       balanceGHS,

@@ -22,6 +22,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { DashboardSalesChart } from "@/components/dashboard/dashboard-sales-chart";
+import { WithdrawalExcessAlertModal } from "@/components/wallet/withdrawal-excess-alert-modal";
 
 export const dynamic = "force-dynamic";
 
@@ -580,6 +581,7 @@ export default async function DashboardPage() {
           </Link>
         </div>
       </div>
+      <WithdrawalExcessAlertModal source="any" />
     </div>
   );
 }
