@@ -44,6 +44,8 @@ export async function GET(request: NextRequest) {
           { phoneNumber: { contains: trimmed, mode: "insensitive" } },
           { externalReference: { contains: trimmed, mode: "insensitive" } },
           { providerReference: { contains: trimmed, mode: "insensitive" } },
+          { failureReason: { contains: trimmed, mode: "insensitive" } },
+          { apiLogs: { some: { errorMessage: { contains: trimmed, mode: "insensitive" } } } },
           { batch: { is: { batchCode: { contains: trimmed, mode: "insensitive" } } } },
           { user: { is: { email: { contains: trimmed, mode: "insensitive" } } } },
           { user: { is: { name: { contains: trimmed, mode: "insensitive" } } } },
