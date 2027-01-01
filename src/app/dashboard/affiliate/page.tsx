@@ -960,19 +960,31 @@ export default function AffiliateDashboardPage() {
                                 : excessPct >= 30
                                   ? 1
                                   : null;
+                        const balTierPct =
+                          balPct >= 100
+                            ? 5
+                            : balPct >= 80
+                              ? 3
+                              : balPct >= 50
+                                ? 2
+                                : balPct >= 30
+                                  ? 1
+                                  : null;
+                        const balTierLabelPct =
+                          balPct >= 100 ? 100 : balPct >= 80 ? 80 : balPct >= 50 ? 50 : 30;
                         const feeAmt = useBalTier
-                          ? balPct <= 30
+                          ? balTierPct === null
                             ? 1
-                            : Math.round(amt * 0.01 * 100) / 100
+                            : Math.round(amt * (balTierPct / 100) * 100) / 100
                           : tieredFeePct !== null
                             ? Math.round(amt * (tieredFeePct / 100) * 100) / 100
                             : ws.feeType === "FIXED"
                               ? Math.round(Math.max(0, ws.feeFixedGHS) * 100) / 100
                               : Math.round(amt * (ws.feePercent / 100) * 100) / 100;
                         const feeTag = useBalTier
-                          ? balPct <= 30
-                            ? "≤30% of balance · Flat"
-                            : ">30% of balance · 1%"
+                          ? balTierPct === null
+                            ? "<30% of balance · Flat"
+                            : `${balTierLabelPct}%+ of balance · ${balTierPct}%`
                           : tieredFeePct !== null
                             ? `${tieredFeePct}% excess`
                             : ws.feeType === "FIXED"

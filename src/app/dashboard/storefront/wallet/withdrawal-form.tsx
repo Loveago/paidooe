@@ -137,12 +137,24 @@ export function WithdrawalForm({
       : 0;
   const tieredFeePct =
     excessPct >= 100 ? 5 : excessPct >= 80 ? 3 : excessPct >= 50 ? 2 : excessPct >= 30 ? 1 : null;
+  const balanceTierPct =
+    balancePct >= 100
+      ? 5
+      : balancePct >= 80
+        ? 3
+        : balancePct >= 50
+          ? 2
+          : balancePct >= 30
+            ? 1
+            : null;
+  const balanceTierLabelPct =
+    balancePct >= 100 ? 100 : balancePct >= 80 ? 80 : balancePct >= 50 ? 50 : 30;
   const feeAmount =
     Number.isFinite(numericAmount) && numericAmount > 0
       ? balanceTierFeeEnabled
-        ? balancePct <= 30
+        ? balanceTierPct === null
           ? 1
-          : Math.round(numericAmount * 0.01 * 100) / 100
+          : Math.round(numericAmount * (balanceTierPct / 100) * 100) / 100
         : tieredFeePct !== null
           ? Math.round(numericAmount * (tieredFeePct / 100) * 100) / 100
           : feeType === "FIXED"
@@ -150,9 +162,9 @@ export function WithdrawalForm({
             : Math.round(numericAmount * (feePercent / 100) * 100) / 100
       : 0;
   const feeLabel = balanceTierFeeEnabled
-    ? balancePct <= 30
-      ? "GHS 1.00 flat (≤30% of balance)"
-      : "1% (>30% of balance)"
+    ? balanceTierPct === null
+      ? "GHS 1.00 flat (<30% of balance)"
+      : `${balanceTierPct}% (${balancePct.toFixed(1)}% of balance · ${balanceTierLabelPct}%+)`
     : tieredFeePct !== null
       ? `${tieredFeePct}% (excess tier)`
       : feeType === "FIXED"

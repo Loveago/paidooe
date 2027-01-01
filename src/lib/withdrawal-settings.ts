@@ -130,9 +130,12 @@ export function computeTieredWithdrawalFee(
   },
   balanceGHS?: number
 ): TieredWithdrawalFeeResult {
-  // Optional Admin Toggle: Balance-based 2-tier fee rule
-  //   - 0% to 30% of actual balance -> GHS 1.00 capped
-  //   - > 30% of actual balance      -> 1% of withdrawal amount
+  // Optional Admin Toggle: Balance-percentage tiered fee rule
+  //   - < 30% of actual balance      -> GHS 1.00 capped
+  //   - 30% to <50% of balance       -> 1%
+  //   - 50% to <80% of balance       -> 2%
+  //   - 80% to <100% of balance      -> 3%
+  //   - 100% of balance              -> 5%
   if (
     settings.balanceTierFeeEnabled &&
     Number.isFinite(amountGHS) &&
@@ -142,23 +145,39 @@ export function computeTieredWithdrawalFee(
     balanceGHS > 0
   ) {
     const pctOfBalance = Math.round((amountGHS / balanceGHS) * 10000) / 100;
-    if (pctOfBalance <= 30) {
+    if (pctOfBalance < 30) {
       return {
         feeGHS: 1,
-        label: `GHS 1.00 flat (${pctOfBalance.toFixed(1)}% of balance · ≤30%)`,
+        label: `GHS 1.00 flat (${pctOfBalance.toFixed(1)}% of balance · <30%)`,
         isTiered: true,
         tierExcessPercent: null,
         tierFeePercent: null,
-        actualExcessPercent: 0,
+        actualExcessPercent: pctOfBalance,
       };
     }
-    const feeGHS = Math.round(amountGHS * 0.01 * 100) / 100;
+    const feePct =
+      pctOfBalance >= 100
+        ? 5
+        : pctOfBalance >= 80
+          ? 3
+          : pctOfBalance >= 50
+            ? 2
+            : 1;
+    const tierThreshold =
+      pctOfBalance >= 100
+        ? 100
+        : pctOfBalance >= 80
+          ? 80
+          : pctOfBalance >= 50
+            ? 50
+            : 30;
+    const feeGHS = Math.round(amountGHS * (feePct / 100) * 100) / 100;
     return {
       feeGHS,
-      label: `1% (${pctOfBalance.toFixed(1)}% of balance · >30%)`,
+      label: `${feePct}% (${pctOfBalance.toFixed(1)}% of balance · ${tierThreshold}%+)`,
       isTiered: true,
-      tierExcessPercent: 30,
-      tierFeePercent: 1,
+      tierExcessPercent: tierThreshold,
+      tierFeePercent: feePct,
       actualExcessPercent: pctOfBalance,
     };
   }
