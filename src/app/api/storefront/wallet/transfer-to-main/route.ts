@@ -38,6 +38,15 @@ export async function POST(request: NextRequest) {
     const ref = `TRF-SF-MAIN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
 
     const result = await prisma.$transaction(async (tx) => {
+      // 0. Block transfers while a MoMo withdrawal is PENDING (prevents double-spend race)
+      const pendingWithdrawal = await tx.storefrontWithdrawal.findFirst({
+        where: { userId: user.id, status: "PENDING" },
+        select: { id: true, seq: true, amount: true },
+      });
+      if (pendingWithdrawal) {
+        throw new Error("PENDING_WITHDRAWAL_LOCKED");
+      }
+
       // 1. Atomic decrement of storefront balance (prevents race/double-spend)
       const dec = await tx.storefrontWallet.updateMany({
         where: { id: wallet.id, balance: { gte: amountPesewas } },
@@ -113,6 +122,12 @@ export async function POST(request: NextRequest) {
       mainBalanceGHS: result.mainBalanceGHS,
     });
   } catch (err) {
+    if (err instanceof Error && err.message === "PENDING_WITHDRAWAL_LOCKED") {
+      return apiError(
+        409,
+        "Transfers are locked while you have a pending MoMo withdrawal awaiting review."
+      );
+    }
     if (err instanceof Error && err.message === "INSUFFICIENT_STOREFRONT_BALANCE") {
       return apiError(400, "Insufficient storefront balance for this transfer.");
     }
