@@ -15,13 +15,6 @@ export interface ExcessAlertPayload {
 
 const ALERT_KEY_PREFIX = "withdrawal_excess_alert:";
 
-function resolveExcessTier(excessPercent: number): { tier: 30 | 50 | 80 | 100; feePercent: 1 | 2 | 3 | 5 } {
-  if (excessPercent >= 100) return { tier: 100, feePercent: 5 };
-  if (excessPercent >= 80) return { tier: 80, feePercent: 3 };
-  if (excessPercent >= 50) return { tier: 50, feePercent: 2 };
-  return { tier: 30, feePercent: 1 };
-}
-
 /**
  * Checks if a user's withdrawable balance (Storefront or Affiliate) has exceeded
  * the minimum MoMo withdrawal by >= 30% or >= 50%.
@@ -72,11 +65,10 @@ export async function checkAndRecordExcessWithdrawalAlerts(
   }
 
   const link = source === "Affiliate" ? "/dashboard/affiliate" : "/dashboard/storefront/wallet";
-  const { tier, feePercent } = resolveExcessTier(excessPercent);
 
   if (excessPercent >= 50) {
-    const title = `Severe Caution: Withdrawal Exceeds Minimum by ${tier}%`;
-    const message = `Your ${source.toLowerCase()} withdrawable balance (GHS ${balanceGHS.toFixed(2)}) exceeds the minimum withdrawal (GHS ${minGHS.toFixed(2)}) by ${Math.floor(excessPercent)}%. Withdrawals at ${tier}%+ above the minimum attract a ${feePercent}% withdrawal fee instead of the fixed fee.`;
+    const title = "Severe Caution: Withdrawal Exceeds Minimum by 50%";
+    const message = `Your ${source.toLowerCase()} withdrawable balance (GHS ${balanceGHS.toFixed(2)}) exceeds the minimum withdrawal (GHS ${minGHS.toFixed(2)}) by ${Math.floor(excessPercent)}%. A 2% withdrawal fee applies at 50% or more above the minimum (replaces the fixed fee).`;
 
     if (!state.alerted50) {
       await prisma.systemSetting.upsert({
@@ -97,10 +89,11 @@ export async function checkAndRecordExcessWithdrawalAlerts(
       });
     }
 
-    // Persistent red severe caution popup whenever balance meets the 50%+ criteria
+    // Persistent red warning popup whenever balance meets the 50%+ criteria
+    // (no further notification records created at 80% or 100%)
     return {
-      tier,
-      feePercent,
+      tier: 50,
+      feePercent: 2,
       severity: "severe",
       persistent: true,
       title,
