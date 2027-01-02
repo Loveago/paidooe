@@ -119,8 +119,8 @@ export async function validateMtnOrderRecipient(
   phoneNumber: string,
   network: string,
   userId?: string | null,
-  opts: { throwOnFailure?: boolean; recordUnverified?: boolean } = {}
-): Promise<{ allowed: boolean; reason?: string }> {
+  opts: { throwOnFailure?: boolean; recordUnverified?: boolean; gbAmount?: number } = {}
+): Promise<{ allowed: boolean; reason?: string; unverifiedAllowedByRule?: boolean }> {
   const net = network.toUpperCase();
   if (net !== "MTN") {
     return { allowed: true };
@@ -157,8 +157,25 @@ export async function validateMtnOrderRecipient(
   // numbers are only marked UNVERIFIED when TopUpGH rejects the order.
 
   if (verificationEnabled && !isAccepted) {
+    const [allowSmallGb, maxGb] = await Promise.all([
+      isMtnAllowUnverifiedSmallGbEnabled(),
+      getMtnAllowUnverifiedMaxGb(),
+    ]);
+    if (
+      allowSmallGb &&
+      typeof opts.gbAmount === "number" &&
+      Number.isFinite(opts.gbAmount) &&
+      opts.gbAmount > 0 &&
+      opts.gbAmount <= maxGb
+    ) {
+      return { allowed: true, unverifiedAllowedByRule: true };
+    }
+    const ruleNote =
+      allowSmallGb && typeof opts.gbAmount === "number" && opts.gbAmount > maxGb
+        ? ` Orders above ${maxGb}GB require a verified MTN number.`
+        : "";
     const reason =
-      "This MTN number has not been verified yet. Please submit the number for verification before purchasing an MTN package.";
+      `This MTN number has not been verified yet.${ruleNote} Please submit the number for verification before purchasing an MTN package.`;
     if (opts.throwOnFailure) {
       throw new MtnNumberNotVerifiedError(reason);
     }

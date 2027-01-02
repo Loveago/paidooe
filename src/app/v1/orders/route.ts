@@ -492,7 +492,8 @@ export async function POST(request: NextRequest) {
     const mtnCheck = await validateMtnOrderRecipient(
       recipient,
       pkg.network,
-      authContext.userId
+      authContext.userId,
+      { gbAmount: pkg.gbAmount }
     );
     if (!mtnCheck.allowed) {
       throw new ApiError(

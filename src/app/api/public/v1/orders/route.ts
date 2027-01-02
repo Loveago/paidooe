@@ -136,7 +136,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Central MTN Number Verification Check (§16, §17)
-    const mtnCheck = await validateMtnOrderRecipient(input.phoneNumber, network, userId);
+    const mtnCheck = await validateMtnOrderRecipient(input.phoneNumber, network, userId, {
+      gbAmount: pkg.gbAmount,
+    });
     if (!mtnCheck.allowed) {
       if (idemKey) {
         await prisma.idempotencyKey.update({

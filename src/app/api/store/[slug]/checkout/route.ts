@@ -113,7 +113,8 @@ export async function POST(
     const mtnCheck = await validateMtnOrderRecipient(
       input.customerPhone,
       product.dataPackage.network,
-      storefront.userId
+      storefront.userId,
+      { gbAmount: product.dataPackage.gbAmount }
     );
     if (!mtnCheck.allowed) {
       return apiError(400, mtnCheck.reason ?? "MTN number verification required.");
