@@ -365,7 +365,6 @@ export async function getAgentAffiliateOverview(userId: string) {
       feeType: wdSettings.feeType,
       feePercent: wdSettings.feePercent,
       feeFixedGHS: wdSettings.feeFixedGHS,
-      balanceTierFeeEnabled: wdSettings.balanceTierFeeEnabled,
       minWithdrawalBypassed:
         wdSettings.minWithdrawalBypassAll || wdSettings.minWithdrawalBypassUserIds.includes(userId),
     },

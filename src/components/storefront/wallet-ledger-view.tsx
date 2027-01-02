@@ -66,11 +66,13 @@ export function WalletLedgerView({
   total,
   page,
   pageSize = 15,
+  onPageChange,
 }: {
   transactions: ResellerTransactionItem[];
   total: number;
   page: number;
   pageSize?: number;
+  onPageChange?: (nextPage: number) => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -100,6 +102,10 @@ export function WalletLedgerView({
 
   function goToPage(p: number) {
     const next = Math.max(1, Math.min(totalPages, p));
+    if (onPageChange) {
+      onPageChange(next);
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("txPage", String(next));
     router.push(url.pathname + url.search);

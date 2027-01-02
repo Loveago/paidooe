@@ -103,7 +103,6 @@ interface OverviewData {
     feeType: "PERCENT" | "FIXED";
     feePercent: number;
     feeFixedGHS: number;
-    balanceTierFeeEnabled?: boolean;
     minWithdrawalBypassed?: boolean;
   };
   subAgents: SubAgent[];
@@ -943,9 +942,6 @@ export default function AffiliateDashboardPage() {
                         const ws = overview.withdrawalSettings;
                         const amt = parseFloat(withdrawAmount || "0");
                         if (!Number.isFinite(amt) || amt <= 0) return null;
-                        const balPct =
-                          affiliateBal > 0 ? Math.round((amt / affiliateBal) * 10000) / 100 : 0;
-                        const useBalTier = Boolean(ws.balanceTierFeeEnabled && affiliateBal > 0);
                         const excessPct =
                           ws.minWithdrawalGHS > 0 && amt > ws.minWithdrawalGHS
                             ? ((amt - ws.minWithdrawalGHS) / ws.minWithdrawalGHS) * 100
@@ -960,32 +956,14 @@ export default function AffiliateDashboardPage() {
                                 : excessPct >= 30
                                   ? 1
                                   : null;
-                        const balTierPct =
-                          balPct >= 100
-                            ? 5
-                            : balPct >= 80
-                              ? 3
-                              : balPct >= 50
-                                ? 2
-                                : balPct >= 30
-                                  ? 1
-                                  : null;
-                        const balTierLabelPct =
-                          balPct >= 100 ? 100 : balPct >= 80 ? 80 : balPct >= 50 ? 50 : 30;
-                        const feeAmt = useBalTier
-                          ? balTierPct === null
-                            ? 1
-                            : Math.round(amt * (balTierPct / 100) * 100) / 100
-                          : tieredFeePct !== null
+                        const feeAmt =
+                          tieredFeePct !== null
                             ? Math.round(amt * (tieredFeePct / 100) * 100) / 100
                             : ws.feeType === "FIXED"
                               ? Math.round(Math.max(0, ws.feeFixedGHS) * 100) / 100
                               : Math.round(amt * (ws.feePercent / 100) * 100) / 100;
-                        const feeTag = useBalTier
-                          ? balTierPct === null
-                            ? "<30% of balance · Flat"
-                            : `${balTierLabelPct}%+ of balance · ${balTierPct}%`
-                          : tieredFeePct !== null
+                        const feeTag =
+                          tieredFeePct !== null
                             ? `${tieredFeePct}% excess`
                             : ws.feeType === "FIXED"
                               ? "Flat"
@@ -994,7 +972,7 @@ export default function AffiliateDashboardPage() {
                         return (
                           <div
                             className={`rounded-xl px-3 py-2 text-[11px] font-semibold flex items-center justify-between gap-2 ${
-                              (useBalTier && balPct > 30) || (!useBalTier && tieredFeePct !== null)
+                              tieredFeePct !== null
                                 ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30"
                                 : "bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700"
                             }`}

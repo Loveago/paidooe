@@ -41,6 +41,8 @@ interface PromoBannerState {
   requiredOrders: number;
   windowStartHour: number;
   windowEndHour: number;
+  windowStartText?: string;
+  windowEndText?: string;
   channelUrl: string;
   howItWorks: string;
 }
@@ -128,6 +130,8 @@ export default function AdminFreeDataPage() {
     requiredOrders: 5,
     windowStartHour: 12,
     windowEndHour: 18,
+    windowStartText: "",
+    windowEndText: "",
     channelUrl: "",
     howItWorks:
       "Place the required number of orders during the promo window to qualify for free MTN data promo codes dropped in our channel. Redeem codes on Buy Now → Free Data.",
@@ -613,28 +617,26 @@ export default function AdminFreeDataPage() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Start Hr (0–23)
+                Start Time (free text)
               </label>
               <input
-                type="number"
-                min={0}
-                max={23}
-                value={banner.windowStartHour}
-                onChange={(e) => setBanner((b) => ({ ...b, windowStartHour: Number(e.target.value) || 0 }))}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
+                type="text"
+                value={banner.windowStartText ?? ""}
+                onChange={(e) => setBanner((b) => ({ ...b, windowStartText: e.target.value }))}
+                placeholder="e.g. 12:00 PM"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                End Hr (1–24)
+                End Time (free text)
               </label>
               <input
-                type="number"
-                min={1}
-                max={24}
-                value={banner.windowEndHour}
-                onChange={(e) => setBanner((b) => ({ ...b, windowEndHour: Number(e.target.value) || 18 }))}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
+                type="text"
+                value={banner.windowEndText ?? ""}
+                onChange={(e) => setBanner((b) => ({ ...b, windowEndText: e.target.value }))}
+                placeholder="e.g. 6:00 PM"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
           </div>

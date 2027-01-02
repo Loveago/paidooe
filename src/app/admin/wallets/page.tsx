@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/toast";
+import { WalletLedgerView, type ResellerTransactionItem } from "@/components/storefront/wallet-ledger-view";
 import { formatGHS, formatDateTime } from "@/lib/types";
 import { ManualCreditDialog } from "@/components/admin/manual-credit-dialog";
 import Link from "next/link";
@@ -76,6 +77,8 @@ interface WalletTxItem {
   reference: string | null;
   note: string | null;
   createdAt: string;
+  balanceBefore?: number | null;
+  balanceAfter?: number | null;
   sendClaim?: { id: string; transactionReference: string; senderPhone: string; status: string } | null;
 }
 
@@ -85,9 +88,31 @@ interface OrderItem {
   gbAmount: number;
   amount: number;
   status: string;
+  source?: string;
   phoneNumber: string;
   createdAt: string;
   batch?: { batchCode: string } | null;
+  storefrontOrder?: { seq: number; paymentReference: string; sellingPrice: number; productCost: number; commission: number } | null;
+  mainBalanceBefore?: number | null;
+  mainBalanceAfter?: number | null;
+  storeBalanceBefore?: number | null;
+  storeBalanceAfter?: number | null;
+  storePendingBefore?: number | null;
+  storePendingAfter?: number | null;
+  affiliateCommission?: number | null;
+}
+
+interface StorefrontLedgerItem {
+  id: string;
+  type: string;
+  amountGHS: number;
+  balanceBeforeGHS: number;
+  balanceAfterGHS: number;
+  pendingBeforeGHS?: number;
+  pendingAfterGHS?: number;
+  reference: string | null;
+  description: string | null;
+  createdAt: string;
 }
 
 interface UserDirectoryItem {
@@ -137,8 +162,19 @@ export default function AdminWalletsPage() {
   const [orderTotal, setOrderTotal] = React.useState(0);
   const [orderPage, setOrderPage] = React.useState(1);
   const [orderPages, setOrderPages] = React.useState(1);
+  const [orderFilter, setOrderFilter] = React.useState<"ALL" | "DASHBOARD" | "STOREFRONT" | "AFFILIATE">("ALL");
 
-  const [activeTab, setActiveTab] = React.useState<"transactions" | "orders">("transactions");
+  const [withdrawableItems, setWithdrawableItems] = React.useState<StorefrontLedgerItem[]>([]);
+  const [withdrawableTotal, setWithdrawableTotal] = React.useState(0);
+  const [pendingClearItems, setPendingClearItems] = React.useState<StorefrontLedgerItem[]>([]);
+  const [pendingClearTotal, setPendingClearTotal] = React.useState(0);
+  const [sfPage, setSfPage] = React.useState(1);
+  const [sfWithdrawablePages, setSfWithdrawablePages] = React.useState(1);
+  const [sfPendingPages, setSfPendingPages] = React.useState(1);
+  const [clearanceItems, setClearanceItems] = React.useState<ResellerTransactionItem[]>([]);
+  const [clearanceTotal, setClearanceTotal] = React.useState(0);
+
+  const [activeTab, setActiveTab] = React.useState<"transactions" | "orders" | "withdrawable" | "pending" | "clearance">("transactions");
   const [singleLoading, setSingleLoading] = React.useState(false);
 
   // Directory Overview State
@@ -187,6 +223,8 @@ export default function AdminWalletsPage() {
         userId: activeUserId,
         txPage: String(txPage),
         orderPage: String(orderPage),
+        orderFilter,
+        sfPage: String(sfPage),
       });
       if (txType) params.set("txType", txType);
       if (txStatus) params.set("txStatus", txStatus);
@@ -204,12 +242,23 @@ export default function AdminWalletsPage() {
       setOrders(json.orders?.items ?? []);
       setOrderTotal(json.orders?.total ?? 0);
       setOrderPages(json.orders?.pages ?? 1);
+
+      setWithdrawableItems(json.withdrawableLedger?.items ?? []);
+      setWithdrawableTotal(json.withdrawableLedger?.total ?? 0);
+      setSfWithdrawablePages(json.withdrawableLedger?.pages ?? 1);
+
+      setPendingClearItems(json.pendingClearanceLedger?.items ?? []);
+      setPendingClearTotal(json.pendingClearanceLedger?.total ?? 0);
+      setSfPendingPages(json.pendingClearanceLedger?.pages ?? 1);
+
+      setClearanceItems(json.commissionClearanceLedger?.items ?? []);
+      setClearanceTotal(json.commissionClearanceLedger?.total ?? 0);
     } catch (err: any) {
       toast(err.message || "Failed to load user wallet data", "error");
     } finally {
       setSingleLoading(false);
     }
-  }, [activeUserId, txPage, orderPage, txType, txStatus, toast]);
+  }, [activeUserId, txPage, orderPage, orderFilter, sfPage, txType, txStatus, toast]);
 
   // Load overview / directory when no user is selected
   const loadOverview = React.useCallback(async () => {
@@ -630,7 +679,72 @@ export default function AdminWalletsPage() {
                     <ShoppingBag className="h-4 w-4" />
                     Orders Activity ({orderTotal})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab("withdrawable"); setSfPage(1); }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                      activeTab === "withdrawable"
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <Wallet className="h-4 w-4" />
+                    Withdrawable Profit ({withdrawableTotal})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab("pending"); setSfPage(1); }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                      activeTab === "pending"
+                        ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <Clock className="h-4 w-4" />
+                    Pending Clearance ({pendingClearTotal})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab("clearance"); setSfPage(1); }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                      activeTab === "clearance"
+                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Commission Clearance Ledger ({clearanceTotal})
+                  </button>
                 </div>
+
+                {activeTab === "orders" && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "ALL", label: "All Orders" },
+                        { id: "DASHBOARD", label: "Dashboard" },
+                        { id: "STOREFRONT", label: "Store" },
+                        { id: "AFFILIATE", label: "Affiliate" },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          setOrderFilter(f.id);
+                          setOrderPage(1);
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          orderFilter === f.id
+                            ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {activeTab === "transactions" && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -721,6 +835,11 @@ export default function AdminWalletsPage() {
                                   <StatusBadge status={tx.status} />
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                  {typeof tx.balanceBefore === "number" && typeof tx.balanceAfter === "number" && (
+                                    <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                                      Bal: {formatGHS(tx.balanceBefore)} → {formatGHS(tx.balanceAfter)}
+                                    </span>
+                                  )}
                                   {tx.reference && <span>Ref: {tx.reference}</span>}
                                   {tx.note && <span>· Note: {tx.note}</span>}
                                   <span>· {formatDateTime(tx.createdAt)}</span>
@@ -814,35 +933,89 @@ export default function AdminWalletsPage() {
                       <table className="w-full text-left text-sm">
                         <thead className="border-b border-slate-100 text-xs text-slate-400 dark:border-slate-800">
                           <tr>
-                            <th className="py-2.5 font-medium">Order ID</th>
-                            <th className="py-2.5 font-medium">Network &amp; GB</th>
-                            <th className="py-2.5 font-medium">Recipient Phone</th>
-                            <th className="py-2.5 font-medium">Amount</th>
-                            <th className="py-2.5 font-medium">Status</th>
+                            <th className="py-2.5 pr-3 font-medium">Order ID</th>
+                            <th className="py-2.5 pr-3 font-medium">Network &amp; GB</th>
+                            <th className="py-2.5 pr-3 font-medium">Recipient Phone</th>
+                            <th className="py-2.5 pr-3 font-medium">Amount</th>
+                            <th className="py-2.5 pr-3 font-medium">
+                              {orderFilter === "STOREFRONT"
+                                ? "Store Bal (Before → After)"
+                                : orderFilter === "AFFILIATE"
+                                  ? "Commission"
+                                  : "Balance (Before → After)"}
+                            </th>
+                            <th className="py-2.5 pr-3 font-medium">Status</th>
                             <th className="py-2.5 font-medium">Date Placed</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {orders.map((o) => (
-                            <tr key={o.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                              <td className="py-3 font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                #{o.id} {o.batch?.batchCode ? `(${o.batch.batchCode})` : ""}
-                              </td>
-                              <td className="py-3 font-semibold">
-                                {o.network} {o.gbAmount} GB
-                              </td>
-                              <td className="py-3 font-mono text-xs">{o.phoneNumber}</td>
-                              <td className="py-3 font-semibold text-slate-900 dark:text-white">
-                                {formatGHS(o.amount)}
-                              </td>
-                              <td className="py-3">
-                                <StatusBadge status={o.status} />
-                              </td>
-                              <td className="py-3 text-xs text-slate-500">
-                                {formatDateTime(o.createdAt)}
-                              </td>
-                            </tr>
-                          ))}
+                          {orders.map((o) => {
+                            const isStore = o.source === "STOREFRONT";
+                            return (
+                              <tr key={o.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                                <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  #{o.id}{" "}
+                                  {o.batch?.batchCode ? `(${o.batch.batchCode})` : ""}
+                                  <span
+                                    className={`ml-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-sans font-bold ${
+                                      isStore
+                                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                        : orderFilter === "AFFILIATE"
+                                          ? "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+                                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                    }`}
+                                  >
+                                    {isStore ? "Store" : orderFilter === "AFFILIATE" ? "Affiliate" : "Dashboard"}
+                                  </span>
+                                </td>
+                                <td className="py-3 pr-3 font-semibold whitespace-nowrap">
+                                  {o.network} {o.gbAmount} GB
+                                </td>
+                                <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{o.phoneNumber}</td>
+                                <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                                  {formatGHS(o.amount)}
+                                </td>
+                                <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">
+                                  {orderFilter === "AFFILIATE" ? (
+                                    typeof o.affiliateCommission === "number" ? (
+                                      <span className="font-bold text-violet-600 dark:text-violet-400">
+                                        +{formatGHS(o.affiliateCommission)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )
+                                  ) : isStore ? (
+                                    typeof o.storeBalanceBefore === "number" &&
+                                    typeof o.storeBalanceAfter === "number" ? (
+                                      <span className="text-emerald-700 dark:text-emerald-300">
+                                        {formatGHS(o.storeBalanceBefore)} → {formatGHS(o.storeBalanceAfter)}
+                                      </span>
+                                    ) : typeof o.storePendingBefore === "number" &&
+                                      typeof o.storePendingAfter === "number" ? (
+                                      <span className="text-amber-700 dark:text-amber-300">
+                                        P: {formatGHS(o.storePendingBefore)} → {formatGHS(o.storePendingAfter)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )
+                                  ) : typeof o.mainBalanceBefore === "number" &&
+                                    typeof o.mainBalanceAfter === "number" ? (
+                                    <span className="text-slate-700 dark:text-slate-300">
+                                      {formatGHS(o.mainBalanceBefore)} → {formatGHS(o.mainBalanceAfter)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                </td>
+                                <td className="py-3 pr-3">
+                                  <StatusBadge status={o.status} />
+                                </td>
+                                <td className="py-3 text-xs text-slate-500 whitespace-nowrap">
+                                  {formatDateTime(o.createdAt)}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -876,6 +1049,154 @@ export default function AdminWalletsPage() {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* TAB 3: WITHDRAWABLE PROFIT LEDGER */}
+              {activeTab === "withdrawable" && (
+                <div>
+                  {withdrawableItems.length === 0 ? (
+                    <div className="py-12">
+                      <EmptyState
+                        icon={Wallet}
+                        title="No Withdrawable Profit Entries"
+                        description="No released commissions, refunds, or withdrawals recorded for this storefront wallet."
+                      />
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-100 text-xs text-slate-400 dark:border-slate-800">
+                          <tr>
+                            <th className="py-2.5 pr-3 font-medium">Type</th>
+                            <th className="py-2.5 pr-3 font-medium">Amount</th>
+                            <th className="py-2.5 pr-3 font-medium">Before → After</th>
+                            <th className="py-2.5 pr-3 font-medium">Reference / Note</th>
+                            <th className="py-2.5 font-medium">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {withdrawableItems.map((it) => (
+                            <tr key={it.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                              <td className="py-3 pr-3 text-xs font-semibold">{it.type}</td>
+                              <td
+                                className={`py-3 pr-3 font-mono text-xs font-bold whitespace-nowrap ${
+                                  it.amountGHS >= 0
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-rose-600 dark:text-rose-400"
+                                }`}
+                              >
+                                {it.amountGHS >= 0 ? "+" : ""}
+                                {formatGHS(it.amountGHS)}
+                              </td>
+                              <td className="py-3 pr-3 font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                {formatGHS(it.balanceBeforeGHS)} → {formatGHS(it.balanceAfterGHS)}
+                              </td>
+                              <td className="py-3 pr-3 text-xs text-slate-500">
+                                {it.reference ? `${it.reference} · ` : ""}
+                                {it.description || "—"}
+                              </td>
+                              <td className="py-3 text-xs text-slate-500 whitespace-nowrap">
+                                {formatDateTime(it.createdAt)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {sfWithdrawablePages > 1 && (
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800">
+                      <span>
+                        Page {sfPage} of {sfWithdrawablePages} ({withdrawableTotal} entries)
+                      </span>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" disabled={sfPage <= 1} onClick={() => setSfPage((p) => p - 1)} className="h-7 text-xs">
+                          Previous
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={sfPage >= sfWithdrawablePages} onClick={() => setSfPage((p) => p + 1)} className="h-7 text-xs">
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: PENDING CLEARANCE LEDGER */}
+              {activeTab === "pending" && (
+                <div>
+                  {pendingClearItems.length === 0 ? (
+                    <div className="py-12">
+                      <EmptyState
+                        icon={Clock}
+                        title="No Pending Clearance Entries"
+                        description="No pending commission accrual, release, or reversal entries recorded for this storefront wallet."
+                      />
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-100 text-xs text-slate-400 dark:border-slate-800">
+                          <tr>
+                            <th className="py-2.5 pr-3 font-medium">Type</th>
+                            <th className="py-2.5 pr-3 font-medium">Amount</th>
+                            <th className="py-2.5 pr-3 font-medium">Pending (Before → After)</th>
+                            <th className="py-2.5 pr-3 font-medium">Reference / Note</th>
+                            <th className="py-2.5 font-medium">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {pendingClearItems.map((it) => (
+                            <tr key={it.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                              <td className="py-3 pr-3 text-xs font-semibold">{it.type}</td>
+                              <td className="py-3 pr-3 font-mono text-xs font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                                {formatGHS(Math.abs(it.amountGHS))}
+                              </td>
+                              <td className="py-3 pr-3 font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                {formatGHS(it.pendingBeforeGHS ?? 0)} → {formatGHS(it.pendingAfterGHS ?? 0)}
+                              </td>
+                              <td className="py-3 pr-3 text-xs text-slate-500">
+                                {it.reference ? `${it.reference} · ` : ""}
+                                {it.description || "—"}
+                              </td>
+                              <td className="py-3 text-xs text-slate-500 whitespace-nowrap">
+                                {formatDateTime(it.createdAt)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {sfPendingPages > 1 && (
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800">
+                      <span>
+                        Page {sfPage} of {sfPendingPages} ({pendingClearTotal} entries)
+                      </span>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" disabled={sfPage <= 1} onClick={() => setSfPage((p) => p - 1)} className="h-7 text-xs">
+                          Previous
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={sfPage >= sfPendingPages} onClick={() => setSfPage((p) => p + 1)} className="h-7 text-xs">
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 5: FULL COMMISSION CLEARANCE LEDGER (CUSTOMER VIEW) */}
+              {activeTab === "clearance" && (
+                <div className="-mx-4 sm:mx-0">
+                  <WalletLedgerView
+                    transactions={clearanceItems}
+                    total={clearanceTotal}
+                    page={sfPage}
+                    pageSize={15}
+                    onPageChange={(next) => setSfPage(next)}
+                  />
                 </div>
               )}
             </div>

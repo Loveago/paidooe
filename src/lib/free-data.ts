@@ -91,6 +91,8 @@ export interface PromoBannerConfig {
   requiredOrders: number;
   windowStartHour: number; // 0-23 (default 12 = 12:00 PM)
   windowEndHour: number;   // 0-23 (default 18 = 6:00 PM)
+  windowStartText?: string; // Optional free-text label override
+  windowEndText?: string;   // Optional free-text label override
   channelUrl: string;
   howItWorks: string;
 }
@@ -100,6 +102,8 @@ export const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
   requiredOrders: 5,
   windowStartHour: 12,
   windowEndHour: 18,
+  windowStartText: "",
+  windowEndText: "",
   channelUrl: "",
   howItWorks:
     "Place the required number of orders during the promo window to qualify for free MTN data promo codes dropped in our channel. Redeem codes on Buy Now → Free Data.",
@@ -118,6 +122,8 @@ export async function getPromoBannerConfig(): Promise<PromoBannerConfig> {
       requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(p?.requiredOrders) || 5))),
       windowStartHour: Math.max(0, Math.min(23, Math.floor(Number(p?.windowStartHour ?? 12)))),
       windowEndHour: Math.max(1, Math.min(24, Math.floor(Number(p?.windowEndHour ?? 18)))),
+      windowStartText: String(p?.windowStartText ?? "").trim().slice(0, 80),
+      windowEndText: String(p?.windowEndText ?? "").trim().slice(0, 80),
       channelUrl: String(p?.channelUrl || "").trim().slice(0, 300),
       howItWorks: String(p?.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).slice(0, 500),
     };
@@ -134,6 +140,8 @@ export async function savePromoBannerConfig(
     requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(input.requiredOrders) || 5))),
     windowStartHour: Math.max(0, Math.min(23, Math.floor(Number(input.windowStartHour ?? 12)))),
     windowEndHour: Math.max(1, Math.min(24, Math.floor(Number(input.windowEndHour ?? 18)))),
+    windowStartText: String(input.windowStartText ?? "").trim().slice(0, 80),
+    windowEndText: String(input.windowEndText ?? "").trim().slice(0, 80),
     channelUrl: String(input.channelUrl || "").trim().slice(0, 300),
     howItWorks: String(input.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).trim().slice(0, 500),
   };

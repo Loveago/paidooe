@@ -14,6 +14,8 @@ interface BannerPayload {
     requiredOrders: number;
     windowStartHour: number;
     windowEndHour: number;
+    windowStartText?: string;
+    windowEndText?: string;
     channelUrl: string;
     howItWorks: string;
   };
@@ -82,8 +84,8 @@ export function PromoCodeBanner() {
               ) : (
                 <>
                   Get <strong>{config.requiredOrders}</strong> orders between{" "}
-                  <strong>{formatHour(config.windowStartHour)}</strong> and{" "}
-                  <strong>{formatHour(config.windowEndHour)}</strong> to qualify. You have{" "}
+                  <strong>{config.windowStartText?.trim() || formatHour(config.windowStartHour)}</strong> and{" "}
+                  <strong>{config.windowEndText?.trim() || formatHour(config.windowEndHour)}</strong> to qualify. You have{" "}
                   <strong>{ordersCount}</strong>, <strong>{remaining}</strong> to go.
                 </>
               )}

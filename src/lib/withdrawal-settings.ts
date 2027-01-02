@@ -12,7 +12,6 @@ export interface WithdrawalSettings {
   feeType: WithdrawalFeeType;
   feePercent: number;
   feeFixedGHS: number;
-  balanceTierFeeEnabled: boolean; // When true: 0–30% of balance => GHS 1.00 capped, >30% => 1% fee
   minWithdrawalBypassAll: boolean; // When true: all users can withdraw below min withdrawal
   minWithdrawalBypassUserIds: string[]; // Specific user IDs allowed to bypass min withdrawal
 }
@@ -125,63 +124,9 @@ export interface TieredWithdrawalFeeResult {
  */
 export function computeTieredWithdrawalFee(
   amountGHS: number,
-  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "feeType" | "feePercent" | "feeFixedGHS"> & {
-    balanceTierFeeEnabled?: boolean;
-  },
-  balanceGHS?: number
+  settings: Pick<WithdrawalSettings, "minWithdrawalGHS" | "feeType" | "feePercent" | "feeFixedGHS">,
+  _balanceGHS?: number
 ): TieredWithdrawalFeeResult {
-  // Optional Admin Toggle: Balance-percentage tiered fee rule
-  //   - < 30% of actual balance      -> GHS 1.00 capped
-  //   - 30% to <50% of balance       -> 1%
-  //   - 50% to <80% of balance       -> 2%
-  //   - 80% to <100% of balance      -> 3%
-  //   - 100% of balance              -> 5%
-  if (
-    settings.balanceTierFeeEnabled &&
-    Number.isFinite(amountGHS) &&
-    amountGHS > 0 &&
-    typeof balanceGHS === "number" &&
-    Number.isFinite(balanceGHS) &&
-    balanceGHS > 0
-  ) {
-    const pctOfBalance = Math.round((amountGHS / balanceGHS) * 10000) / 100;
-    if (pctOfBalance < 30) {
-      return {
-        feeGHS: 1,
-        label: `GHS 1.00 flat (${pctOfBalance.toFixed(1)}% of balance · <30%)`,
-        isTiered: true,
-        tierExcessPercent: null,
-        tierFeePercent: null,
-        actualExcessPercent: pctOfBalance,
-      };
-    }
-    const feePct =
-      pctOfBalance >= 100
-        ? 5
-        : pctOfBalance >= 80
-          ? 3
-          : pctOfBalance >= 50
-            ? 2
-            : 1;
-    const tierThreshold =
-      pctOfBalance >= 100
-        ? 100
-        : pctOfBalance >= 80
-          ? 80
-          : pctOfBalance >= 50
-            ? 50
-            : 30;
-    const feeGHS = Math.round(amountGHS * (feePct / 100) * 100) / 100;
-    return {
-      feeGHS,
-      label: `${feePct}% (${pctOfBalance.toFixed(1)}% of balance · ${tierThreshold}%+)`,
-      isTiered: true,
-      tierExcessPercent: tierThreshold,
-      tierFeePercent: feePct,
-      actualExcessPercent: pctOfBalance,
-    };
-  }
-
   const minGHS = Math.max(0.01, settings.minWithdrawalGHS || 0);
   const actualExcessPercent =
     Number.isFinite(amountGHS) && amountGHS > minGHS
@@ -261,7 +206,6 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
           "storefront_withdrawal_fee_type",
           "storefront_withdrawal_fee_percent",
           "storefront_withdrawal_fee_fixed",
-          "storefront_withdrawal_balance_tier_enabled",
           "storefront_min_withdrawal_bypass_all",
           "storefront_min_withdrawal_bypass_user_ids",
         ],
@@ -325,7 +269,6 @@ export async function getWithdrawalSettings(): Promise<WithdrawalSettings> {
     feeType,
     feePercent,
     feeFixedGHS,
-    balanceTierFeeEnabled: map.get("storefront_withdrawal_balance_tier_enabled") === "true",
     minWithdrawalBypassAll: map.get("storefront_min_withdrawal_bypass_all") === "true",
     minWithdrawalBypassUserIds,
   };

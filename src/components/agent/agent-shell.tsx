@@ -22,6 +22,7 @@ import {
   X,
   Sparkles,
   ChevronRight,
+  Gift,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatGHS, type AuthUser } from "@/lib/types";
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/agent", icon: LayoutDashboard, matchExact: true },
   { label: "Buy Now", href: "/dashboard/buy-now", icon: ShoppingCart },
   { label: "Bulk Buy", href: "/dashboard/send", icon: SendHorizontal },
+  { label: "Spin & Win", href: "/dashboard/spin", icon: Gift },
   { label: "Orders", href: "/dashboard/orders", icon: Package },
   { label: "Reports", href: "/dashboard/not-received", icon: AlertCircle },
   { label: "Wallet & Billing", href: "/dashboard/billing", icon: Wallet },

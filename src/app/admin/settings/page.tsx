@@ -2851,66 +2851,15 @@ export default function AdminSettingsPage() {
                 onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))}
               />
 
-              {/* Balance-Based 2-Tier Fee Rule Toggle */}
-              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 dark:border-indigo-800/60 dark:bg-indigo-950/20 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Balance-Based 2-Tier Fee Rule
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                      When <strong>ON</strong>: withdrawals from <strong>0% to 30%</strong> of the user&apos;s actual balance are capped at <strong>GHS 1.00</strong>; withdrawals <strong>above 30%</strong> pay <strong>1%</strong>. When <strong>OFF</strong>: falls back to the configured fee rule (fixed GHS or %).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.storefront_withdrawal_balance_tier_enabled === "true"}
-                    onClick={() =>
-                      setSettings((s) => ({
-                        ...s,
-                        storefront_withdrawal_balance_tier_enabled:
-                          s.storefront_withdrawal_balance_tier_enabled === "true" ? "false" : "true",
-                      }))
-                    }
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold shrink-0 cursor-pointer transition ${
-                      settings.storefront_withdrawal_balance_tier_enabled === "true"
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                        : "border-slate-300 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                    }`}
-                  >
-                    <span
-                      className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                        settings.storefront_withdrawal_balance_tier_enabled === "true"
-                          ? "bg-emerald-500"
-                          : "bg-slate-300 dark:bg-slate-600"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                          settings.storefront_withdrawal_balance_tier_enabled === "true"
-                            ? "translate-x-3.5"
-                            : "translate-x-0.5"
-                        }`}
-                      />
-                    </span>
-                    <span>
-                      {settings.storefront_withdrawal_balance_tier_enabled === "true" ? "ON" : "OFF"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
               <p className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                 Active fee mode:{" "}
                 <strong>
-                  {settings.storefront_withdrawal_balance_tier_enabled === "true"
-                    ? "Balance 2-Tier (0–30% = GHS 1.00, >30% = 1%)"
-                    : settings.storefront_withdrawal_fee_type === "FIXED"
-                      ? `Fixed GHS ${Number(settings.storefront_withdrawal_fee_fixed || 0).toFixed(2)}`
-                      : `${Number(settings.storefront_withdrawal_fee_percent || 0)}%`}
-                </strong>
-                . These rules apply to both <strong>Storefront</strong> and <strong>Affiliate</strong> MoMo withdrawals. Instant transfers to Main/Storefront Wallet remain <strong>0% fee</strong>.
+                  {settings.storefront_withdrawal_fee_type === "FIXED"
+                    ? `Fixed GHS ${Number(settings.storefront_withdrawal_fee_fixed || 0).toFixed(2)}`
+                    : `${Number(settings.storefront_withdrawal_fee_percent || 0)}%`}
+                </strong>{" "}
+                (below 30% above minimum; then <strong>1%</strong> at 30%+, <strong>2%</strong> at 50%+, <strong>3%</strong> at 80%+, <strong>5%</strong> at 100%+).
+                These rules apply to both <strong>Storefront</strong> and <strong>Affiliate</strong> MoMo withdrawals. Instant transfers to Main/Storefront Wallet remain <strong>0% fee</strong>.
               </p>
             </div>
           </div>

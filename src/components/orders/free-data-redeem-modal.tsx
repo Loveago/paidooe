@@ -18,7 +18,7 @@ export function FreeDataRedeemButton() {
     fetch("/api/free-data/redeem", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (active) setEnabled(json ? Boolean(json.enabled) : true);
+        if (active) setEnabled(json ? Boolean(json.enabled) && !json.isSubAgent : true);
       })
       .catch(() => {
         if (active) setEnabled(true);

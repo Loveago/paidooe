@@ -163,7 +163,6 @@ export default async function StorefrontWalletPage({
         maxWithdrawalGHS={wdSettings.maxWithdrawalGHS}
         minWithdrawalPercent={wdSettings.minWithdrawalPercent}
         minWithdrawalBypassed={canBypassMinWithdrawal(user.id, wdSettings)}
-        balanceTierFeeEnabled={wdSettings.balanceTierFeeEnabled}
         withdrawalsEnabled={wdSettings.enabled}
       />
 

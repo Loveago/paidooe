@@ -15,10 +15,15 @@ import {
 export async function GET() {
   try {
     const user = await requireUser();
-    const [enabled, claimRule] = await Promise.all([
+    const [enabled, claimRule, dbUser] = await Promise.all([
       isFreeDataRedeemEnabled(),
       getFreeDataClaimRule(),
+      prisma.user.findUnique({
+        where: { id: user.id },
+        select: { referredById: true },
+      }),
     ]);
+    const isSubAgent = Boolean(dbUser?.referredById);
     let qualifyingOrders = 0;
     if (claimRule.enabled) {
       const since = claimWindowSince(claimRule.window);
@@ -32,7 +37,13 @@ export async function GET() {
         },
       });
     }
-    return NextResponse.json({ enabled, claimRule, qualifyingOrders });
+    return NextResponse.json({
+      enabled,
+      isSubAgent,
+      adminCodesAllowed: !isSubAgent,
+      claimRule,
+      qualifyingOrders,
+    });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -84,6 +95,16 @@ export async function POST(request: NextRequest) {
         // Storefront-scoped codes can only be claimed on their own store's Free Claim tab
         if (existing.storefrontId) {
           throw new Error("STORE_ONLY_CODE");
+        }
+        // Admin free data codes are not available to sub-agents
+        if (existing.source === "ADMIN") {
+          const dbUser = await tx.user.findUnique({
+            where: { id: user.id },
+            select: { referredById: true },
+          });
+          if (dbUser?.referredById) {
+            throw new Error("ADMIN_CODES_RESTRICTED");
+          }
         }
         if (existing.status === "REDEEMED") {
           throw new Error("ALREADY_REDEEMED");
@@ -185,6 +206,9 @@ export async function POST(request: NextRequest) {
         }
         if (err.message === "STORE_ONLY_CODE") {
           return apiError(403, "This code can only be redeemed on the storefront's Free Claim tab.");
+        }
+        if (err.message === "ADMIN_CODES_RESTRICTED") {
+          return apiError(403, "Free Data promo codes are not available for sub-agent accounts.");
         }
         if (err.message === "ALREADY_REDEEMED") {
           return apiError(409, "This Free Data code has already been redeemed.");
