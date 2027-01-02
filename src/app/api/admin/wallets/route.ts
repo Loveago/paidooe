@@ -162,8 +162,10 @@ export async function GET(request: NextRequest) {
       const isReconciled = Math.abs(user.balance - netFlow) < 0.01;
 
       // Pagination & filters for transactions
-      const txPage = Math.max(1, Number(searchParams.get("txPage") ?? 1));
-      const txPageSize = Math.min(100, Math.max(1, Number(searchParams.get("txPageSize") ?? 15)));
+      const rawTxSize = (searchParams.get("txPageSize") ?? "15").toLowerCase();
+      const txShowAll = rawTxSize === "all";
+      const txPage = txShowAll ? 1 : Math.max(1, Number(searchParams.get("txPage") ?? 1));
+      const txPageSize = txShowAll ? 5000 : Math.min(200, Math.max(1, Number(rawTxSize) || 15));
       const txType = searchParams.get("txType") || undefined;
       const txStatus = searchParams.get("txStatus") || undefined;
 
@@ -229,8 +231,10 @@ export async function GET(request: NextRequest) {
       });
 
       // Pagination & source filter for orders activity
-      const orderPage = Math.max(1, Number(searchParams.get("orderPage") ?? 1));
-      const orderPageSize = Math.min(50, Math.max(1, Number(searchParams.get("orderPageSize") ?? 10)));
+      const rawOrderSize = (searchParams.get("orderPageSize") ?? "10").toLowerCase();
+      const orderShowAll = rawOrderSize === "all";
+      const orderPage = orderShowAll ? 1 : Math.max(1, Number(searchParams.get("orderPage") ?? 1));
+      const orderPageSize = orderShowAll ? 5000 : Math.min(200, Math.max(1, Number(rawOrderSize) || 10));
       const orderFilter = (searchParams.get("orderFilter") || "ALL").toUpperCase(); // ALL | DASHBOARD | STOREFRONT | AFFILIATE
 
       let orderWhere: Prisma.OrderWhereInput = { userId };
@@ -342,8 +346,10 @@ export async function GET(request: NextRequest) {
       });
 
       // Storefront ledger filters: Withdrawable Profit & Pending Clearance
-      const sfPage = Math.max(1, Number(searchParams.get("sfPage") ?? 1));
-      const sfPageSize = Math.min(100, Math.max(1, Number(searchParams.get("sfPageSize") ?? 15)));
+      const rawSfSize = (searchParams.get("sfPageSize") ?? "15").toLowerCase();
+      const sfShowAll = rawSfSize === "all";
+      const sfPage = sfShowAll ? 1 : Math.max(1, Number(searchParams.get("sfPage") ?? 1));
+      const sfPageSize = sfShowAll ? 5000 : Math.min(200, Math.max(1, Number(rawSfSize) || 15));
       const withdrawableAll = sfTxAll.filter((t) =>
         ["COMMISSION_RELEASE", "WITHDRAWAL", "ADJUSTMENT"].includes(t.type)
       );

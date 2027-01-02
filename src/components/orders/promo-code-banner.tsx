@@ -18,6 +18,7 @@ interface BannerPayload {
     windowEndText?: string;
     channelUrl: string;
     howItWorks: string;
+    resetVersion?: number;
   };
 }
 
@@ -34,18 +35,19 @@ export function PromoCodeBanner() {
   const [showInfo, setShowInfo] = useState(false);
 
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem("promo_drop_banner_dismissed") === "1") {
-        setDismissed(true);
-        return;
-      }
-    } catch {}
-
     let active = true;
     fetch("/api/free-data/promo-banner", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (active && json?.visible) setData(json);
+        if (!active || !json?.visible) return;
+        const version = String(json.config?.resetVersion ?? 1);
+        try {
+          if (localStorage.getItem("promo_drop_banner_dismissed_version") === version) {
+            setDismissed(true);
+            return;
+          }
+        } catch {}
+        setData(json);
       })
       .catch(() => null);
     return () => {
@@ -59,7 +61,10 @@ export function PromoCodeBanner() {
   const dismiss = () => {
     setDismissed(true);
     try {
-      sessionStorage.setItem("promo_drop_banner_dismissed", "1");
+      localStorage.setItem(
+        "promo_drop_banner_dismissed_version",
+        String(config.resetVersion ?? 1)
+      );
     } catch {}
   };
 

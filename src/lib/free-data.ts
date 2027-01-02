@@ -95,6 +95,7 @@ export interface PromoBannerConfig {
   windowEndText?: string;   // Optional free-text label override
   channelUrl: string;
   howItWorks: string;
+  resetVersion?: number;
 }
 
 export const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
@@ -107,6 +108,7 @@ export const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
   channelUrl: "",
   howItWorks:
     "Place the required number of orders during the promo window to qualify for free MTN data promo codes dropped in our channel. Redeem codes on Buy Now → Free Data.",
+  resetVersion: 1,
 };
 
 export async function getPromoBannerConfig(): Promise<PromoBannerConfig> {
@@ -126,6 +128,7 @@ export async function getPromoBannerConfig(): Promise<PromoBannerConfig> {
       windowEndText: String(p?.windowEndText ?? "").trim().slice(0, 80),
       channelUrl: String(p?.channelUrl || "").trim().slice(0, 300),
       howItWorks: String(p?.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).slice(0, 500),
+      resetVersion: Math.max(1, Math.floor(Number(p?.resetVersion) || 1)),
     };
   } catch {
     return DEFAULT_PROMO_BANNER;
@@ -135,6 +138,7 @@ export async function getPromoBannerConfig(): Promise<PromoBannerConfig> {
 export async function savePromoBannerConfig(
   input: Partial<PromoBannerConfig>
 ): Promise<PromoBannerConfig> {
+  const existing = await getPromoBannerConfig();
   const next: PromoBannerConfig = {
     title: String(input.title || DEFAULT_PROMO_BANNER.title).trim().slice(0, 120),
     requiredOrders: Math.max(1, Math.min(100, Math.floor(Number(input.requiredOrders) || 5))),
@@ -144,6 +148,10 @@ export async function savePromoBannerConfig(
     windowEndText: String(input.windowEndText ?? "").trim().slice(0, 80),
     channelUrl: String(input.channelUrl || "").trim().slice(0, 300),
     howItWorks: String(input.howItWorks || DEFAULT_PROMO_BANNER.howItWorks).trim().slice(0, 500),
+    resetVersion:
+      typeof input.resetVersion === "number" && Number.isFinite(input.resetVersion) && input.resetVersion >= 1
+        ? Math.floor(input.resetVersion)
+        : existing.resetVersion ?? 1,
   };
   await prisma.systemSetting.upsert({
     where: { key: PROMO_BANNER_CONFIG_KEY },

@@ -78,6 +78,7 @@ const AGENT_RESERVED_PATHS = new Set([
 const AGENT_ALLOWED_DASHBOARD_SECTIONS = new Set([
   "send",
   "buy-now",
+  "spin",
   "orders",
   "not-received",
   "billing",

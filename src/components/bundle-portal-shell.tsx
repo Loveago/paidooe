@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { formatGHS } from "@/lib/types";
 import { MainWalletTransferButton } from "@/components/wallet/main-wallet-transfer-modal";
 import { PromoCodeBanner } from "@/components/orders/promo-code-banner";
+import { NumberFilteringBanner } from "@/components/mtn/number-filtering-banner";
 import type { AuthUser } from "@/lib/types";
 
 interface BundlePortalShellProps {
@@ -530,6 +531,7 @@ export function BundlePortalShell({ user, announcement, offlineNotice, popupAnno
               </div>
             )}
             <PromoCodeBanner />
+            <NumberFilteringBanner />
             {children}
           </div>
 

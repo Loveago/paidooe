@@ -45,6 +45,7 @@ interface PromoBannerState {
   windowEndText?: string;
   channelUrl: string;
   howItWorks: string;
+  resetVersion?: number;
 }
 
 interface ClaimRuleState {
@@ -117,6 +118,7 @@ export default function AdminFreeDataPage() {
   const [togglingStorefrontSpin, setTogglingStorefrontSpin] = useState(false);
   const [togglingRedeem, setTogglingRedeem] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
+  const [resettingBannerViews, setResettingBannerViews] = useState(false);
   const [savingRule, setSavingRule] = useState(false);
   const [claimRule, setClaimRule] = useState<ClaimRuleState>({
     enabled: false,
@@ -125,6 +127,7 @@ export default function AdminFreeDataPage() {
     appliesTo: "ADMIN_ONLY",
   });
   const [minOrdersInput, setMinOrdersInput] = useState("1");
+  const [requiredOrdersInput, setRequiredOrdersInput] = useState("5");
   const [banner, setBanner] = useState<PromoBannerState>({
     title: "Afternoon promo code drops soon",
     requiredOrders: 5,
@@ -157,7 +160,10 @@ export default function AdminFreeDataPage() {
         if (!res.ok) throw new Error("Failed");
         const json: AdminFreeDataResponse = await res.json();
         setData(json);
-        if (json.promoBanner) setBanner(json.promoBanner);
+        if (json.promoBanner) {
+          setBanner(json.promoBanner);
+          setRequiredOrdersInput(String(json.promoBanner.requiredOrders ?? 5));
+        }
         if (json.claimRule) {
           setClaimRule(json.claimRule);
           setMinOrdersInput(String(json.claimRule.minOrders ?? 1));
@@ -204,12 +210,16 @@ export default function AdminFreeDataPage() {
 
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedReq = Math.max(1, Math.min(100, Math.floor(Number(requiredOrdersInput) || 1)));
+    const payload: PromoBannerState = { ...banner, requiredOrders: parsedReq };
+    setBanner(payload);
+    setRequiredOrdersInput(String(parsedReq));
     setSavingBanner(true);
     try {
       const res = await fetch("/api/admin/free-data", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save_banner", banner }),
+        body: JSON.stringify({ action: "save_banner", banner: payload }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -219,6 +229,28 @@ export default function AdminFreeDataPage() {
       toast(json.message || "Promo banner saved!", "success");
     } finally {
       setSavingBanner(false);
+    }
+  };
+
+  const handleResetBannerViews = async () => {
+    setResettingBannerViews(true);
+    try {
+      const res = await fetch("/api/admin/free-data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_banner_views" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error || "Failed to reset banner views.", "error");
+        return;
+      }
+      if (json.promoBanner) {
+        setBanner(json.promoBanner);
+      }
+      toast(json.message || "Banner views reset — users will see it again!", "success");
+    } finally {
+      setResettingBannerViews(false);
     }
   };
 
@@ -606,11 +638,14 @@ export default function AdminFreeDataPage() {
               Required Orders
             </label>
             <input
-              type="number"
-              min={1}
-              max={100}
-              value={banner.requiredOrders}
-              onChange={(e) => setBanner((b) => ({ ...b, requiredOrders: Number(e.target.value) || 1 }))}
+              type="text"
+              inputMode="numeric"
+              value={requiredOrdersInput}
+              onChange={(e) => {
+                const v = e.target.value.replace(/[^\d]/g, "");
+                setRequiredOrdersInput(v);
+              }}
+              placeholder="5"
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
             />
           </div>
@@ -664,13 +699,23 @@ export default function AdminFreeDataPage() {
             />
           </div>
         </div>
-        <button
-          type="submit"
-          disabled={savingBanner}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
-        >
-          {savingBanner ? "Saving..." : "Save Notice Banner"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            disabled={savingBanner}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+          >
+            {savingBanner ? "Saving..." : "Save Notice Banner"}
+          </button>
+          <button
+            type="button"
+            disabled={resettingBannerViews}
+            onClick={handleResetBannerViews}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 text-xs font-bold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/40 disabled:opacity-50 cursor-pointer"
+          >
+            {resettingBannerViews ? "Resetting..." : "Reset Views"}
+          </button>
+        </div>
       </form>
 
       {/* Redemption Condition (Minimum Order Requirement) */}

@@ -154,6 +154,7 @@ export default function AdminWalletsPage() {
   const [txItems, setTxItems] = React.useState<WalletTxItem[]>([]);
   const [txTotal, setTxTotal] = React.useState(0);
   const [txPage, setTxPage] = React.useState(1);
+  const [txPageSize, setTxPageSize] = React.useState<"10" | "20" | "50" | "100" | "all">("20");
   const [txPages, setTxPages] = React.useState(1);
   const [txType, setTxType] = React.useState("");
   const [txStatus, setTxStatus] = React.useState("");
@@ -161,6 +162,7 @@ export default function AdminWalletsPage() {
   const [orders, setOrders] = React.useState<OrderItem[]>([]);
   const [orderTotal, setOrderTotal] = React.useState(0);
   const [orderPage, setOrderPage] = React.useState(1);
+  const [orderPageSize, setOrderPageSize] = React.useState<"10" | "20" | "50" | "100" | "all">("10");
   const [orderPages, setOrderPages] = React.useState(1);
   const [orderFilter, setOrderFilter] = React.useState<"ALL" | "DASHBOARD" | "STOREFRONT" | "AFFILIATE">("ALL");
 
@@ -169,6 +171,7 @@ export default function AdminWalletsPage() {
   const [pendingClearItems, setPendingClearItems] = React.useState<StorefrontLedgerItem[]>([]);
   const [pendingClearTotal, setPendingClearTotal] = React.useState(0);
   const [sfPage, setSfPage] = React.useState(1);
+  const [sfPageSize, setSfPageSize] = React.useState<"10" | "20" | "50" | "100" | "all">("20");
   const [sfWithdrawablePages, setSfWithdrawablePages] = React.useState(1);
   const [sfPendingPages, setSfPendingPages] = React.useState(1);
   const [clearanceItems, setClearanceItems] = React.useState<ResellerTransactionItem[]>([]);
@@ -222,9 +225,12 @@ export default function AdminWalletsPage() {
       const params = new URLSearchParams({
         userId: activeUserId,
         txPage: String(txPage),
+        txPageSize,
         orderPage: String(orderPage),
+        orderPageSize,
         orderFilter,
         sfPage: String(sfPage),
+        sfPageSize,
       });
       if (txType) params.set("txType", txType);
       if (txStatus) params.set("txStatus", txStatus);
@@ -258,7 +264,7 @@ export default function AdminWalletsPage() {
     } finally {
       setSingleLoading(false);
     }
-  }, [activeUserId, txPage, orderPage, orderFilter, sfPage, txType, txStatus, toast]);
+  }, [activeUserId, txPage, txPageSize, orderPage, orderPageSize, orderFilter, sfPage, sfPageSize, txType, txStatus, toast]);
 
   // Load overview / directory when no user is selected
   const loadOverview = React.useCallback(async () => {
@@ -743,6 +749,39 @@ export default function AdminWalletsPage() {
                         {f.label}
                       </button>
                     ))}
+                    <Select
+                      value={orderPageSize}
+                      onChange={(e) => {
+                        setOrderPageSize(e.target.value as "10" | "20" | "50" | "100" | "all");
+                        setOrderPage(1);
+                      }}
+                      className="h-8 text-xs w-28 ml-1"
+                    >
+                      <option value="10">Show 10</option>
+                      <option value="20">Show 20</option>
+                      <option value="50">Show 50</option>
+                      <option value="100">Show 100</option>
+                      <option value="all">Show All</option>
+                    </Select>
+                  </div>
+                )}
+
+                {(activeTab === "withdrawable" || activeTab === "pending" || activeTab === "clearance") && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={sfPageSize}
+                      onChange={(e) => {
+                        setSfPageSize(e.target.value as "10" | "20" | "50" | "100" | "all");
+                        setSfPage(1);
+                      }}
+                      className="h-8 text-xs w-28"
+                    >
+                      <option value="10">Show 10</option>
+                      <option value="20">Show 20</option>
+                      <option value="50">Show 50</option>
+                      <option value="100">Show 100</option>
+                      <option value="all">Show All</option>
+                    </Select>
                   </div>
                 )}
 
@@ -775,6 +814,20 @@ export default function AdminWalletsPage() {
                       <option value="APPROVED">Approved</option>
                       <option value="PENDING">Pending</option>
                       <option value="REJECTED">Rejected</option>
+                    </Select>
+                    <Select
+                      value={txPageSize}
+                      onChange={(e) => {
+                        setTxPageSize(e.target.value as "10" | "20" | "50" | "100" | "all");
+                        setTxPage(1);
+                      }}
+                      className="h-8 text-xs w-28"
+                    >
+                      <option value="10">Show 10</option>
+                      <option value="20">Show 20</option>
+                      <option value="50">Show 50</option>
+                      <option value="100">Show 100</option>
+                      <option value="all">Show All</option>
                     </Select>
                   </div>
                 )}
@@ -937,6 +990,7 @@ export default function AdminWalletsPage() {
                             <th className="py-2.5 pr-3 font-medium">Network &amp; GB</th>
                             <th className="py-2.5 pr-3 font-medium">Recipient Phone</th>
                             <th className="py-2.5 pr-3 font-medium">Amount</th>
+                            <th className="py-2.5 pr-3 font-medium">Profit</th>
                             <th className="py-2.5 pr-3 font-medium">
                               {orderFilter === "STOREFRONT"
                                 ? "Store Bal (Before → After)"
@@ -974,6 +1028,15 @@ export default function AdminWalletsPage() {
                                 <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">{o.phoneNumber}</td>
                                 <td className="py-3 pr-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                                   {formatGHS(o.amount)}
+                                </td>
+                                <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">
+                                  {isStore && o.storefrontOrder ? (
+                                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                      +{formatGHS((o.storefrontOrder.commission ?? Math.max(0, o.storefrontOrder.sellingPrice - o.storefrontOrder.productCost)) / 100)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
                                 </td>
                                 <td className="py-3 pr-3 font-mono text-xs whitespace-nowrap">
                                   {orderFilter === "AFFILIATE" ? (
@@ -1194,7 +1257,7 @@ export default function AdminWalletsPage() {
                     transactions={clearanceItems}
                     total={clearanceTotal}
                     page={sfPage}
-                    pageSize={15}
+                    pageSize={sfPageSize === "all" ? Math.max(clearanceTotal, 1) : Number(sfPageSize)}
                     onPageChange={(next) => setSfPage(next)}
                   />
                 </div>

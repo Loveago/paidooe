@@ -13,6 +13,7 @@ import { getAfaSettings } from "@/lib/afa";
 import { NETWORK_ORDER, storeHref } from "@/components/store/brands";
 import { buildWhatsAppLink } from "@/lib/storefront-utils";
 import { StorefrontPortal } from "@/components/store/storefront-portal";
+import { NumberFilteringBanner } from "@/components/mtn/number-filtering-banner";
 import { getNetworkValidity } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -220,6 +221,11 @@ export default async function PublicStorePage({
           </div>
         </div>
       )}
+
+      {/* ── MTN NUMBER FILTERING NOTICE (ONLY WHEN VERIFICATION IS ON) ─────── */}
+      <div className="mx-auto max-w-5xl px-4 pt-3">
+        <NumberFilteringBanner />
+      </div>
 
       {/* ── IMMERSIVE STOREFRONT PORTAL (MATCHING SCREENSHOT) ────────────────── */}
       <StorefrontPortal

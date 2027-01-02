@@ -220,6 +220,18 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (action === "reset_banner_views") {
+      const { getPromoBannerConfig } = await import("@/lib/free-data");
+      const current = await getPromoBannerConfig();
+      const nextVersion = (current.resetVersion ?? 1) + 1;
+      const saved = await savePromoBannerConfig({ ...current, resetVersion: nextVersion });
+      return NextResponse.json({
+        success: true,
+        promoBanner: saved,
+        message: "Banner views reset — users who closed it will see it again!",
+      });
+    }
+
     if (action === "save_claim_rule") {
       const saved = await saveFreeDataClaimRule(body?.claimRule || {});
       return NextResponse.json({
