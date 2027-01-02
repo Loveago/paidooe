@@ -108,6 +108,7 @@ export default function AdminOrdersPage() {
   const [singleOrders, setSingleOrders] = React.useState<AdminOrderRow[]>([]);
   const [singleTotal, setSingleTotal] = React.useState(0);
   const [singlePages, setSinglePages] = React.useState(1);
+  const [promoFilter, setPromoFilter] = React.useState("");
   const [selectedOrderIds, setSelectedOrderIds] = React.useState<Set<number>>(new Set());
 
   // ── storefront orders state ──────────────────────────────────
@@ -152,6 +153,7 @@ export default function AdminOrdersPage() {
         const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
         if (network) params.set("network", network);
         if (status) params.set("status", status);
+        if (promoFilter) params.set("promoFilter", promoFilter);
         if (q) params.set("q", q);
         if (dateFilter.from) params.set("from", dateFilter.from);
         if (dateFilter.to) params.set("to", dateFilter.to);
@@ -179,7 +181,7 @@ export default function AdminOrdersPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [viewMode, page, pageSize, network, status, q, dateFilter]);
+  }, [viewMode, page, pageSize, network, status, promoFilter, q, dateFilter]);
 
   React.useEffect(() => {
     const t = setTimeout(() => { void load(false); }, 250);
@@ -616,6 +618,27 @@ export default function AdminOrdersPage() {
                   </option>
                 ))}
           </select>
+
+          {viewMode === "single" && (
+            <select
+              className={selectCls}
+              value={promoFilter}
+              onChange={(e) => {
+                setPromoFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by spin or free code"
+            >
+              <option value="">All Order Types</option>
+              <option value="ALL_PROMO">All Spin &amp; Free Codes</option>
+              <option value="ADMIN_PROMO">Admin (Spin &amp; Free Codes)</option>
+              <option value="CUSTOMER_PROMO">Customer (Spin &amp; Free Codes)</option>
+              <option value="SPIN_ADMIN">Spin &amp; Win · Admin</option>
+              <option value="SPIN_CUSTOMER">Spin &amp; Win · Customer</option>
+              <option value="CODE_ADMIN">Free Code · Admin</option>
+              <option value="CODE_CUSTOMER">Free Code · Customer</option>
+            </select>
+          )}
 
           {/* Search */}
           <div className="relative flex items-center gap-1.5">

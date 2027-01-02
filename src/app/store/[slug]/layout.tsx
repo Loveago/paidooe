@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Gift } from "lucide-react";
 import { getStorefrontPopupConfig } from "@/lib/storefront-popup";
 import { getStorefrontPromoConfig } from "@/lib/storefront-promo";
-import { getStorefrontSpinConfig, isSpinEnabled } from "@/lib/free-data";
+import { getStorefrontSpinConfig, isStorefrontSpinEnabled } from "@/lib/free-data";
 import { storeHref } from "@/components/store/brands";
 import { PromoCountdownBanner } from "@/components/promo/promo-countdown-banner";
 import { NETWORK_ORDER } from "@/components/store/brands";
@@ -104,7 +104,7 @@ export default async function StoreLayout({
       getStorefrontPopupConfig(storefront.id),
       getStorefrontPromoConfig(storefront.id),
       getStorefrontSpinConfig(storefront.id),
-      isSpinEnabled(),
+      isStorefrontSpinEnabled(),
       prisma.storefrontSpinStock.count({
         where: { storefrontId: storefront.id, remaining: { gt: 0 } },
       }),

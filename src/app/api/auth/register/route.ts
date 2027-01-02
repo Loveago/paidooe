@@ -13,6 +13,7 @@ import { isPaystackConfigured, initializeTransaction } from "@/lib/paystack";
 import { ensureUserAffiliateCode } from "@/lib/affiliate";
 import { isArkeselSmsVerificationActive, createAndSendPhoneOtp } from "@/lib/arkesel";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
+import { isDeletedAccountBlocked } from "@/lib/deleted-accounts";
 
 export async function POST(request: NextRequest) {
   try {
@@ -79,6 +80,23 @@ export async function POST(request: NextRequest) {
           "Registration fee is currently enabled but Paystack payment gateway is not configured. Please contact administrator."
         );
       }
+    }
+
+    const deletedBlock = await isDeletedAccountBlocked({
+      email: input.email,
+      phone: input.phone,
+    });
+    if (deletedBlock.blockedEmail) {
+      return apiError(
+        403,
+        "This email address was associated with a deleted account and cannot be used to register again."
+      );
+    }
+    if (deletedBlock.blockedPhone) {
+      return apiError(
+        403,
+        "This phone number was associated with a deleted account and cannot be used to register again."
+      );
     }
 
     const existing = await prisma.user.findUnique({

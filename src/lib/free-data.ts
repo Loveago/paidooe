@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
 export const SPIN_ENABLED_KEY = "spin_and_win_enabled";
+export const STOREFRONT_SPIN_ENABLED_KEY = "storefront_spin_and_win_enabled";
 export const FREE_DATA_REDEEM_ENABLED_KEY = "free_data_redeem_enabled";
 export const FREE_DATA_CLAIM_RULE_KEY = "free_data_claim_rule";
 export const PROMO_BANNER_CONFIG_KEY = "free_data_promo_banner";
@@ -259,6 +260,38 @@ export async function setSpinEnabled(enabled: boolean): Promise<boolean> {
   await prisma.systemSetting.upsert({
     where: { key: SPIN_ENABLED_KEY },
     create: { key: SPIN_ENABLED_KEY, value: enabled ? "true" : "false" },
+    update: { value: enabled ? "true" : "false" },
+  });
+  return enabled;
+}
+
+/**
+ * Separate toggle for Agent Storefront Spin & Win.
+ * Returns true ONLY when both the master Spin & Win toggle AND the storefront toggle are ON.
+ */
+export async function isStorefrontSpinEnabled(): Promise<boolean> {
+  const [masterEnabled, row] = await Promise.all([
+    isSpinEnabled(),
+    prisma.systemSetting.findUnique({
+      where: { key: STOREFRONT_SPIN_ENABLED_KEY },
+      select: { value: true },
+    }),
+  ]);
+  return masterEnabled && row?.value !== "false";
+}
+
+export async function isStorefrontSpinToggleRaw(): Promise<boolean> {
+  const row = await prisma.systemSetting.findUnique({
+    where: { key: STOREFRONT_SPIN_ENABLED_KEY },
+    select: { value: true },
+  });
+  return row?.value !== "false";
+}
+
+export async function setStorefrontSpinEnabled(enabled: boolean): Promise<boolean> {
+  await prisma.systemSetting.upsert({
+    where: { key: STOREFRONT_SPIN_ENABLED_KEY },
+    create: { key: STOREFRONT_SPIN_ENABLED_KEY, value: enabled ? "true" : "false" },
     update: { value: enabled ? "true" : "false" },
   });
   return enabled;

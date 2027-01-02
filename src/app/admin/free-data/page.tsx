@@ -73,6 +73,7 @@ interface RankingRow {
 
 interface AdminFreeDataResponse {
   enabled: boolean;
+  storefrontSpinEnabled: boolean;
   redeemEnabled: boolean;
   promoBanner?: PromoBannerState;
   claimRule?: ClaimRuleState;
@@ -111,6 +112,7 @@ export default function AdminFreeDataPage() {
   const [expiryDays, setExpiryDays] = useState("30");
   const [generating, setGenerating] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [togglingStorefrontSpin, setTogglingStorefrontSpin] = useState(false);
   const [togglingRedeem, setTogglingRedeem] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
   const [savingRule, setSavingRule] = useState(false);
@@ -234,6 +236,32 @@ export default function AdminFreeDataPage() {
       toast(json.message, "success");
     } finally {
       setTogglingRedeem(false);
+    }
+  };
+
+  const handleToggleStorefrontSpin = async () => {
+    if (!data) return;
+    setTogglingStorefrontSpin(true);
+    try {
+      const res = await fetch("/api/admin/free-data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_storefront_spin",
+          enabled: !data.storefrontSpinEnabled,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast(json.error || "Failed to update setting.", "error");
+        return;
+      }
+      setData((prev) =>
+        prev ? { ...prev, storefrontSpinEnabled: json.storefrontSpinEnabled } : prev
+      );
+      toast(json.message, "success");
+    } finally {
+      setTogglingStorefrontSpin(false);
     }
   };
 
@@ -440,7 +468,7 @@ export default function AdminFreeDataPage() {
               Free Data &amp; Spin &amp; Win
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Bulk generate single-use Free Data codes and manage daily Spin &amp; Win (1 GB: 8% · 2 GB: 2%).
+              Bulk generate single-use Free Data codes and manage daily Spin &amp; Win (1 GB: 0.1% · 2 GB: 0.005%).
             </p>
           </div>
         </div>
@@ -470,6 +498,28 @@ export default function AdminFreeDataPage() {
             )}
           >
             {data?.enabled ? "Spin & Win: ON" : "Spin & Win: OFF"}
+          </button>
+          <button
+            type="button"
+            disabled={togglingStorefrontSpin || !data}
+            onClick={handleToggleStorefrontSpin}
+            title={
+              !data?.enabled
+                ? "Master Spin & Win is OFF (both general and agent storefront are paused)"
+                : "Show or hide Spin & Win on agent storefronts independently of the general Spin & Win"
+            }
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold cursor-pointer",
+              data?.storefrontSpinEnabled && data?.enabled
+                ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                : "border-rose-400 bg-rose-50 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
+            )}
+          >
+            {data?.storefrontSpinEnabled
+              ? data?.enabled
+                ? "Agent Storefront Spin: ON"
+                : "Agent Storefront Spin: ON (Master OFF)"
+              : "Agent Storefront Spin: OFF"}
           </button>
           <button
             type="button"

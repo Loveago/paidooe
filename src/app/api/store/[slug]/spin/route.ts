@@ -5,7 +5,7 @@ import { normalizeBlacklistPhone } from "@/lib/blacklist";
 import {
   generateFreeDataCode,
   getStorefrontSpinConfig,
-  isSpinEnabled,
+  isStorefrontSpinEnabled,
   todaySpinDateUTC,
 } from "@/lib/free-data";
 import {
@@ -29,7 +29,7 @@ export async function POST(
       return apiError(400, "Enter the email address you used to purchase.");
     }
 
-    const adminSpinEnabled = await isSpinEnabled();
+    const adminSpinEnabled = await isStorefrontSpinEnabled();
     if (!adminSpinEnabled) {
       return NextResponse.json({
         enabled: false,

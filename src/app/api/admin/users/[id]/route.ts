@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireStaff } from "@/lib/auth";
 import { MAX_USERNAME_LENGTH, truncateUsername, updateUserSchema } from "@/lib/validation";
 import { recordAudit } from "@/lib/audit";
+import { recordDeletedAccounts } from "@/lib/deleted-accounts";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 
 export async function GET(
@@ -223,6 +224,8 @@ export async function DELETE(
       // 7. Finally delete the user
       await tx.user.delete({ where: { id } });
     });
+
+    await recordDeletedAccounts([{ email: user.email, phone: user.phone }]);
 
     await recordAudit({
       userId: actor.id,

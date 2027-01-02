@@ -7,6 +7,8 @@ import {
   generateFreeDataCode,
   isSpinEnabled,
   setSpinEnabled,
+  isStorefrontSpinToggleRaw,
+  setStorefrontSpinEnabled,
   isFreeDataRedeemEnabled,
   setFreeDataRedeemEnabled,
   getPromoBannerConfig,
@@ -36,6 +38,7 @@ export async function GET(request: NextRequest) {
 
     const [
       enabled,
+      storefrontSpinEnabled,
       redeemEnabled,
       promoBanner,
       claimRule,
@@ -50,6 +53,7 @@ export async function GET(request: NextRequest) {
       groupedWinners,
     ] = await Promise.all([
       isSpinEnabled(),
+      isStorefrontSpinToggleRaw(),
       isFreeDataRedeemEnabled(),
       getPromoBannerConfig(),
       getFreeDataClaimRule(),
@@ -122,6 +126,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       enabled,
+      storefrontSpinEnabled,
       redeemEnabled,
       promoBanner,
       claimRule,
@@ -179,6 +184,18 @@ export async function POST(request: NextRequest) {
         success: true,
         enabled,
         message: enabled ? "Spin & Win turned ON." : "Spin & Win paused.",
+      });
+    }
+
+    if (action === "toggle_storefront_spin") {
+      const storefrontSpinEnabled = Boolean(body?.enabled);
+      await setStorefrontSpinEnabled(storefrontSpinEnabled);
+      return NextResponse.json({
+        success: true,
+        storefrontSpinEnabled,
+        message: storefrontSpinEnabled
+          ? "Agent Storefront Spin & Win turned ON."
+          : "Agent Storefront Spin & Win hidden & turned OFF.",
       });
     }
 

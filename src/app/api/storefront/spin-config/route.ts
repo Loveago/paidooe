@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { handleRouteError } from "@/lib/api-helpers";
 import {
   getStorefrontSpinConfig,
-  isSpinEnabled,
+  isStorefrontSpinEnabled,
   storefrontSpinConfigKey,
   type StorefrontSpinConfig,
 } from "@/lib/free-data";
@@ -16,7 +16,7 @@ export async function GET() {
     const storefront = await requireActiveStorefront(user.id);
     const [config, adminSpinEnabled] = await Promise.all([
       getStorefrontSpinConfig(storefront.id),
-      isSpinEnabled(),
+      isStorefrontSpinEnabled(),
     ]);
     return NextResponse.json({ config, adminSpinEnabled });
   } catch (err) {
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const storefront = await requireActiveStorefront(user.id);
     const body = await request.json().catch(() => ({}));
 
-    const adminSpinEnabled = await isSpinEnabled();
+    const adminSpinEnabled = await isStorefrontSpinEnabled();
     if (!adminSpinEnabled && body?.enabled) {
       return NextResponse.json(
         { error: "Spin & Win is currently turned off by administration." },

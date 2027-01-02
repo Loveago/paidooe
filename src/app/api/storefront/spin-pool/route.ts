@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { apiError, handleRouteError } from "@/lib/api-helpers";
 import { applyLedgerEntry, ensureWallet, fromPesewas, requireStorefront, toPesewas } from "@/lib/storefront";
 import { initializeTransaction } from "@/lib/paystack";
-import { isSpinEnabled } from "@/lib/free-data";
+import { isStorefrontSpinEnabled } from "@/lib/free-data";
 import {
   getStorefrontSpinPricingConfig,
   SPIN_PRIZE_SIZES,
@@ -16,7 +16,7 @@ export async function GET() {
     const user = await requireUser();
     const storefront = await requireStorefront(user.id);
     const [adminSpinEnabled, pricing, stock, purchases, sfWallet, freshUser] = await Promise.all([
-      isSpinEnabled(),
+      isStorefrontSpinEnabled(),
       getStorefrontSpinPricingConfig(),
       prisma.storefrontSpinStock.findMany({
         where: { storefrontId: storefront.id },
@@ -52,7 +52,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser();
-    const adminSpinEnabled = await isSpinEnabled();
+    const adminSpinEnabled = await isStorefrontSpinEnabled();
     if (!adminSpinEnabled) {
       return apiError(403, "Spin & Win is currently turned off by administration.");
     }

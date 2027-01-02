@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { normalizeGhanaPhoneNumber } from "@/lib/phone-utils";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 import { truncateUsername } from "@/lib/validation";
+import { isDeletedAccountBlocked } from "@/lib/deleted-accounts";
 
 const checkSchema = z.object({
   field: z.enum(["username", "email", "phone"]),
@@ -54,6 +55,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (input.field === "email") {
+      const deletedBlock = await isDeletedAccountBlocked({ email: input.value });
+      if (deletedBlock.blockedEmail) {
+        return NextResponse.json({
+          available: false,
+          message: "This email address cannot be used to create a new account.",
+        });
+      }
       const existing = await prisma.user.findFirst({
         where: {
           email: { equals: input.value.toLowerCase(), mode: "insensitive" },
@@ -64,6 +72,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         available: !existing,
         message: existing ? "An account with this email already exists." : null,
+      });
+    }
+
+    const deletedPhoneBlock = await isDeletedAccountBlocked({ phone: input.value });
+    if (deletedPhoneBlock.blockedPhone) {
+      return NextResponse.json({
+        available: false,
+        message: "This phone number cannot be used to create a new account.",
       });
     }
 

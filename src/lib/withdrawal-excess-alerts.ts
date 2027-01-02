@@ -104,31 +104,36 @@ export async function checkAndRecordExcessWithdrawalAlerts(
     };
   }
 
-  if (excessPercent >= 30 && !state.alerted30) {
+  if (excessPercent >= 30) {
     const title = "Caution: Withdrawal Exceeds Minimum by 30%";
     const message = `Your ${source.toLowerCase()} withdrawable balance (GHS ${balanceGHS.toFixed(2)}) exceeds the minimum withdrawal (GHS ${minGHS.toFixed(2)}) by ${Math.floor(excessPercent)}%. Withdrawals at 30%+ above the minimum attract a 1% withdrawal fee instead of the fixed fee.`;
 
-    await prisma.systemSetting.upsert({
-      where: { key },
-      create: { key, value: JSON.stringify({ alerted30: true, alerted50: state.alerted50 }) },
-      update: { value: JSON.stringify({ alerted30: true, alerted50: state.alerted50 }) },
-    });
+    if (!state.alerted30) {
+      await prisma.systemSetting.upsert({
+        where: { key },
+        create: { key, value: JSON.stringify({ alerted30: true, alerted50: state.alerted50 }) },
+        update: { value: JSON.stringify({ alerted30: true, alerted50: state.alerted50 }) },
+      });
 
-    await prisma.notification.create({
-      data: {
-        userId,
-        type: "WARNING",
-        title,
-        message,
-        link,
-        read: false,
-      },
-    });
+      await prisma.notification.create({
+        data: {
+          userId,
+          type: "WARNING",
+          title,
+          message,
+          link,
+          read: false,
+        },
+      });
+    }
 
+    // Persistent caution popup whenever balance meets the 30%+ criteria
+    // (no duplicate notification records created after the first alert)
     return {
       tier: 30,
       feePercent: 1,
       severity: "caution",
+      persistent: true,
       title,
       message,
       balanceGHS,

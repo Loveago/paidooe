@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { recordDeletedAccounts } from "@/lib/deleted-accounts";
 import { handleRouteError, apiError } from "@/lib/api-helpers";
 
 export async function POST(request: NextRequest) {
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
       // Exclude admin accounts from being deleted
       const usersToDelete = await prisma.user.findMany({
         where: { id: { in: targetUserIds }, role: { not: "ADMIN" } },
-        select: { id: true, name: true, email: true },
+        select: { id: true, name: true, email: true, phone: true },
       });
 
       const idsToDelete = usersToDelete.map((u) => u.id);
@@ -178,6 +179,10 @@ export async function POST(request: NextRequest) {
         // Delete users (all other relations cascade)
         await tx.user.deleteMany({ where: { id: { in: idsToDelete } } });
       });
+
+      await recordDeletedAccounts(
+        usersToDelete.map((u) => ({ email: u.email, phone: u.phone }))
+      );
 
       await recordAudit({
         userId: actor.id,

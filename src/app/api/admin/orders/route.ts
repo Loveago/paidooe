@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
     const source = searchParams.get("source"); // WEB | API | STOREFRONT
     const from = searchParams.get("from");
     const to = searchParams.get("to");
+    const promoFilter = (searchParams.get("promoFilter") || "").toUpperCase();
 
     const where: Record<string, unknown> = {};
     if (status) where.status = normalizeOrderStatus(status);
@@ -32,6 +33,36 @@ export async function GET(request: NextRequest) {
       if (from) createdAt.gte = new Date(from);
       if (to) createdAt.lte = new Date(to);
       where.createdAt = createdAt;
+    }
+
+    if (promoFilter) {
+      const codeWhere: Record<string, unknown> = { orderId: { not: null } };
+      if (promoFilter === "ADMIN_PROMO") {
+        codeWhere.storefrontId = null;
+      } else if (promoFilter === "CUSTOMER_PROMO") {
+        codeWhere.storefrontId = { not: null };
+      } else if (promoFilter === "SPIN_ADMIN") {
+        codeWhere.source = "SPIN";
+        codeWhere.storefrontId = null;
+      } else if (promoFilter === "SPIN_CUSTOMER") {
+        codeWhere.source = "SPIN";
+        codeWhere.storefrontId = { not: null };
+      } else if (promoFilter === "CODE_ADMIN") {
+        codeWhere.source = "ADMIN";
+        codeWhere.storefrontId = null;
+      } else if (promoFilter === "CODE_CUSTOMER") {
+        codeWhere.source = "ADMIN";
+        codeWhere.storefrontId = { not: null };
+      }
+
+      const matchingCodes = await prisma.freeDataCode.findMany({
+        where: codeWhere,
+        select: { orderId: true },
+      });
+      const promoOrderIds = matchingCodes
+        .map((c) => c.orderId)
+        .filter((id): id is number => typeof id === "number" && id > 0);
+      where.id = { in: promoOrderIds.length > 0 ? promoOrderIds : [-1] };
     }
     if (q) {
       const trimmed = q.trim();
